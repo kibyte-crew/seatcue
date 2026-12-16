@@ -129,3 +129,51 @@ Battery set to Unrestricted, notifications allowed. Three real alerts at ALLU Ci
 | 8, 10, 11, 12 | Not run (8 is Android's rule; 10 needs the network off, which drops Wi-Fi adb; 11 is Android 12 only; 12 is an overnight test) |
 
 Notes: after two crashes in a row Android ignored background broadcasts to the app until it was opened once. Follow-up notifications fired 6 times in 20 min for a show with ~400 free seats (released payment holds); kept as designed.
+
+## Sharing with friends
+
+### Build the APK
+
+```sh
+./gradlew assembleRelease
+```
+
+Output: `app/build/outputs/apk/release/app-release.apk` (signed and minified). Signing reads `android/keystore.properties`
+(git-ignored); without it the build still works but the APK is unsigned and cannot be installed.
+
+### Install
+
+1. Send the APK to the phone (chat app, Drive, cable).
+2. Open it from the file manager or browser. Android asks to allow "Install unknown apps" for that app (Settings > Apps >
+   Special access > Install unknown apps); allow it, go back and tap Install.
+3. Requires Android 11 or newer.
+
+### First-run setup checklist
+
+The app's setup screen shows each item as done or not. Do all of them:
+
+- **Battery: Unrestricted** (Settings > Apps > SeatCue > Battery). This is the critical one. It lets watching survive deep sleep
+  (Doze) and restart within seconds after the system kills the app. With the default "Optimized" setting, checks get delayed or stop.
+- **Notifications**: allow them, otherwise no alert is ever shown.
+- **Full-screen alarm** (Settings > Apps > SeatCue > Notifications > allow full-screen notifications, where the phone lists it): lets
+  the alarm take over a locked screen.
+- **Exact alarms**: allow "Alarms & reminders" if the setup screen asks.
+- **Samsung**: Settings > Battery > Background usage limits: remove SeatCue from "Sleeping apps" and "Deep sleeping apps", and add it to
+  "Never sleeping apps".
+- **OnePlus / Oppo / Xiaomi**: enable Auto-start for SeatCue, and in the app's Battery page choose "Allow background activity" and lock the
+  app in the recents screen (long-press its card > Lock).
+
+### Updating
+
+Install a newer APK over the old one; alerts and settings are kept. Android only accepts the update if it is signed with the
+**same key** as the installed version.
+
+**Back up `android/seatcue-release.jks` and `android/keystore.properties` somewhere safe (password manager, encrypted drive).
+If they are lost, friends must uninstall the app (losing their alerts) before they can install a build signed with a new key.**
+Never commit them; both are git-ignored.
+
+### Known limits
+
+- Uses unofficial BookMyShow APIs; BookMyShow can change or block them at any time and watching will stop working until the app is updated.
+- The phone has to stay switched on, charged and online; a dead or powered-off phone cannot alert.
+- Android 11+ only. Not distributed through Play Store, so no automatic updates.
