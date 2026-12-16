@@ -1,0 +1,104 @@
+package app.seatcue.ui.theme
+
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.seatcue.data.Appearance
+import app.seatcue.data.Corners
+import app.seatcue.data.Mode
+import app.seatcue.data.ThemeId
+
+/** The tokens for [a]: dark from Mode (System follows [systemDark]); true black only when dark; corners, grain and title font applied. */
+internal fun resolveTokens(a: Appearance, systemDark: Boolean, wallpaper: ColorScheme?): SeatCueTokens {
+    val dark = when (a.mode) { Mode.DARK -> true; Mode.LIGHT -> false; Mode.SYSTEM -> systemDark }
+    val base = Palettes.tokens(a.theme, dark, a.paletteIndex, a.customSeed, wallpaper)
+    val corner = when (a.corners) {
+        Corners.ROUND -> base.cornerCard
+        Corners.SOFT -> 14.dp
+        Corners.SQUARE -> 4.dp
+    }
+    return base.copy(
+        bg = if (dark && a.trueBlack) Color.Black else base.bg,
+        cornerCard = corner,
+        grainAlpha = if (a.grain) base.grainAlpha else 0f,
+        titleFamily = Fonts.title(a.theme, a.titleFont),
+    )
+}
+
+@Composable
+fun SeatCueTheme(appearance: Appearance, content: @Composable () -> Unit) {
+    val dark = when (appearance.mode) { Mode.DARK -> true; Mode.LIGHT -> false; Mode.SYSTEM -> isSystemInDarkTheme() }
+    val context = LocalContext.current
+    val wallpaper = if (appearance.theme == ThemeId.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) wallpaperScheme(context, dark) else null
+    val tokens = remember(appearance, dark, wallpaper) { resolveTokens(appearance, dark, wallpaper) }
+    val body = Fonts.body(appearance.theme)
+    CompositionLocalProvider(LocalSeatCueTokens provides tokens) {
+        MaterialTheme(
+            colorScheme = remember(tokens) { tokens.toColorScheme() },
+            typography = remember(tokens, body) { typography(body, tokens.titleFamily, appearance.theme) },
+            shapes = remember(tokens.cornerCard) { Shapes(medium = RoundedCornerShape(tokens.cornerCard), large = RoundedCornerShape(tokens.cornerCard)) },
+            content = content,
+        )
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.S)
+private fun wallpaperScheme(context: android.content.Context, dark: Boolean) =
+    if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+
+private fun SeatCueTokens.toColorScheme(): ColorScheme {
+    val card = card.compositeOver(bg)
+    val primary = primaryStops.first()
+    return if (isDark) {
+        darkColorScheme(
+            primary = primary, onPrimary = onPrimary, background = bg, onBackground = text, surface = bg, onSurface = text,
+            surfaceVariant = card, onSurfaceVariant = muted, outline = muted, outlineVariant = hairline.compositeOver(bg),
+            secondaryContainer = pillSecondaryBg.compositeOver(bg), onSecondaryContainer = pillSecondaryText,
+            error = failure, onError = bg, surfaceContainerHigh = card,
+        )
+    } else {
+        lightColorScheme(
+            primary = primary, onPrimary = onPrimary, background = bg, onBackground = text, surface = bg, onSurface = text,
+            surfaceVariant = card, onSurfaceVariant = muted, outline = muted, outlineVariant = hairline.compositeOver(bg),
+            secondaryContainer = pillSecondaryBg.compositeOver(bg), onSecondaryContainer = pillSecondaryText,
+            error = failure, onError = bg, surfaceContainerHigh = card,
+        )
+    }
+}
+
+/** Titles and headlines in the title family (bold, slightly tight on Borealis), everything else in the body family. */
+private fun typography(body: FontFamily, title: FontFamily, theme: ThemeId): Typography {
+    val d = Typography()
+    fun TextStyle.b() = copy(fontFamily = body)
+    fun TextStyle.t() = copy(
+        fontFamily = title, fontWeight = FontWeight.Bold,
+        letterSpacing = if (theme == ThemeId.BOREALIS) (-0.4).sp else letterSpacing,
+    )
+    return Typography(
+        displayLarge = d.displayLarge.t(), displayMedium = d.displayMedium.t(), displaySmall = d.displaySmall.t(),
+        headlineLarge = d.headlineLarge.t(), headlineMedium = d.headlineMedium.t(), headlineSmall = d.headlineSmall.t(),
+        titleLarge = d.titleLarge.t(), titleMedium = d.titleMedium.t(), titleSmall = d.titleSmall.t(),
+        bodyLarge = d.bodyLarge.b(), bodyMedium = d.bodyMedium.b(), bodySmall = d.bodySmall.b(),
+        labelLarge = d.labelLarge.b(), labelMedium = d.labelMedium.b(), labelSmall = d.labelSmall.b(),
+    )
+}

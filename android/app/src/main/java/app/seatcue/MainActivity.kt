@@ -4,18 +4,23 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import app.seatcue.alert.AlarmService
+import app.seatcue.data.Appearance
 import app.seatcue.service.ServiceController
+import app.seatcue.ui.theme.SeatCueTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         stopAlarmIfOpenedFromMatchLink(intent)
         setContent {
-            MaterialTheme {
-                Text("SeatCue")
+            val appearance by appGraph.prefs.appearance.collectAsState(Appearance())
+            SeatCueTheme(appearance) {
+                Surface { Text("SeatCue") }
             }
         }
     }
