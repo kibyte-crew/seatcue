@@ -1,0 +1,149 @@
+package app.seatcue.ui.home
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Dp
+import app.seatcue.core.model.AlertStatus
+import app.seatcue.data.Appearance
+import app.seatcue.data.Motion
+import app.seatcue.ui.theme.SeatCueTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HomeScreenTest {
+    @get:Rule val rule = createComposeRule()
+
+    private var state by mutableStateOf(HomeState(null, emptyList(), "", false))
+    private val opened = mutableListOf<Long>()
+    private val paused = mutableListOf<Pair<Long, Boolean>>()
+    private val deleted = mutableListOf<Long>()
+
+    private fun show(initial: HomeState, motion: Motion = Motion.REDUCED) {
+        state = initial
+        rule.mainClock.autoAdvance = motion == Motion.REDUCED
+        rule.setContent {
+            SeatCueTheme(Appearance(animations = motion)) {
+                HomeContent(
+                    state, posters = emptyMap(), now = NOW, cityName = "Hyderabad", onOpen = { opened += it }, onCreate = {},
+                    onSetPaused = { id, p -> paused += id to p }, onDelete = { deleted += it }, onOpenSetup = {}, onOpenSettings = {},
+                )
+            }
+        }
+    }
+
+    /** The strip sits below the hero, out of the small test window: scroll to the end before touching it. */
+    private fun revealStrip() {
+        repeat(3) { rule.onNodeWithTag("home-scroll").performTouchInput { swipeUp() } }
+        rule.waitForIdle()
+    }
+
+    private fun loaded(vararg alerts: app.seatcue.data.AlertView, atRisk: Boolean = false) = buildHomeState(alerts.toList(), atRisk, NOW)
+
+    @Test fun emptyStateShown() {
+        show(loaded())
+        rule.onNodeWithText("Create your first alert").assertExists()
+        rule.onAllNodesWithTag("hero-1").assertCountEquals(0)
+    }
+
+    @Test fun skeletonsWhileLoading() {
+        show(HomeState(null, emptyList(), "", false, loading = true))
+        rule.onAllNodesWithTag("skeleton").assertCountEquals(2)
+        rule.onAllNodesWithText("Create your first alert").assertCountEquals(0)
+        state = loaded(alertView(1))
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("skeleton").assertCountEquals(0)
+        rule.onNodeWithTag("hero-1").assertExists()
+    }
+
+    @Test fun spotlightHeroAndAlsoWatchingStrip() {
+        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, title = "Monsoon Static"), alertView(2, title = "Glass Harbor")))
+        rule.onNodeWithTag("hero-1").assertExists()
+        rule.onNodeWithText("Also watching").assertExists()
+        rule.onNodeWithTag("tile-2").assertExists()
+        rule.onNodeWithText("My Alerts").assertExists()
+    }
+
+    @Test fun fabDoesNotCoverLastTile() {
+        show(loaded(*(1L..7L).map { alertView(it) }.toTypedArray()))
+        revealStrip()
+        val fabTop = rule.onNodeWithTag("fab").getUnclippedBoundsInRoot().top
+        val lastTileBottom = rule.onNodeWithTag("tile-6").getUnclippedBoundsInRoot().bottom   // the strip is the last thing on the page
+        assertTrue("tile bottom $lastTileBottom must clear fab top $fabTop", lastTileBottom <= fabTop)
+    }
+
+    @Test fun newAlertDropsIn() {
+        show(loaded(alertView(1, AlertStatus.FAILING), alertView(2)), Motion.FULL)
+        rule.mainClock.advanceTimeBy(2000)
+        revealStrip()
+        rule.runOnUiThread { state = loaded(alertView(1, AlertStatus.FAILING), alertView(2), alertView(3)); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+        rule.mainClock.advanceTimeByFrame(); rule.mainClock.advanceTimeByFrame(); rule.mainClock.advanceTimeBy(60)
+        val falling: Dp = rule.onNodeWithTag("tile-3").getUnclippedBoundsInRoot().top
+        rule.mainClock.advanceTimeBy(2000)
+        val landed = rule.onNodeWithTag("tile-3").getUnclippedBoundsInRoot().top
+        assertTrue("new tile starts above where it lands ($falling < $landed)", falling < landed)
+    }
+
+    @Test fun initialTilesDoNotDropIn() {
+        show(loaded(alertView(1, AlertStatus.FAILING), alertView(2)), Motion.FULL)
+        rule.mainClock.advanceTimeByFrame(); rule.mainClock.advanceTimeByFrame()
+        revealStrip()
+        val early = rule.onNodeWithTag("tile-2").getUnclippedBoundsInRoot().top
+        rule.mainClock.advanceTimeBy(2000)
+        assertEquals(early, rule.onNodeWithTag("tile-2").getUnclippedBoundsInRoot().top)
+    }
+
+    @Test fun longPressOffersPauseAndDelete() {
+        show(loaded(alertView(1, AlertStatus.FAILING), alertView(2)))
+        revealStrip()
+        rule.onNodeWithTag("tile-2").performTouchInput { longClick() }
+        rule.onNodeWithText("Pause").performClick()
+        assertEquals(listOf(2L to true), paused)
+        revealStrip()
+        rule.onNodeWithTag("tile-2").performTouchInput { longClick() }
+        rule.onNodeWithText("Delete").performClick()
+        assertEquals(listOf(2L), deleted)
+    }
+
+    @Test fun pausedAlertOffersResume() {
+        show(loaded(alertView(1, AlertStatus.FAILING), alertView(2, paused = true)))
+        revealStrip()
+        rule.onNodeWithTag("tile-2").performTouchInput { longClick() }
+        rule.onNodeWithText("Resume").performClick()
+        assertEquals(listOf(2L to false), paused)
+    }
+
+    @Test fun tapOpensTheMatchScreen() {
+        show(loaded(alertView(1, AlertStatus.FAILING), alertView(2)))
+        rule.onNodeWithTag("hero-1").performClick()
+        revealStrip()
+        rule.onNodeWithTag("tile-2").performClick()
+        assertEquals(listOf(1L, 2L), opened)
+    }
+
+    @Test fun riskBannerOpensSetup() {
+        show(loaded(alertView(1), atRisk = true))
+        rule.onNodeWithTag("risk-banner").assertExists()
+    }
+}

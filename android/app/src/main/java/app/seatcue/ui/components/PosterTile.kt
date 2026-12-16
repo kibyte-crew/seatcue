@@ -33,17 +33,19 @@ import coil3.compose.AsyncImage
 /**
  * Artwork with the status pill on top and title + meta at the bottom over a scrim. There is deliberately no action slot and no
  * clickable child: the caller makes the whole tile clickable. Without a poster (or when it fails to load) a title card built
- * from the theme tokens stands in, and carries the title itself so it is not written twice.
+ * from the theme tokens stands in, and carries the title itself so it is not written twice. [titleModifier] lands on whichever
+ * title text is shown (shared-element morphs key on it).
  */
 @Composable
-fun PosterTile(title: String, posterUrl: String?, status: AlertStatus, meta: String, modifier: Modifier = Modifier, hero: Boolean = false) {
+fun PosterTile(title: String, posterUrl: String?, status: AlertStatus, meta: String, modifier: Modifier = Modifier, hero: Boolean = false,
+               titleModifier: Modifier = Modifier) {
     val t = LocalSeatCueTokens.current
     var failed by remember(posterUrl) { mutableStateOf(false) }
     val showCard = posterUrl == null || failed
     Box(
         modifier.fillMaxWidth().aspectRatio(if (hero) 0.8f else 2f / 3f).clip(RoundedCornerShape(t.cornerCard)).background(t.card.compositeOver(t.bg)),
     ) {
-        if (showCard) TitleCard(title, hero) else AsyncImage(
+        if (showCard) TitleCard(title, hero, titleModifier) else AsyncImage(
             model = posterUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
             onError = { failed = true },
         )
@@ -51,7 +53,7 @@ fun PosterTile(title: String, posterUrl: String?, status: AlertStatus, meta: Str
         StatusPill(status, statusLabel(status), Modifier.align(Alignment.TopStart).padding(10.dp))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
             if (!showCard) Text(
-                title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                title, titleModifier, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 style = if (hero) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
             )
             Text(meta, color = Color.White.copy(alpha = 0.82f), fontSize = if (hero) 14.sp else 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -61,7 +63,7 @@ fun PosterTile(title: String, posterUrl: String?, status: AlertStatus, meta: Str
 
 /** Gradient from the theme's glow colours into the background, the title big in the title font. */
 @Composable
-private fun TitleCard(title: String, hero: Boolean) {
+private fun TitleCard(title: String, hero: Boolean, titleModifier: Modifier) {
     val t = LocalSeatCueTokens.current
     val tint = (t.glow.firstOrNull()?.color ?: t.accent).copy(alpha = 0.45f)
     val tint2 = t.accent.copy(alpha = 0.18f)
@@ -72,7 +74,7 @@ private fun TitleCard(title: String, hero: Boolean) {
         Text(
             title, color = t.text, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis,
             style = if (hero) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge,
-            modifier = Modifier.padding(bottom = 36.dp),
+            modifier = titleModifier.padding(bottom = 36.dp),
         )
     }
 }
