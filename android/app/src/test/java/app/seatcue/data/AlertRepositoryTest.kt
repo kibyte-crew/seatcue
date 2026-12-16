@@ -115,4 +115,58 @@ class AlertRepositoryTest {
         repo.setPaused(id, true)
         assertNull(repo.loadWatchState(id))
     }
+
+    @Test fun corruptRowsAreSkippedNotFatal() = runBlocking {
+        val good = repo.create(spec())
+        val dao = db.alertDao()
+        dao.insert(AlertEntity(specJson = "garbage{", paused = false, createdAt = 1, endedAt = null))
+        val badState = repo.create(spec())
+        dao.upsertState(WatchStateEntity(badState, "not json", 1))
+        assertEquals(listOf(good, badState), repo.observeAlerts().first().map { it.id })
+        assertNull(repo.observeAlerts().first().single { it.id == badState }.state)
+        assertEquals(listOf(good, badState), repo.activeAlerts().map { it.id })
+        assertNull(repo.loadWatchState(badState))
+    }
+
+    @Test fun decodesV1ShapedJson() = runBlocking {
+        val specJson = """{"city":"hyderabad","regionCode":"HYD","movieQuery":"avengers","movieTitle":"Avengers","eventGroup":null,
+            "format":null,"languages":["Telugu"],"venueCodes":["ALUC"],"dates":["20261216"],"windows":[{"from":null,"to":"12:00"}],
+            "fixedShow":null,"seats":{"count":2,"together":true,"rows":null,"centre":false,"category":null,"pickedSeatIds":null,
+            "watchSeats":true,"includeAccessible":false},"eventCode":null,"futureField":1}"""
+        val stateJson = """{"alertId":1,"subWatches":{},"watchedShows":[],"listedSessionIds":["7"],"dedupe":{"k":["A1"]},
+            "nextDueAtMs":5,"status":"SOME_FUTURE_STATUS","lastCheckedAt":null,"futureField":"x"}"""
+        val id = db.alertDao().insert(AlertEntity(specJson = specJson, paused = false, createdAt = 1, endedAt = null))
+        db.alertDao().upsertState(WatchStateEntity(id, stateJson.replace("\"alertId\":1", "\"alertId\":$id"), 1))
+        val v = repo.observeAlerts().first().single()
+        assertEquals("avengers", v.spec.movieQuery)
+        assertEquals(setOf("Telugu"), v.spec.languages)
+        assertEquals(AlertStatus.WAITING_FOR_SHOWS, v.state!!.status)
+        assertEquals(mapOf("k" to setOf("A1")), v.state!!.dedupe)
+    }
+
+    @Test fun saveForDeletedAlertIsNoOp() = runBlocking {
+        val id = repo.create(spec())
+        repo.delete(id)
+        assertEquals(false, repo.saveWatchState(AlertWatchState(id)))
+        assertNull(repo.loadWatchState(id))
+    }
+
+    @Test fun saveForPausedAlertIsNoOp() = runBlocking {
+        val id = repo.create(spec())
+        repo.setPaused(id, true)
+        assertEquals(false, repo.saveWatchState(AlertWatchState(id, dedupe = mapOf("k" to setOf("A1")))))
+        assertTrue(repo.loadWatchState(id)?.dedupe.orEmpty().isEmpty())
+    }
+
+    @Test fun saveForEndedAlertIsNoOp() = runBlocking {
+        val id = repo.create(spec())
+        repo.markEnded(id, 9)
+        assertEquals(false, repo.saveWatchState(AlertWatchState(id)))
+        assertNull(repo.loadWatchState(id))
+    }
+
+    @Test fun saveForActiveAlertReturnsTrue() = runBlocking {
+        val id = repo.create(spec())
+        assertEquals(true, repo.saveWatchState(AlertWatchState(id)))
+    }
 }

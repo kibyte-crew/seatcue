@@ -47,7 +47,7 @@ class Prefs(private val dataStore: DataStore<Preferences>) {
         raw?.let { runCatching { json.decodeFromString(s, it) }.getOrNull() }
 
     private companion object {
-        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
         val APPEARANCE = stringPreferencesKey("appearance")
         val NTFY = stringPreferencesKey("ntfy")
         val CITY = stringPreferencesKey("default_city")

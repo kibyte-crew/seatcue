@@ -3,6 +3,7 @@ package app.seatcue.core.bms
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 
+/** Persisted as JSON: every new field must have a default. */
 @Serializable data class City(val name: String, val slug: String, val regionCode: String)
 /**
  * [openDates] (YYYYMMDD) and [editionFormats] (raw `availableEventFormats` entries such as "DOLBY CINEMA 2D")

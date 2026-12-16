@@ -10,11 +10,15 @@ import kotlinx.serialization.json.Json
 data class AlertView(val id: Long, val spec: AlertSpec, val paused: Boolean, val endedAt: Long?, val state: AlertWatchState?)
 data class StoredAlert(val id: Long, val spec: AlertSpec, val paused: Boolean, val createdAt: Long, val endedAt: Long?)
 
-class AlertRepository(private val db: Db, private val now: () -> Long = System::currentTimeMillis) {
+class AlertRepository(private val db: Db, private val now: () -> Long = System::currentTimeMillis,
+                      private val log: (String) -> Unit = { System.err.println(it) }) {
     private val dao = db.alertDao()
 
     fun observeAlerts(): Flow<List<AlertView>> = dao.observeAll().map { rows ->
-        rows.map { AlertView(it.alert.id, decodeSpec(it.alert), it.alert.paused, it.alert.endedAt, it.state?.let(::decodeState)) }
+        rows.mapNotNull { r ->
+            val spec = decodeSpec(r.alert) ?: return@mapNotNull null
+            AlertView(r.alert.id, spec, r.alert.paused, r.alert.endedAt, r.state?.let(::decodeState))
+        }
     }
 
     suspend fun create(spec: AlertSpec): Long =
@@ -23,7 +27,7 @@ class AlertRepository(private val db: Db, private val now: () -> Long = System::
     /** Pausing clears the dedupe: seat preferences may change before resume, so old alerts must not suppress new ones. */
     suspend fun setPaused(id: Long, paused: Boolean) = db.withTransaction {
         dao.setPaused(id, paused)
-        if (paused) loadWatchState(id)?.let { saveWatchState(it.copy(dedupe = emptyMap())) }
+        if (paused) loadWatchState(id)?.let { writeState(it.copy(dedupe = emptyMap())) }
     }
 
     suspend fun markEnded(id: Long, at: Long) = dao.markEnded(id, at)
@@ -31,17 +35,27 @@ class AlertRepository(private val db: Db, private val now: () -> Long = System::
     suspend fun delete(id: Long) = dao.delete(id)
 
     suspend fun activeAlerts(): List<StoredAlert> =
-        dao.active().map { StoredAlert(it.id, decodeSpec(it), it.paused, it.createdAt, it.endedAt) }
+        dao.active().mapNotNull { a -> decodeSpec(a)?.let { StoredAlert(a.id, it, a.paused, a.createdAt, a.endedAt) } }
 
-    suspend fun saveWatchState(state: AlertWatchState) =
+    /** No-op returning false when the alert is missing, paused or ended (stale in-flight engine saves must not resurrect state). */
+    suspend fun saveWatchState(state: AlertWatchState): Boolean = db.withTransaction {
+        val a = dao.alert(state.alertId)
+        if (a == null || a.paused || a.endedAt != null) false else { writeState(state); true }
+    }
+
+    private suspend fun writeState(state: AlertWatchState) =
         dao.upsertState(WatchStateEntity(state.alertId, json.encodeToString(AlertWatchState.serializer(), state), now()))
 
     suspend fun loadWatchState(id: Long): AlertWatchState? = dao.state(id)?.let(::decodeState)
 
-    private fun decodeSpec(e: AlertEntity) = json.decodeFromString(AlertSpec.serializer(), e.specJson)
-    private fun decodeState(e: WatchStateEntity) = json.decodeFromString(AlertWatchState.serializer(), e.stateJson)
+    private fun decodeSpec(e: AlertEntity): AlertSpec? =
+        runCatching { json.decodeFromString(AlertSpec.serializer(), e.specJson) }
+            .onFailure { log("Skipping alert ${e.id}: unreadable spec (${it.message})") }.getOrNull()
+    private fun decodeState(e: WatchStateEntity): AlertWatchState? =
+        runCatching { json.decodeFromString(AlertWatchState.serializer(), e.stateJson) }
+            .onFailure { log("Ignoring watch state of alert ${e.alertId}: unreadable (${it.message})") }.getOrNull()
 
     private companion object {
-        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
     }
 }

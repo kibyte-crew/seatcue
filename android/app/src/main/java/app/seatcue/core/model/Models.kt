@@ -12,6 +12,7 @@ data class SeatRow(val code: String, val name: String, val category: String, val
                    val spacerBefore: Boolean = false)
 data class SeatLayout(val categoryNames: Map<String, String>, val rows: List<SeatRow>)
 
+/** Persisted as JSON: every new field must have a default. */
 @Serializable data class Show(val venueCode: String, val venueName: String, val date: String /*YYYYMMDD*/,
                 val sessionId: String, val eventCode: String, val title: String, val edition: String,
                 val language: String, val attributes: String, val screen: String,
@@ -20,7 +21,9 @@ data class VenueDay(val venueCode: String, val venueName: String, val date: Stri
                    /** Dates (YYYYMMDD) the venue is open for booking, from ShowDatesArray. */
                    val openDates: List<String> = emptyList())
 
+/** Persisted as JSON: every new field must have a default. */
 @Serializable data class RowRange(val from: String, val to: String)   // row names; resolved by layout order (ruling R2)
+/** Persisted as JSON: every new field must have a default. */
 @Serializable data class TimeWindow(@Serializable(with = LocalTimeSerializer::class) val from: java.time.LocalTime?,
                       @Serializable(with = LocalTimeSerializer::class) val to: java.time.LocalTime?)
 object TimeChips {
@@ -29,9 +32,11 @@ object TimeChips {
     val EVENING = TimeWindow(java.time.LocalTime.of(16, 0), java.time.LocalTime.of(20, 0))
     val NIGHT = TimeWindow(java.time.LocalTime.of(20, 0), null)
 }
+/** Persisted as JSON: every new field must have a default. */
 @Serializable data class SeatPreference(val count: Int /*1..6*/, val together: Boolean, val rows: RowRange?,
                           val centre: Boolean, val category: String?, val pickedSeatIds: Set<String>?, val watchSeats: Boolean,
                           val includeAccessible: Boolean = false)
+/** Persisted as JSON: every new field must have a default. */
 @Serializable data class AlertSpec(val city: String /*City slug, ruling R3*/, val regionCode: String, val movieQuery: String, val movieTitle: String, val eventGroup: String?,
                      val format: String?, val languages: Set<String>, val venueCodes: List<String>,
                      val dates: List<String>, val windows: List<TimeWindow> /*empty = any time*/, val fixedShow: Show?, val seats: SeatPreference,

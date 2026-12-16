@@ -12,6 +12,7 @@ import kotlinx.serialization.Serializable
 @Serializable enum class AlarmStyle { THEME, HIGH_CONTRAST }
 @Serializable enum class AppIcon { MATCH_THEME, BOREALIS, FROST, MATERIAL_YOU, MONO }
 
+/** Persisted as JSON: every new field must have a default. */
 @Serializable data class Appearance(
     val theme: ThemeId = ThemeId.BOREALIS, val mode: Mode = Mode.SYSTEM, val paletteIndex: Int = 0, val customSeed: Int? = null,
     val trueBlack: Boolean = false, val posterAmbience: Ambience = Ambience.SUBTLE, val grain: Boolean = true,

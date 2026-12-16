@@ -18,6 +18,7 @@ data class AlertWithState(
 interface AlertDao {
     @Insert suspend fun insert(alert: AlertEntity): Long
     @Transaction @Query("SELECT * FROM alerts ORDER BY id") fun observeAll(): Flow<List<AlertWithState>>
+    @Query("SELECT * FROM alerts WHERE id = :id") suspend fun alert(id: Long): AlertEntity?
     @Query("SELECT * FROM alerts WHERE paused = 0 AND endedAt IS NULL ORDER BY id") suspend fun active(): List<AlertEntity>
     @Query("UPDATE alerts SET paused = :paused WHERE id = :id") suspend fun setPaused(id: Long, paused: Boolean)
     @Query("UPDATE alerts SET endedAt = :at WHERE id = :id") suspend fun markEnded(id: Long, at: Long)
