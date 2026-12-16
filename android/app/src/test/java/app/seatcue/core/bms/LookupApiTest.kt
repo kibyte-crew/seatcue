@@ -127,6 +127,13 @@ class LookupApiTest {
         assertTrue(hits.single { it.contains("primary-dynamic") }.contains("dateCode=20270115"))
     }
 
+    @Test fun editionsDefaultDateRollsOverAtIstMidnight() = runBlocking {
+        serveFixtures()
+        now = java.time.Instant.parse("2026-12-16T18:31:00Z").toEpochMilli() // 00:01 IST on the 17th
+        api().editions(hyd, "ET00526528", null)
+        assertTrue(hits.single { it.contains("primary-dynamic") }.contains("dateCode=20261217"))
+    }
+
     @Test fun plannedFormatsFromMoviePage() = runBlocking {
         serveFixtures()
         assertEquals(listOf("2D", "EPIQ"), api().plannedFormats(hyd, "ET00526528"))

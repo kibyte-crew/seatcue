@@ -50,7 +50,7 @@ class LookupApi(
         baseUrl.newBuilder().addPathSegments(path).apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build().toString()
 
     private fun today(): String =
-        LocalDate.ofInstant(Instant.ofEpochMilli(clock()), IST).format(DateTimeFormatter.BASIC_ISO_DATE)
+        Instant.ofEpochMilli(clock()).atZone(IST).toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE)
 
     private fun json(body: String): JsonObject =
         (try { Json.parseToJsonElement(body) } catch (e: Exception) { null }) as? JsonObject

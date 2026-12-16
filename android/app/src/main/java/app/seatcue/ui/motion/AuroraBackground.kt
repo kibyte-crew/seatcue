@@ -37,7 +37,7 @@ internal fun auroraSupported(sdk: Int = Build.VERSION.SDK_INT) = sdk >= Build.VE
  */
 @Composable
 fun AuroraBackground(glow: List<GlowBlob>, posterColors: List<Color>, ambience: Ambience, moving: Boolean, modifier: Modifier = Modifier) {
-    if (auroraSupported()) AuroraShader(glow, posterColors, ambience, moving, modifier.testTag(AuroraTags.SHADER))
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) AuroraShader(glow, posterColors, ambience, moving, modifier.testTag(AuroraTags.SHADER))
     else DriftBackground(glow, posterColors, ambience, moving, modifier.testTag(AuroraTags.FALLBACK))
 }
 
