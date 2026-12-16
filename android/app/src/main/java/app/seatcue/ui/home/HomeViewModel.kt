@@ -16,7 +16,11 @@ import app.seatcue.ui.setup.SetupChecks
 import app.seatcue.ui.setup.SetupItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,6 +90,8 @@ class HomeViewModel(
     private val now: () -> Long,
     private val pauseAlert: suspend (Long, Boolean) -> Unit,
     private val deleteAlert: suspend (Long) -> Unit,
+    /** Outlives this ViewModel: commits a pending delete if the screen goes away inside the undo window. */
+    private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : ViewModel() {
     private val atRisk = MutableStateFlow(false)
     private val requested = HashSet<String>()
@@ -95,6 +101,7 @@ class HomeViewModel(
     /** Alerts the user deleted that are still within the undo window: hidden, not yet removed from the database. */
     private val pendingDeletes = MutableStateFlow<Set<Long>>(emptySet())
     private val deleteJobs = HashMap<Long, Job>()
+    private val wasPausedBeforeDelete = HashMap<Long, Boolean>()
 
     /** Poster URL by event code; a null value means "looked, none"; failed lookups are absent and retried (the tile draws its title card). Never blocks the state. */
     val posters = MutableStateFlow<Map<String, String?>>(emptyMap())
@@ -114,20 +121,38 @@ class HomeViewModel(
 
     fun setPaused(id: Long, paused: Boolean) { viewModelScope.launch { pauseAlert(id, paused) } }
 
-    /** Hides the alert now and removes it for good after [UNDO_MS] unless [undoDelete] comes first. */
+    /**
+     * Hides the alert and pauses it at once (so the watch cannot ring for something the user just deleted), then removes it for
+     * good after [UNDO_MS] unless [undoDelete] comes first.
+     */
     fun delete(id: Long) {
+        if (id in deleteJobs) return
+        wasPausedBeforeDelete[id] = lastAlerts.firstOrNull { it.id == id }?.paused ?: false
         pendingDeletes.value += id
         deleteJobs[id] = viewModelScope.launch {
+            withContext(NonCancellable) { pauseAlert(id, true) }
             delay(UNDO_MS)
-            deleteAlert(id)
+            withContext(NonCancellable) { deleteAlert(id) }
             pendingDeletes.value -= id
             deleteJobs.remove(id)
+            wasPausedBeforeDelete.remove(id)
         }
     }
 
+    /** Brings the alert back as it was: running again unless it was already paused before the delete. */
     fun undoDelete(id: Long) {
-        deleteJobs.remove(id)?.cancel()
-        pendingDeletes.value -= id
+        val job = deleteJobs.remove(id) ?: return
+        val wasPaused = wasPausedBeforeDelete.remove(id) ?: false
+        viewModelScope.launch {
+            job.cancelAndJoin()
+            if (!wasPaused) pauseAlert(id, false)
+            pendingDeletes.value -= id
+        }
+    }
+
+    override fun onCleared() {
+        // Leaving inside the undo window: finish the delete now rather than let the alert come back.
+        for (id in deleteJobs.keys.toList()) appScope.launch { deleteAlert(id) }
     }
 
     /** The screen came back to the foreground: re-read the checklist and retry posters that failed earlier. */
@@ -172,6 +197,7 @@ class HomeViewModel(
                     // Changing which alerts are active changes whether the watch service should run.
                     pauseAlert = { id, paused -> graph.repository.setPaused(id, paused); ServiceController.syncFromStore(app) },
                     deleteAlert = { id -> graph.repository.delete(id); ServiceController.syncFromStore(app) },
+                    appScope = graph.appScope,
                 )
             }
         }
