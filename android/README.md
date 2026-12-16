@@ -30,3 +30,36 @@ cd android
 3. Connect: `adb connect <ip>:<port>` (port shown on the Wireless debugging screen).
 4. `adb devices` should list the phone; then run `./gradlew installDebug`.
 5. Logs: `adb logcat -s SeatCue`.
+
+## Background verification
+
+The watch is a foreground service (`specialUse`) that must keep running through screen-off, Doze, reboots and app updates.
+None of this can be checked on a JVM; do it once on the phone and fill in the results. Needs: notifications allowed, battery
+set to Unrestricted (Settings > Apps > SeatCue > Battery), and one alert that stays active for the whole session (a fixed show
+later today to exercise seat watching; dates only, no seat watching, for the Stage 1 checks). Keep `adb logcat -s SeatCue`
+open in a second terminal. A tick shows up as a log line per alert event; silence is fine while nothing happens, so also
+watch the notification's "Last check HH:mm", which moves on every poll.
+
+How the watch stays awake (so you know what to expect):
+
+- Seat watching (any alert has watched shows): one partial wake lock `SeatCue:watch` is held the whole time (renewed each pass).
+- Stage 1 only: the wake lock is released between passes and an exact `RTC_WAKEUP` alarm (`AlarmReceiver`) brings the service
+  back; the service's own timer is the normal path when the phone is not dozing. In Doze the alarm is rate-limited by Android
+  (roughly one per 9 minutes), so a 5-minute Stage 1 poll can be late there. That is expected.
+
+| # | Check | How | Expect | Result |
+|---|-------|-----|--------|--------|
+| 1 | Foreground, ongoing notification | Create an alert, open the app | Ongoing "Watching 1 alert" notification, "Last check HH:mm" updates; not swipeable | |
+| 2 | Stage 1, screen off | Stage 1-only alert, screen off 30 min | "Last check" kept moving about every 5 min; `adb shell dumpsys alarm \| grep -B2 -A6 app.seatcue` shows an `RTC_WAKEUP` alarm; `adb shell dumpsys power \| grep SeatCue` shows no held lock between passes | |
+| 3 | Seat watching, screen off | Alert with a fixed future show, screen off 30 min | Polls about every 60 s the whole time; `dumpsys power \| grep SeatCue:watch` shows the lock held | |
+| 4 | Doze | `adb shell dumpsys battery unplug`, `adb shell dumpsys deviceidle force-idle`, wait 20 min, then `dumpsys deviceidle unforce` and `dumpsys battery reset` | Polls continue (may be delayed, Stage 1 by up to ~10 min); nothing missed once out of Doze | |
+| 5 | Reboot | `adb reboot`, unlock, do not open the app | Within ~1 min the ongoing notification is back and `adb shell dumpsys activity services app.seatcue` lists `WatchService` | |
+| 6 | App update | With the service running: `./gradlew installDebug` (don't open the app) | Service is back after the install (`MY_PACKAGE_REPLACED`); if Android refuses to start it from that broadcast, `ForegroundServiceStartNotAllowedException` is in logcat: note the Android version | |
+| 7 | Process killed | `adb shell pidof app.seatcue`, then `adb shell kill <pid>` | Service comes back by itself (sticky restart, or the alarm in Stage 1 mode) | |
+| 8 | Force-stop | `adb shell am force-stop app.seatcue` | Watching stops and stays stopped (Android's rule); opening the app starts it again | |
+| 9 | No active alerts | Pause or delete the last alert | Notification disappears and `dumpsys activity services app.seatcue` shows no `WatchService` (paused and ended alerts count as inactive); resuming one brings it back | |
+| 10 | Failing label | Airplane mode for ~10 min with an alert active | Title becomes "Watching N alerts · 1 failing" after 5 failed polls, recovers when the network is back | |
+| 11 | Exact alarm fallback | Android 12/12L: Settings > Special app access > Alarms & reminders > SeatCue off | Stage 1 alarm is still set (inexact), polls continue; exact alarms are permanent on 13+ (`USE_EXACT_ALARM`) so this only applies to 31-32 | |
+| 12 | OEM battery killers | Repeat 2 and 3 overnight with the phone's own battery manager at its strictest setting | Note per brand what it takes to keep the service alive | |
+
+Record phone model, Android version and date next to the results.
