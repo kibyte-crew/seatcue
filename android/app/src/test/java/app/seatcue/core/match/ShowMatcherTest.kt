@@ -3,6 +3,7 @@ package app.seatcue.core.match
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.SeatPreference
 import app.seatcue.core.model.Show
+import app.seatcue.core.model.TimeChips
 import app.seatcue.core.model.TimeWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,8 +18,8 @@ class ShowMatcherTest {
         Show("ALUC", "V", "20261216", "1", "ET1", title, "2D", lang, attrs, "S1", LocalDateTime.of(2026, 12, 16, h, m))
 
     private fun spec(movie: String = "avengers doomsday", format: String? = null, languages: Set<String> = emptySet(),
-                     window: TimeWindow = TimeWindow(null, null)) =
-        AlertSpec("hyderabad", "HYD", movie, null, format, languages, listOf("ALUC"), listOf("20261216"), window, null,
+                     windows: List<TimeWindow> = emptyList()) =
+        AlertSpec("hyderabad", "HYD", movie, null, format, languages, listOf("ALUC"), listOf("20261216"), windows, null,
             SeatPreference(2, true, null, false, null, null, false))
 
     @Test fun titleMatchIgnoresPunctuation() {
@@ -44,11 +45,32 @@ class ShowMatcherTest {
     }
 
     @Test fun timeWindowAfter6pm() {
-        val s = spec(window = TimeWindow(LocalTime.of(18, 0), null))
+        val s = spec(windows = listOf(TimeWindow(LocalTime.of(18, 0), null)))
         assertTrue(ShowMatcher.matches(show(h = 18, m = 0), s))
         assertFalse(ShowMatcher.matches(show(h = 17, m = 59), s))
-        val upTo = spec(window = TimeWindow(null, LocalTime.of(18, 0)))
+        val upTo = spec(windows = listOf(TimeWindow(null, LocalTime.of(18, 0))))
         assertFalse(ShowMatcher.matches(show(h = 18, m = 0), upTo))
         assertTrue(ShowMatcher.matches(show(h = 17, m = 59), upTo))
+    }
+
+    @Test fun noWindowsMatchesAll() {
+        assertTrue(ShowMatcher.matches(show(h = 3), spec(windows = emptyList())))
+    }
+
+    @Test fun eveningChip() {
+        val s = spec(windows = listOf(TimeChips.EVENING))
+        assertTrue(ShowMatcher.matches(show(h = 16, m = 0), s))
+        assertFalse(ShowMatcher.matches(show(h = 20, m = 0), s))
+    }
+
+    @Test fun nightChipIncludes2330() {
+        assertTrue(ShowMatcher.matches(show(h = 23, m = 30), spec(windows = listOf(TimeChips.NIGHT))))
+    }
+
+    @Test fun morningOrNight() {
+        val s = spec(windows = listOf(TimeChips.MORNING, TimeChips.NIGHT))
+        assertTrue(ShowMatcher.matches(show(h = 9), s))
+        assertFalse(ShowMatcher.matches(show(h = 14), s))
+        assertTrue(ShowMatcher.matches(show(h = 21), s))
     }
 }

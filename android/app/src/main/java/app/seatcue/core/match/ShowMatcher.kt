@@ -18,8 +18,6 @@ object ShowMatcher {
         if (spec.format != null && !normalizeSpaces(show.attributes).contains(normalizeSpaces(spec.format))) return false
         if (spec.languages.isNotEmpty() && spec.languages.none { it.equals(show.language, ignoreCase = true) }) return false
         val t = show.startsAt.toLocalTime()
-        val from = spec.window.from
-        val to = spec.window.to
-        return (from == null || t >= from) && (to == null || t < to)
+        return spec.windows.isEmpty() || spec.windows.any { (it.from == null || t >= it.from) && (it.to == null || t < it.to) }
     }
 }

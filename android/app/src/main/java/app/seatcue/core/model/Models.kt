@@ -16,11 +16,17 @@ data class VenueDay(val venueCode: String, val venueName: String, val date: Stri
 
 data class RowRange(val from: String, val to: String)   // row names; resolved by layout order (ruling R2)
 data class TimeWindow(val from: java.time.LocalTime?, val to: java.time.LocalTime?)
+object TimeChips {
+    val MORNING = TimeWindow(null, java.time.LocalTime.of(12, 0))
+    val AFTERNOON = TimeWindow(java.time.LocalTime.of(12, 0), java.time.LocalTime.of(16, 0))
+    val EVENING = TimeWindow(java.time.LocalTime.of(16, 0), java.time.LocalTime.of(20, 0))
+    val NIGHT = TimeWindow(java.time.LocalTime.of(20, 0), null)
+}
 data class SeatPreference(val count: Int /*1..6*/, val together: Boolean, val rows: RowRange?,
                           val centre: Boolean, val category: String?, val pickedSeatIds: Set<String>?, val watchSeats: Boolean)
 data class AlertSpec(val city: String /*City slug, ruling R3*/, val regionCode: String, val movieQuery: String, val eventGroup: String?,
                      val format: String?, val languages: Set<String>, val venueCodes: List<String>,
-                     val dates: List<String>, val window: TimeWindow, val fixedShow: Show?, val seats: SeatPreference)
+                     val dates: List<String>, val windows: List<TimeWindow> /*empty = any time*/, val fixedShow: Show?, val seats: SeatPreference)
 
 class FatalBmsException(message: String) : Exception(message)   // retrying won't help
 class TransientBmsException(message: String, val httpStatus: Int? = null) : Exception(message)
