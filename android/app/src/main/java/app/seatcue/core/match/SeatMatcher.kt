@@ -36,7 +36,7 @@ fun rowZone(layout: SeatLayout, row: String): RowZone {
  * `X000+00`, so a gap has slot 0 and number 0. Two seats are adjacent when their columns differ by 1; a gap entry
  * or a taken seat between them breaks adjacency.
  *
- * Candidates: free seats ([Seat.available]) that satisfy every constraint that is set (AND):
+ * Candidates ([candidates]): free seats ([Seat.available]) that satisfy every constraint that is set (AND):
  *  - `rows`: inclusive range resolved by the position of the two row names in the layout (either order), never by
  *    alphabet. A bound that is not a row of this layout leaves no allowed rows, so nothing matches.
  *  - `centre`: the seat's midpoint lies in the middle half of its row's non-gap column span, bounds inclusive.
@@ -48,7 +48,7 @@ fun rowZone(layout: SeatLayout, row: String): RowZone {
  *  - `pickedSeatIds` (when non-null) replaces `rows`, `centre` and `category`: candidates are the free seats among
  *    the picked ones, in any row.
  *
- * Choice: `together` needs [SeatPreference.count] candidates in adjacent columns of one row; otherwise any
+ * Choice ([match]): `together` needs [SeatPreference.count] candidates in adjacent columns of one row; otherwise any
  * [SeatPreference.count] candidates. Each option (the group, or a single seat when not together) is ranked by
  *  1. distance from the option's midpoint column to the midpoint of its row's non-gap span (smaller first),
  *  2. distance of its row's position from the middle of the allowed rows (the range, or all rows when there is no
@@ -68,18 +68,54 @@ object SeatMatcher {
 
     private val RANKING = compareBy<Choice>({ it.centreDistance }, { it.rowDistance }, { it.row }, { it.start })
 
+    private class RowCandidates(val row: Int, val first: Int, val last: Int, val candidate: BooleanArray)
+
+    /** The qualifying seats row by row, plus twice the middle position of the allowed rows. */
+    private class Qualifying(val rowMiddle2: Int, val rows: List<RowCandidates>)
+
+    /**
+     * Every free seat that satisfies the constraints of [pref], in layout order (row position, then column), whatever
+     * the seat count or Together: a seat that could not be part of a group is still a qualifying seat. [match]
+     * chooses from exactly these seats. This is the list to feed [SeatDedupe.newMatches], so that a seat that stayed
+     * free is never reported as new just because the chosen group moved.
+     *
+     * @throws IllegalArgumentException if `count` is outside 1..6.
+     */
+    fun candidates(layout: SeatLayout, pref: SeatPreference): List<Seat> =
+        qualifying(layout, pref).rows.flatMap { r ->
+            layout.rows[r.row].seats.filterIndexed { c, _ -> r.candidate[c] }
+        }
+
+    /** The best [SeatPreference.count] of the [candidates], or null when there are not enough of them. */
     fun match(layout: SeatLayout, pref: SeatPreference): List<Seat>? {
+        val q = qualifying(layout, pref)
+        val size = if (pref.together) pref.count else 1
+        val choices = ArrayList<Choice>()
+        for (r in q.rows) {
+            for (start in 0..layout.rows[r.row].seats.size - size) {
+                if ((start until start + size).all { r.candidate[it] }) {
+                    val centreDistance = abs(2 * start + size - 1 - (r.first + r.last))
+                    choices += Choice(r.row, start, size, centreDistance, abs(2 * r.row - q.rowMiddle2))
+                }
+            }
+        }
+
+        val needed = if (pref.together) 1 else pref.count
+        val chosen = choices.sortedWith(RANKING).take(needed)
+        if (chosen.size < needed) return null
+        return chosen.sortedWith(compareBy({ it.row }, { it.start }))
+            .flatMap { layout.rows[it.row].seats.subList(it.start, it.start + it.size) }
+    }
+
+    private fun qualifying(layout: SeatLayout, pref: SeatPreference): Qualifying {
         require(pref.count in 1..MAX_COUNT) { "seat count must be 1..$MAX_COUNT, got ${pref.count}" }
         val rows = layout.rows
         val picked = pref.pickedSeatIds
-        val allowed = if (picked != null) rows.indices else allowedRows(rows, pref.rows) ?: return null
-        if (allowed.isEmpty()) return null
+        val allowed = if (picked != null) rows.indices else allowedRows(rows, pref.rows) ?: IntRange.EMPTY
         val category = if (picked == null) pref.category?.trim()?.takeIf { it.isNotEmpty() } else null
         val centreOnly = picked == null && pref.centre
-        val size = if (pref.together) pref.count else 1
-        val rowMiddle2 = allowed.first + allowed.last   // twice the middle position, to stay in integers
 
-        val choices = ArrayList<Choice>()
+        val perRow = ArrayList<RowCandidates>()
         for (r in allowed) {
             val seats = rows[r].seats
             val first = seats.indexOfFirst { !it.isGap }
@@ -95,18 +131,9 @@ object SeatMatcher {
                     else -> true
                 }
             }
-            for (start in 0..seats.size - size) {
-                if ((start until start + size).all { candidate[it] }) {
-                    choices += Choice(r, start, size, abs(2 * start + size - 1 - (first + last)), abs(2 * r - rowMiddle2))
-                }
-            }
+            perRow += RowCandidates(r, first, last, candidate)
         }
-
-        val needed = if (pref.together) 1 else pref.count
-        val chosen = choices.sortedWith(RANKING).take(needed)
-        if (chosen.size < needed) return null
-        return chosen.sortedWith(compareBy({ it.row }, { it.start }))
-            .flatMap { rows[it.row].seats.subList(it.start, it.start + it.size) }
+        return Qualifying(if (allowed.isEmpty()) 0 else allowed.first + allowed.last, perRow)
     }
 
     /** Positions of the allowed rows, or null when a bound of the range is not a row of this layout. */
@@ -128,8 +155,17 @@ object SeatMatcher {
  * Per-show memory of which seats have already been alerted, so that a seat only alerts again after it has been
  * taken and reopened (`alertedSeatKeys` in bms.js).
  *
- * Call [newMatches] on every poll of a show, with an empty `matched` when nothing matches, because that call is
- * also what makes the dedupe forget seats that are no longer available. Not thread-safe: keep it on one coroutine.
+ * Caller contract:
+ *  - Pass [SeatMatcher.candidates] (every qualifying free seat) as `matched`, not the N seats [SeatMatcher.match]
+ *    chose. Deduping the chosen seats would re-notify for seats that were free all along whenever the chosen group
+ *    moves because another seat was booked.
+ *  - Call [newMatches] on every successful poll of that show, with an empty list when nothing qualifies: that call
+ *    is also what makes the dedupe forget seats that are no longer free. Never call it for a failed fetch, because
+ *    an empty `availableIds` would make it forget every seat and the next good poll would alert them all again.
+ *  - Notify only when `SeatMatcher.match(...) != null` and the result is not empty, and show the seats `match`
+ *    chose. The result can be any size (fewer or more than the seat count): never compare its size with the count.
+ *
+ * Not thread-safe: keep it on one coroutine.
  */
 class SeatDedupe(initial: Map<String, Set<String>> = emptyMap()) {
     private val alerted = LinkedHashMap<String, Set<String>>()
@@ -139,9 +175,10 @@ class SeatDedupe(initial: Map<String, Set<String>> = emptyMap()) {
     }
 
     /**
-     * The seats of [matched] not alerted before for [showKey], in [matched] order and once each. [availableIds]
-     * are the ids of every seat that is free right now in that show (a superset of [matched]); an alerted seat
-     * missing from it is forgotten first, so it alerts again when it reappears.
+     * The seats of [matched] (the qualifying seats, see the class doc) not alerted before for [showKey], in
+     * [matched] order and once each. [availableIds] are the ids of every seat that is free right now in that show
+     * (a superset of [matched]); an alerted seat missing from it is forgotten first, so it alerts again when it
+     * reappears.
      */
     fun newMatches(showKey: String, matched: List<Seat>, availableIds: Set<String>): List<Seat> {
         val remembered = alerted[showKey].orEmpty().filterTo(LinkedHashSet()) { it in availableIds }

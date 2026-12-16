@@ -308,6 +308,96 @@ class SeatMatcherTest {
         assertEquals(listOf("A5", "B5"), match(l, pref(2)))   // A and C equally far from the middle -> A
     }
 
+    // ---- Candidates and dedupe (R26: dedupe over every qualifying free seat, not the chosen N) ----
+
+    /** One poll of a show as the service runs it: all qualifying seats go through the dedupe, the match is shown. */
+    private class Poll(val match: List<String>?, val fresh: List<String>) {
+        /** A notification is due only for a match with at least one newly opened qualifying seat. */
+        val notifies get() = match != null && fresh.isNotEmpty()
+    }
+
+    private fun poll(d: SeatDedupe, l: SeatLayout, p: SeatPreference): Poll {
+        val free = l.rows.flatMap { it.seats }.filter { it.available }.map { it.id }.toSet()
+        val fresh = d.newMatches("show1", SeatMatcher.candidates(l, p), free)
+        return Poll(match(l, p), fresh.map { it.id })
+    }
+
+    @Test fun candidatesAreEveryQualifyingFreeSeatInLayoutOrder() {
+        val l = layout(row("A", "ooxoo", cat = "A"), row("B", "xooxo.", cat = "B"))
+        assertEquals(listOf("A1", "A2", "A4", "A5", "B2", "B3", "B5"), ids(SeatMatcher.candidates(l, pref(1))))
+        assertEquals(listOf("B2", "B3", "B5"), ids(SeatMatcher.candidates(l, pref(1, category = "recliner"))))
+        assertEquals(listOf("A2", "A4"), ids(SeatMatcher.candidates(l, pref(1, centre = true, rows = RowRange("A", "A")))))
+        assertEquals(listOf("A2", "B3"), ids(SeatMatcher.candidates(l, pref(1, picked = setOf("A2", "B3", "A3", "B1")))))
+        assertEquals(emptyList<String>(), ids(SeatMatcher.candidates(l, pref(1, rows = RowRange("A", "Q")))))
+    }
+
+    @Test fun candidatesIgnoreCountAndTogether() {
+        // a lone seat that cannot form a group is still a qualifying seat; the chosen group comes from match()
+        val l = layout(row("A", "oxoox"))
+        assertEquals(listOf("A1", "A3", "A4"), ids(SeatMatcher.candidates(l, pref(2, together = true))))
+        assertEquals(listOf("A1", "A3", "A4"), ids(SeatMatcher.candidates(l, pref(6))))
+        assertEquals(listOf("A3", "A4"), match(l, pref(2, together = true)))
+    }
+
+    @Test fun candidatesRejectInvalidCount() {
+        assertThrows(IllegalArgumentException::class.java) { SeatMatcher.candidates(layout(row("A", "oo")), pref(0)) }
+        assertThrows(IllegalArgumentException::class.java) { SeatMatcher.candidates(layout(row("A", "oo")), pref(7)) }
+    }
+
+    @Test fun matchIsAlwaysChosenFromCandidates() {
+        val l = layout(row("A", "ooxoooxxoo"), row("B", "oxooxooooo", cat = "B"))
+        for (p in listOf(pref(2, together = true), pref(3), pref(2, centre = true), pref(2, category = "recliner"))) {
+            assertEquals(true, SeatMatcher.candidates(l, p).containsAll(SeatMatcher.match(l, p)!!))
+        }
+    }
+
+    @Test fun subsetShiftDoesNotRenotify() {
+        // N=1, Any seat: the centre-most seat is alerted, then booked; the next seat was free all along
+        val d = SeatDedupe()
+        val p = pref(1)
+        val first = poll(d, layout(row("A", "ooooooooo")), p)
+        assertEquals(listOf("A5"), first.match)
+        assertEquals(true, first.notifies)
+
+        val booked = poll(d, layout(row("A", "ooooxoooo")), p)
+        assertEquals(listOf("A4"), booked.match)   // the match moved to another seat...
+        assertEquals(emptyList<String>(), booked.fresh)   // ...which has been free all along
+        assertEquals(false, booked.notifies)
+
+        val reopened = poll(d, layout(row("A", "ooooooooo")), p)   // the booked centre seat comes back
+        assertEquals(listOf("A5"), reopened.fresh)
+        assertEquals(true, reopened.notifies)
+    }
+
+    @Test fun togetherShiftDoesNotRenotify() {
+        // J16..J21 free in a 34-seat row, centre pair is J17-J18
+        val d = SeatDedupe()
+        val p = pref(2, together = true)
+        val freeAll = layout(row("J", "x".repeat(15) + "oooooo" + "x".repeat(13)))
+        val first = poll(d, freeAll, p)
+        assertEquals(listOf("J17", "J18"), first.match)
+        assertEquals(true, first.notifies)
+
+        // J18 is booked: the best pair becomes J16-J17, but J16 was free all along
+        val shifted = poll(d, layout(row("J", "x".repeat(15) + "oo" + "x" + "ooo" + "x".repeat(13))), p)
+        assertEquals(listOf("J16", "J17"), shifted.match)
+        assertEquals(emptyList<String>(), shifted.fresh)
+        assertEquals(false, shifted.notifies)
+    }
+
+    @Test fun newlyFreedSeatFormingGroupNotifies() {
+        val d = SeatDedupe()
+        val p = pref(2, together = true)
+        val split = poll(d, layout(row("A", "oxo")), p)   // two lone seats: no group, nothing to show
+        assertNull(split.match)
+        assertEquals(false, split.notifies)
+
+        val joined = poll(d, layout(row("A", "ooo")), p)   // A2 frees up and completes a pair
+        assertEquals(listOf("A1", "A2"), joined.match)
+        assertEquals(listOf("A2"), joined.fresh)
+        assertEquals(true, joined.notifies)
+    }
+
     // ---- Real fixture ----
 
     @Test fun fixturePlatinumTogetherFindsTheOnlyFreePair() {
