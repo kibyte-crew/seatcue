@@ -1,0 +1,588 @@
+package app.seatcue.ui.create
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.seatcue.AppGraph
+import app.seatcue.appGraph
+import app.seatcue.core.bms.City
+import app.seatcue.core.bms.Edition
+import app.seatcue.core.bms.Listings
+import app.seatcue.core.bms.Movie
+import app.seatcue.core.bms.MovieDetails
+import app.seatcue.core.bms.Theatre
+import app.seatcue.core.bms.TheatreList
+import app.seatcue.core.match.FormatChip
+import app.seatcue.core.match.FormatChips
+import app.seatcue.core.match.ShowMatcher
+import app.seatcue.core.model.AlertSpec
+import app.seatcue.core.model.RowRange
+import app.seatcue.core.model.SeatLayout
+import app.seatcue.core.model.SeatPreference
+import app.seatcue.core.model.Show
+import app.seatcue.core.model.TimeChips
+import app.seatcue.core.model.TimeWindow
+import app.seatcue.core.model.VenueDay
+import app.seatcue.service.ServiceController
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class Step { MOVIE, THEATRES, SHOW, SEATS, REVIEW }
+enum class TimeChip { ANY, MORNING, AFTERNOON, EVENING, NIGHT, CUSTOM }
+
+private val NAMED_CHIPS = listOf(
+    TimeChip.MORNING to TimeChips.MORNING, TimeChip.AFTERNOON to TimeChips.AFTERNOON,
+    TimeChip.EVENING to TimeChips.EVENING, TimeChip.NIGHT to TimeChips.NIGHT,
+)
+private val DEFAULT_CUSTOM = TimeWindow(LocalTime.of(18, 0), LocalTime.of(21, 0))
+
+/** Stored windows back to chips by equality; any window that is not one of the named ones is the Custom window. */
+fun timeChipsFor(windows: List<TimeWindow>): Pair<Set<TimeChip>, TimeWindow?> {
+    val chips = LinkedHashSet<TimeChip>()
+    var custom: TimeWindow? = null
+    for (w in windows) {
+        val named = NAMED_CHIPS.firstOrNull { it.second == w }
+        if (named != null) chips += named.first else { chips += TimeChip.CUSTOM; custom = w }
+    }
+    return chips to custom
+}
+
+/** True when [q] has at least one letter or digit: "", "  " and "?!" are not movie names. */
+fun isValidMovieQuery(q: String) = ShowMatcher.normalizeTitle(q).isNotEmpty()
+
+/** Everything the user has chosen so far; [toSpec] is non-null only when the alert can be saved. */
+data class Draft(
+    val city: City? = null, val movie: Movie? = null, val movieQuery: String = "",
+    val languages: Set<String> = emptySet(), val theatres: List<Theatre> = emptyList(),
+    val format: String? = null, val dates: Set<LocalDate> = emptySet(),
+    val timeChips: Set<TimeChip> = emptySet(), val custom: TimeWindow? = null,
+    val fixedShow: Show? = null,
+    val count: Int = 2, val together: Boolean = false, val centre: Boolean = false,
+    val rows: RowRange? = null, val category: String? = null, val pickedSeatIds: Set<String> = emptySet(),
+    val watchSeats: Boolean = true, val includeAccessible: Boolean = false,
+) {
+    val title: String get() = movie?.title ?: movieQuery
+    val hasMovie: Boolean get() = isValidMovieQuery(movieQuery)
+    val windows: List<TimeWindow>
+        get() = NAMED_CHIPS.filter { it.first in timeChips }.map { it.second } + listOfNotNull(custom.takeIf { TimeChip.CUSTOM in timeChips })
+    val theatreNames: Map<String, String> get() = theatres.associate { it.code to it.name }
+
+    internal fun seats() = SeatPreference(
+        count = if (pickedSeatIds.isEmpty() || fixedShow == null) count.coerceIn(1, 6) else pickedSeatIds.size.coerceIn(1, 6),
+        together = together, rows = rows, centre = centre, category = category,
+        pickedSeatIds = pickedSeatIds.takeIf { it.isNotEmpty() && fixedShow != null }, watchSeats = watchSeats, includeAccessible = includeAccessible,
+    )
+
+    internal fun baseSpec(c: City) = AlertSpec(
+        city = c.slug, regionCode = c.regionCode, movieQuery = movieQuery, movieTitle = title, eventGroup = movie?.eventGroup,
+        format = format, languages = languages,
+        venueCodes = fixedShow?.let { listOf(it.venueCode) } ?: theatres.map { it.code },
+        dates = fixedShow?.let { listOf(it.date) } ?: dates.sorted().map { it.format(DateTimeFormatter.BASIC_ISO_DATE) },
+        windows = windows, fixedShow = fixedShow, seats = seats(), eventCode = movie?.eventCode,
+    )
+
+    /** Needs a movie, a city, at least one theatre and a date (a fixed show brings its own date). */
+    fun toSpec(): AlertSpec? {
+        val c = city ?: return null
+        if (!hasMovie || theatres.isEmpty() || (fixedShow == null && dates.isEmpty())) return null
+        return baseSpec(c)
+    }
+}
+
+/** What one theatre offers: still loading, known, or the lookup failed (that theatre only). */
+sealed interface TheatreFormats {
+    data object Loading : TheatreFormats
+    data class Ready(val formats: Set<String>) : TheatreFormats
+    data object Unavailable : TheatreFormats
+}
+
+/** [checked] of [total] theatre-dates were looked at. */
+data class Coverage(val checked: Int, val total: Int)
+
+/** Theatre-date pairs, all selected theatres for the first date, then the next date and so on. */
+internal fun probePairs(venues: List<String>, dates: List<String>): List<Pair<String, String>> =
+    dates.flatMap { d -> venues.map { it to d } }
+
+/** The Review step's one Stage 1 check. */
+sealed interface ReviewCheck {
+    data object Idle : ReviewCheck
+    data object Checking : ReviewCheck
+    data class Live(val shows: Int) : ReviewCheck
+    data object None : ReviewCheck
+    data object Failed : ReviewCheck
+}
+
+data class CreateState(
+    val step: Step = Step.MOVIE,
+    val draft: Draft = Draft(),
+    val listings: Listings? = null, val listingsLoading: Boolean = true,
+    val posters: Map<String, String?> = emptyMap(),
+    val searchResults: List<Movie>? = null, val searching: Boolean = false, val queryError: String? = null,
+    val editionLanguages: List<String> = emptyList(), val releaseDate: LocalDate? = null,
+    val theatres: List<Theatre> = emptyList(), val theatresLoading: Boolean = true,
+    val theatresFromSearch: Boolean = false, val theatresFailed: Boolean = false, val theatreQuery: String = "",
+    val formats: Map<String, TheatreFormats> = emptyMap(),
+    val listedShows: List<Show> = emptyList(), val listedLoading: Boolean = false,
+    val layout: SeatLayout? = null, val layoutLoading: Boolean = false, val layoutFailed: Boolean = false,
+    val review: ReviewCheck = ReviewCheck.Idle,
+    /** Set when the 12-request cap cut the review check / the listed-shows probe short. */
+    val reviewCoverage: Coverage? = null, val listedCoverage: Coverage? = null,
+    val cityError: String? = null, val cityChanging: Boolean = false,
+    val saving: Boolean = false, val saved: Boolean = false, val saveFailed: Boolean = false,
+) {
+    /** Format chips from the selected theatres whose formats are known (spec 5.7). Each chip's count is "N of [draft.theatres].size". */
+    val formatChips: List<FormatChip>
+        get() = FormatChips.build(
+            draft.theatres.mapNotNull { t -> (formats[t.code] as? TheatreFormats.Ready)?.let { t.code to it.formats } }.toMap(),
+        )
+
+    /** The movie already has a show in [format] at a selected theatre on the probed dates. */
+    fun isListed(format: String): Boolean {
+        val wanted = Draft(movieQuery = draft.movieQuery, format = format).let { it.baseSpec(draft.city ?: return false) }
+        return listedShows.any { ShowMatcher.matches(it, wanted) }
+    }
+
+    /** Listed shows that also fit the chosen format and time windows. */
+    val matchingListed: List<Show>
+        get() {
+            val spec = draft.baseSpec(draft.city ?: return emptyList()).copy(fixedShow = null)
+            return listedShows.filter { ShowMatcher.matches(it, spec) }.sortedBy { it.startsAt }
+        }
+
+    val filteredTheatres: List<Theatre>
+        get() {
+            val words = theatreQuery.lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            return if (words.isEmpty()) theatres else theatres.filter { t -> words.all { (t.name + " " + t.address).lowercase().contains(it) } }
+        }
+}
+
+/** Everything the Create flow needs from outside; [GraphBackend] wires it to the app. Fakes in tests. */
+interface CreateBackend {
+    suspend fun defaultCity(): City?
+    suspend fun listings(city: City): Listings?
+    suspend fun searchMovies(city: City, text: String): List<Movie>
+    suspend fun movieDetails(city: City, eventCode: String): MovieDetails
+    suspend fun editions(city: City, eventCode: String): List<Edition>
+    suspend fun theatres(city: City): TheatreList
+    suspend fun resolveCity(name: String): City
+    suspend fun setDefaultCity(city: City)
+    suspend fun theatreFormats(theatre: Theatre): Set<String>
+    suspend fun venueDay(venueCode: String, date: String): VenueDay
+    suspend fun seatLayout(venueCode: String, sessionId: String): SeatLayout
+    suspend fun create(spec: AlertSpec): Long
+    /** Starts the watch service for the new alert (its first tick runs the Stage 1 check at once). */
+    suspend fun syncService()
+}
+
+class GraphBackend(private val graph: AppGraph, private val context: Context) : CreateBackend {
+    override suspend fun defaultCity() = graph.prefs.defaultCity.first()
+    override suspend fun listings(city: City) = graph.lookupApi.listings(city)
+    override suspend fun searchMovies(city: City, text: String) = graph.lookupApi.searchMovies(city, text)
+    override suspend fun movieDetails(city: City, eventCode: String) = graph.lookupApi.movieDetails(city, eventCode)
+    override suspend fun editions(city: City, eventCode: String) = graph.lookupApi.editions(city, eventCode, null)
+    override suspend fun theatres(city: City) = graph.lookupApi.theatres(city)
+    override suspend fun resolveCity(name: String) = graph.lookupApi.resolveCity(name)
+    override suspend fun setDefaultCity(city: City) = graph.prefs.setDefaultCity(city)
+    override suspend fun theatreFormats(theatre: Theatre) = graph.lookupApi.theatreFormats(theatre)
+    override suspend fun venueDay(venueCode: String, date: String) = graph.uiVenueShowsApi.day(venueCode, date)
+    override suspend fun seatLayout(venueCode: String, sessionId: String) = graph.uiSeatLayoutApi.layout(venueCode, sessionId)
+    override suspend fun create(spec: AlertSpec) = graph.repository.create(spec)
+    override suspend fun syncService() = ServiceController.syncFromStore(context)
+}
+
+private val IST = ZoneId.of("Asia/Kolkata")
+private val ISO = DateTimeFormatter.BASIC_ISO_DATE
+
+/** The next 14 days from [today], the chips of the dates row. */
+fun dateOptions(today: LocalDate): List<LocalDate> = (0 until 14).map { today.plusDays(it.toLong()) }
+
+class CreateViewModel(
+    private val backend: CreateBackend,
+    private val scope: CoroutineScope,
+    private val today: () -> LocalDate = { LocalDate.now(IST) },
+    private val probeDebounceMs: Long = 400,
+) : ViewModel() {
+    private val _state = MutableStateFlow(CreateState())
+    val state: StateFlow<CreateState> = _state
+
+    private var searchJob: Job? = null
+    private var probeJob: Job? = null
+    private var reviewJob: Job? = null
+    private var layoutJob: Job? = null
+    private var saveJob: Job? = null
+    private val posterRequested = HashSet<String>()
+    /** byvenue answers for the life of this screen: toggling chips never refetches a theatre-date. Failures are not kept. */
+    private val dayCache = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, List<Show>>()
+
+    private suspend fun day(venue: String, date: String): List<Show> =
+        dayCache[venue to date] ?: backend.venueDay(venue, date).shows.also { dayCache[venue to date] = it }
+
+    override fun onCleared() = scope.cancel()
+
+    init {
+        scope.launch {
+            val city = try { backend.defaultCity() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            _state.update { it.copy(draft = it.draft.copy(city = city)) }
+            if (city == null) { _state.update { it.copy(listingsLoading = false, theatresLoading = false) }; return@launch }
+            launch { loadListings(city) }
+            launch { loadTheatres(city) }
+        }
+    }
+
+    private suspend fun loadListings(city: City) {
+        val l = try { backend.listings(city) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        _state.update { it.copy(listings = l, listingsLoading = false) }
+    }
+
+    private suspend fun loadTheatres(city: City) {
+        try {
+            val list = backend.theatres(city)
+            _state.update { it.copy(theatres = list.theatres, theatresFromSearch = list.fromSearchFallback, theatresLoading = false) }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            _state.update { it.copy(theatresFailed = true, theatresLoading = false) }
+        }
+    }
+
+    /** Whenever the fixed show changes or goes away, seat ids picked on the old show's map and its layout go with it. */
+    private fun editDraft(f: (Draft) -> Draft) = _state.update { s ->
+        val d = f(s.draft)
+        if (d.fixedShow == s.draft.fixedShow) s.copy(draft = d)
+        else s.copy(draft = d.copy(pickedSeatIds = emptySet()), layout = null, layoutLoading = false, layoutFailed = false)
+    }
+
+    // ---- City ----
+
+    /** Looks [name] up, makes it the default city and drops every choice that depended on the old one (movie text is kept). Errors show inline. */
+    fun changeCity(name: String) {
+        val q = name.trim()
+        if (q.isEmpty()) { _state.update { it.copy(cityError = "Type a city name") }; return }
+        _state.update { it.copy(cityChanging = true, cityError = null) }
+        scope.launch {
+            val city = try {
+                backend.resolveCity(q).also { backend.setDefaultCity(it) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                _state.update { it.copy(cityChanging = false, cityError = e.message?.takeIf { m -> m.isNotBlank() } ?: "Couldn't change the city right now") }
+                return@launch
+            }
+            probeJob?.cancel(); reviewJob?.cancel(); layoutJob?.cancel()
+            posterRequested.clear()
+            _state.update {
+                it.copy(
+                    draft = Draft(city = city, movie = null, movieQuery = it.draft.movieQuery.takeIf { _ -> it.draft.movie == null } ?: ""),
+                    listings = null, listingsLoading = true, posters = emptyMap(), searchResults = null, editionLanguages = emptyList(), releaseDate = null,
+                    theatres = emptyList(), theatresLoading = true, theatresFromSearch = false, theatresFailed = false, theatreQuery = "",
+                    formats = emptyMap(), listedShows = emptyList(), listedLoading = false, listedCoverage = null,
+                    layout = null, layoutLoading = false, layoutFailed = false, review = ReviewCheck.Idle, reviewCoverage = null,
+                    cityChanging = false, cityError = null,
+                )
+            }
+            launch { loadListings(city) }
+            launch { loadTheatres(city) }
+        }
+    }
+
+    // ---- Step 1: movie ----
+
+    /** Posters load lazily as tiles appear; a failure leaves the generated title card. */
+    fun requestPoster(eventCode: String) {
+        val city = _state.value.draft.city ?: return
+        if (!posterRequested.add(eventCode)) return
+        scope.launch {
+            val url = try { backend.movieDetails(city, eventCode).posterUrl } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            _state.update { it.copy(posters = it.posters + (eventCode to url)) }
+        }
+    }
+
+    fun search(text: String) {
+        searchJob?.cancel()
+        val q = text.trim()
+        if (q.isEmpty()) { _state.update { it.copy(searchResults = null, searching = false, queryError = null) }; return }
+        if (!isValidMovieQuery(q)) {
+            _state.update { it.copy(searchResults = null, searching = false, queryError = "Type a movie name") }
+            return
+        }
+        val city = _state.value.draft.city ?: return
+        _state.update { it.copy(searching = true, queryError = null) }
+        searchJob = scope.launch {
+            val found = try { backend.searchMovies(city, q) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            _state.update {
+                if (found == null) it.copy(searching = false, searchResults = emptyList(), queryError = "Search is unavailable right now")
+                else it.copy(searching = false, searchResults = found)
+            }
+        }
+    }
+
+    /** Uses [text] itself as the movie name (for a movie search does not find). False, and nothing changes, when it is empty or only punctuation. */
+    fun useTypedQuery(text: String): Boolean {
+        val q = text.trim()
+        if (!isValidMovieQuery(q)) { _state.update { it.copy(queryError = "Type a movie name") }; return false }
+        editDraft { it.copy(movie = null, movieQuery = q, languages = emptySet()) }
+        _state.update { it.copy(queryError = null, editionLanguages = emptyList(), releaseDate = null) }
+        refreshListed()
+        return true
+    }
+
+    fun selectMovie(movie: Movie) {
+        editDraft { it.copy(movie = movie, movieQuery = movie.title, languages = emptySet()) }
+        _state.update { it.copy(queryError = null, editionLanguages = emptyList(), releaseDate = null) }
+        val city = _state.value.draft.city ?: return
+        scope.launch {
+            val langs = try { backend.editions(city, movie.eventCode).map { e -> e.language }.filter { l -> l.isNotBlank() }.distinct() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+            _state.update { if (it.draft.movie == movie) it.copy(editionLanguages = langs) else it }
+        }
+        scope.launch {
+            val release = try { backend.movieDetails(city, movie.eventCode).releaseDate } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            _state.update { if (it.draft.movie == movie) it.copy(releaseDate = release) else it }
+        }
+        refreshListed()
+    }
+
+    fun toggleLanguage(language: String) {
+        editDraft { it.copy(languages = if (language in it.languages) it.languages - language else it.languages + language, fixedShow = null) }
+        refreshListed()
+    }
+
+    fun anyLanguage() { editDraft { it.copy(languages = emptySet(), fixedShow = null) }; refreshListed() }
+
+    // ---- Step 2: theatres, format, dates, time ----
+
+    fun setTheatreQuery(q: String) = _state.update { it.copy(theatreQuery = q) }
+
+    fun toggleTheatre(code: String) {
+        val s = _state.value
+        val existing = s.draft.theatres.firstOrNull { it.code == code }
+        if (existing != null) {
+            editDraft { it.copy(theatres = it.theatres - existing, fixedShow = null) }
+        } else {
+            val theatre = s.theatres.firstOrNull { it.code == code } ?: return
+            editDraft { it.copy(theatres = it.theatres + theatre, fixedShow = null) }
+            loadFormats(theatre)
+        }
+        dropFormatIfGone()
+        refreshListed()
+    }
+
+    private fun loadFormats(theatre: Theatre) {
+        if (_state.value.formats[theatre.code] is TheatreFormats.Ready) return
+        _state.update { it.copy(formats = it.formats + (theatre.code to TheatreFormats.Loading)) }
+        scope.launch {
+            val result = try {
+                TheatreFormats.Ready(backend.theatreFormats(theatre) + theatre.editionFormats.mapNotNull(FormatChips::editionBase))
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { TheatreFormats.Unavailable }
+            _state.update { it.copy(formats = it.formats + (theatre.code to result)) }
+            dropFormatIfGone()
+        }
+    }
+
+    /** A chosen format that no selected theatre offers any more is dropped back to Any. */
+    private fun dropFormatIfGone() {
+        val s = _state.value
+        val f = s.draft.format ?: return
+        val chips = s.formatChips
+        val stillLoading = s.draft.theatres.any { s.formats[it.code] is TheatreFormats.Loading }
+        if (!stillLoading && chips.none { it.label == f }) editDraft { it.copy(format = null) }
+    }
+
+    fun selectFormat(label: String?) {
+        editDraft { it.copy(format = label.takeIf { l -> l != it.format }, fixedShow = null) }
+    }
+
+    fun toggleDate(date: LocalDate) {
+        editDraft { it.copy(dates = if (date in it.dates) it.dates - date else it.dates + date, fixedShow = null) }
+        refreshListed()
+    }
+
+    fun toggleTimeChip(chip: TimeChip) {
+        editDraft { d ->
+            when {
+                chip == TimeChip.ANY -> d.copy(timeChips = emptySet(), custom = null, fixedShow = null)
+                chip in d.timeChips -> d.copy(timeChips = d.timeChips - chip, custom = d.custom.takeIf { chip != TimeChip.CUSTOM }, fixedShow = null)
+                chip == TimeChip.CUSTOM -> d.copy(timeChips = d.timeChips + chip, custom = d.custom ?: DEFAULT_CUSTOM, fixedShow = null)
+                else -> d.copy(timeChips = d.timeChips + chip, fixedShow = null)
+            }
+        }
+    }
+
+    fun setCustomWindow(window: TimeWindow?) {
+        editDraft {
+            if (window == null) it.copy(timeChips = it.timeChips - TimeChip.CUSTOM, custom = null, fixedShow = null)
+            else it.copy(timeChips = it.timeChips + TimeChip.CUSTOM, custom = window, fixedShow = null)
+        }
+    }
+
+    /** Looks for shows of the movie on the selected dates (today when none) at the selected theatres: the "Listed" badges and step 3's list. Best effort. */
+    private fun refreshListed() {
+        probeJob?.cancel()
+        val d = _state.value.draft
+        val city = d.city
+        if (city == null || !d.hasMovie || d.theatres.isEmpty()) { _state.update { it.copy(listedShows = emptyList(), listedLoading = false, listedCoverage = null) }; return }
+        _state.update { it.copy(listedLoading = true) }
+        probeJob = scope.launch {
+            delay(probeDebounceMs)
+            val spec = d.baseSpec(city).copy(format = null, windows = emptyList(), fixedShow = null)
+            val days = d.dates.ifEmpty { setOf(today()) }.sorted().map { it.format(ISO) }
+            val all = probePairs(d.theatres.map { it.code }, days)
+            val found = ArrayList<Show>()
+            for ((venue, date) in all.take(MAX_PROBES)) {
+                try { found += day(venue, date).filter { ShowMatcher.matches(it, spec) } }
+                catch (e: CancellationException) { throw e } catch (e: Exception) { /* a failed probe only drops its badge */ }
+            }
+            val coverage = Coverage(minOf(all.size, MAX_PROBES), all.size).takeIf { all.size > MAX_PROBES }
+            _state.update { it.copy(listedShows = found, listedLoading = false, listedCoverage = coverage) }
+        }
+    }
+
+    // ---- Step 3 and 4 ----
+
+    fun chooseShow(show: Show?) {
+        editDraft { it.copy(fixedShow = show) }
+        _state.update { it.copy(layout = null, layoutFailed = false) }
+    }
+
+    private fun loadLayout() {
+        layoutJob?.cancel()
+        val show = _state.value.draft.fixedShow
+        if (show == null) { _state.update { it.copy(layout = null, layoutLoading = false, layoutFailed = false) }; return }
+        _state.update { it.copy(layoutLoading = true, layoutFailed = false) }
+        layoutJob = scope.launch {
+            val layout = try { backend.seatLayout(show.venueCode, show.sessionId) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            _state.update { it.copy(layout = layout, layoutLoading = false, layoutFailed = layout == null) }
+        }
+    }
+
+    fun setCount(n: Int) = editDraft { it.copy(count = n.coerceIn(1, 6)) }
+    fun toggleTogether() = editDraft { it.copy(together = !it.together) }
+    fun setIncludeAccessible(on: Boolean) = editDraft { it.copy(includeAccessible = on) }
+    fun setWatchSeats(on: Boolean) = editDraft { it.copy(watchSeats = on) }
+
+    /** Picking seats replaces Centre / Rows / category. */
+    fun togglePicked(seatId: String) = editDraft {
+        if (it.fixedShow == null) return@editDraft it
+        val next = if (seatId in it.pickedSeatIds) it.pickedSeatIds - seatId else if (it.pickedSeatIds.size < 6) it.pickedSeatIds + seatId else it.pickedSeatIds
+        it.copy(pickedSeatIds = next, centre = false, rows = null, category = null)
+    }
+
+    fun toggleCentre() = editDraft { it.copy(centre = !it.centre, pickedSeatIds = emptySet()) }
+
+    fun setCategory(category: String?) = editDraft {
+        val c = category?.takeIf { c -> c.isNotBlank() }
+        it.copy(category = c, pickedSeatIds = emptySet())
+    }
+
+    /** Free text range (Any-show alerts). Blank both clears; one blank bound uses the other. */
+    fun setRowRange(from: String, to: String) = editDraft {
+        val f = from.trim(); val t = to.trim()
+        val range = if (f.isEmpty() && t.isEmpty()) null else RowRange(f.ifEmpty { t }, t.ifEmpty { f })
+        it.copy(rows = range, pickedSeatIds = emptySet())
+    }
+
+    /** Row chips from a layout: the first tap picks the row, the second extends the range to it, a third starts again. Rows are ordered by layout. */
+    fun tapRow(name: String) = editDraft {
+        val r = it.rows
+        val next = if (r == null || r.from != r.to) RowRange(name, name) else RowRange(r.from, name)
+        it.copy(rows = next, pickedSeatIds = emptySet())
+    }
+
+    /** "Any seat": no restriction at all. */
+    fun anySeat() = editDraft { it.copy(centre = false, rows = null, category = null, pickedSeatIds = emptySet()) }
+
+    // ---- Steps ----
+
+    private fun canLeave(step: Step, d: Draft) = when (step) {
+        Step.MOVIE -> d.hasMovie && d.city != null
+        Step.THEATRES -> d.theatres.isNotEmpty() && d.dates.isNotEmpty()
+        Step.SHOW, Step.SEATS -> true
+        Step.REVIEW -> false
+    }
+
+    val canAdvance: Boolean get() = canLeave(_state.value.step, _state.value.draft)
+
+    /** False (and nothing happens) when this step is incomplete or is the last. */
+    fun next(): Boolean {
+        val s = _state.value
+        if (!canLeave(s.step, s.draft)) return false
+        val to = Step.entries[s.step.ordinal + 1]
+        _state.update { it.copy(step = to) }
+        when (to) {
+            Step.SEATS -> loadLayout()
+            Step.REVIEW -> runReviewCheck()
+            else -> {}
+        }
+        return true
+    }
+
+    /** False when already on the first step (the screen leaves). */
+    fun back(): Boolean {
+        val s = _state.value
+        if (s.step == Step.MOVIE) return false
+        reviewJob?.cancel()
+        _state.update { it.copy(step = Step.entries[s.step.ordinal - 1], review = ReviewCheck.Idle) }
+        return true
+    }
+
+    // ---- Review ----
+
+    /** One Stage 1 pass over the chosen theatres and dates. A failure only changes the message; saving never depends on it. */
+    fun runReviewCheck() {
+        reviewJob?.cancel()
+        val spec = _state.value.draft.toSpec() ?: return
+        if (spec.fixedShow != null) { _state.update { it.copy(review = ReviewCheck.Live(1)) }; return }
+        _state.update { it.copy(review = ReviewCheck.Checking, reviewCoverage = null) }
+        reviewJob = scope.launch {
+            var count = 0; var failed = false
+            val all = probePairs(spec.venueCodes, spec.dates)
+            for ((venue, date) in all.take(MAX_PROBES)) {
+                try { count += day(venue, date).count { ShowMatcher.matches(it, spec) } }
+                catch (e: CancellationException) { throw e } catch (e: Exception) { failed = true }
+            }
+            val coverage = Coverage(minOf(all.size, MAX_PROBES), all.size).takeIf { all.size > MAX_PROBES }
+            _state.update { it.copy(reviewCoverage = coverage, review = if (count > 0) ReviewCheck.Live(count) else if (failed) ReviewCheck.Failed else ReviewCheck.None) }
+        }
+    }
+
+    /** Creates the alert and starts the watch service; never waits on BookMyShow. */
+    fun save() {
+        val spec = _state.value.draft.toSpec() ?: return
+        if (_state.value.saving || _state.value.saved) return
+        _state.update { it.copy(saving = true, saveFailed = false) }
+        saveJob = scope.launch {
+            try {
+                backend.create(spec)
+                try { backend.syncService() } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the next foreground visit, boot or alarm starts it */ }
+                _state.update { it.copy(saving = false, saved = true) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                _state.update { it.copy(saving = false, saveFailed = true) }
+            }
+        }
+    }
+
+    companion object {
+        /** Upper bound on byvenue requests for one probe or review check (the request queue spaces them 1 s apart anyway). */
+        const val MAX_PROBES = 12
+
+        fun factory(context: Context): ViewModelProvider.Factory {
+            val app = context.applicationContext
+            return viewModelFactory {
+                initializer {
+                    CreateViewModel(GraphBackend(app.appGraph, app), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+                }
+            }
+        }
+    }
+}
