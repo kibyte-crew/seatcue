@@ -51,6 +51,7 @@ import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.SeatCueTheme
 import app.seatcue.ui.theme.SeatCueTokens
+import app.seatcue.ui.theme.forAlarm
 import kotlin.math.roundToInt
 
 /**
@@ -70,7 +71,7 @@ class AlarmActivity : ComponentActivity() {
         if (content == null) { finish(); return }
         setContent {
             val appearance by appGraph.prefs.appearance.collectAsState(Appearance())
-            SeatCueTheme(appearance) {
+            SeatCueTheme(appearance.forAlarm()) {
                 content?.let { AlarmScreen(it, appearance.alarmStyle, onOpen = ::openMatch, onDismiss = ::dismiss) }
             }
         }

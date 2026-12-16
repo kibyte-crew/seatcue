@@ -45,6 +45,9 @@ internal fun resolveTokens(a: Appearance, systemDark: Boolean, wallpaper: ColorS
     )
 }
 
+/** The alarm screen always uses the theme's dark variant (it appears over the lock screen, at night); trueBlack still applies. */
+fun Appearance.forAlarm(): Appearance = copy(mode = Mode.DARK)
+
 @Composable
 fun SeatCueTheme(appearance: Appearance, content: @Composable () -> Unit) {
     val dark = when (appearance.mode) { Mode.DARK -> true; Mode.LIGHT -> false; Mode.SYSTEM -> isSystemInDarkTheme() }
@@ -91,7 +94,7 @@ private fun typography(body: FontFamily, title: FontFamily, theme: ThemeId): Typ
     val d = Typography()
     fun TextStyle.b() = copy(fontFamily = body)
     fun TextStyle.t() = copy(
-        fontFamily = title, fontWeight = FontWeight.Bold,
+        fontFamily = title, fontWeight = if (title == Fonts.InstrumentSerif) FontWeight.Normal else FontWeight.Bold,
         letterSpacing = if (theme == ThemeId.BOREALIS) (-0.4).sp else letterSpacing,
     )
     return Typography(

@@ -28,7 +28,6 @@ class PalettesTest {
     @Test fun borealisLightMatchesSpec() {
         val k = t(ThemeId.BOREALIS, false)
         assertEquals(Color(0xFFF2F5F3), k.bg)
-        assertEquals(Color(0xFF2F7D6B), k.accent)
         assertEquals(listOf(Color(0xFF2F7D6B), Color(0xFF6B5BA8)), k.primaryStops)
         assertEquals(0.06f, k.grainAlpha, 0f)
     }
@@ -52,31 +51,118 @@ class PalettesTest {
 
     private val seeds = listOf(0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF000080, 0xFFFFFFFF).map { it.toInt() }
 
-    /** Text pairs the guard promises (spec default palette index 0 is verbatim, so only text/onPrimary are guarded there). */
-    private fun assertReadable(label: String, k: SeatCueTokens, verbatim: Boolean) {
+    /** Every text-bearing token reads at 4.5:1 on the page and on the card over it. */
+    private fun assertReadable(label: String, k: SeatCueTokens) {
         fun check(name: String, fg: Color, bg: Color) =
-            assertTrue("$label $name ${Contrast.ratio(fg, bg)}", Contrast.ratio(fg.compositeOver(bg), bg) >= 4.5)
+            assertTrue("$label $name ${Contrast.ratio(fg.compositeOver(bg), bg)}", Contrast.ratio(fg.compositeOver(bg), bg) >= 4.5)
         val card = k.card.compositeOver(k.bg)
-        check("text/bg", k.text, k.bg)
-        check("text/card", k.text, card)
-        k.primaryStops.forEach { check("onPrimary/primary", k.onPrimary, it.compositeOver(k.bg)) }
-        if (!verbatim) {
-            check("muted/bg", k.muted, k.bg)
-            check("accent/bg", k.accent, k.bg)
-            check("pillText/pill", k.pillSecondaryText, k.pillSecondaryBg.compositeOver(k.bg))
-            check("warning/bg", k.warning, k.bg)
-            check("failure/bg", k.failure, k.bg)
+        for ((name, c) in listOf("text" to k.text, "muted" to k.muted, "accent" to k.accent, "warning" to k.warning, "failure" to k.failure)) {
+            check("$name/bg", c, k.bg)
+            check("$name/card", c, card)
         }
+        check("pillText/pill-on-bg", k.pillSecondaryText, k.pillSecondaryBg.compositeOver(k.bg))
+        check("pillText/pill-on-card", k.pillSecondaryText, k.pillSecondaryBg.compositeOver(card))
+        k.primaryStops.forEach { check("onPrimary/primary", k.onPrimary, it.compositeOver(k.bg)) }
     }
 
     @Test fun everyPaletteTextContrastAtLeast4_5() {
         for (theme in ThemeId.entries) for (dark in listOf(true, false)) for (i in 0..4)
-            assertReadable("$theme dark=$dark #$i", t(theme, dark, i), verbatim = i == 0 && theme != ThemeId.MATERIAL_YOU)
+            assertReadable("$theme dark=$dark #$i", t(theme, dark, i))
     }
 
     @Test fun anySeedYieldsReadableText() {
         for (theme in ThemeId.entries) for (dark in listOf(true, false)) for (s in seeds)
-            assertReadable("$theme dark=$dark seed=${Integer.toHexString(s)}", t(theme, dark, 0, s), verbatim = false)
+            assertReadable("$theme dark=$dark seed=${Integer.toHexString(s)}", t(theme, dark, 0, s))
+    }
+
+    /** Same hue family as [spec] (within 12 degrees, or both near-neutral) and readable: what a minimal tone shift keeps. */
+    private fun assertShiftOf(label: String, spec: Color, actual: Color, on: List<Color>) {
+        fun hsv(c: Color): Pair<Float, Float> {
+            val mx = maxOf(c.red, c.green, c.blue); val mn = minOf(c.red, c.green, c.blue); val d = mx - mn
+            val h = when {
+                d == 0f -> 0f
+                mx == c.red -> 60f * (((c.green - c.blue) / d + 6) % 6)
+                mx == c.green -> 60f * ((c.blue - c.red) / d + 2)
+                else -> 60f * ((c.red - c.green) / d + 4)
+            }
+            return h to (if (mx == 0f) 0f else d / mx)
+        }
+        fun hue(c: Color) = hsv(c).first
+        fun sat(c: Color) = hsv(c).second
+        if (sat(spec) > 0.15f) {
+            val d = Math.abs(hue(spec) - hue(actual)).let { minOf(it, 360 - it) }
+            assertTrue("$label hue $spec -> $actual", d <= 12f)
+        }
+        on.forEach { assertTrue("$label $actual on $it", Contrast.ratio(actual, it) >= 4.5) }
+    }
+
+    private fun a(c: Long, a: Float) = Color(c.toInt()).copy(alpha = a)
+
+    @Test fun borealisDarkTable() {
+        val k = t(ThemeId.BOREALIS, true); val surface = k.card.compositeOver(k.bg)
+        assertEquals(Color(0xFF0A0F0E), k.bg)
+        assertEquals(a(0xFFFFFFFF, 0.035f), k.card)
+        assertEquals(a(0xFF9FE3CF, 0.14f), k.hairline)
+        assertEquals(a(0xFF9FE3CF, 0.10f), k.pillSecondaryBg)
+        assertEquals(listOf(Color(0xFF9FE3CF), Color(0xFFB9A8F5)), k.primaryStops)
+        assertEquals(listOf(a(0xFF5EEAD4, 0.20f), a(0xFFA78BFA, 0.16f)), k.glow.map { it.color })
+        assertEquals(0.10f, k.grainAlpha, 0f); assertEquals(22.dp, k.cornerCard); assertEquals(0.dp, k.cardBlur)
+        assertEquals(Color(0xFFE6EEEB), k.text); assertEquals(Color(0xFF8FA39D), k.muted)
+        assertEquals(Color(0xFF9FE3CF), k.accent); assertEquals(Color(0xFF08120F), k.onPrimary)
+        assertEquals(Color(0xFF9FE3CF), k.pillSecondaryText)
+        assertShiftOf("warning", Color(0xFFF5C38B), k.warning, listOf(k.bg, surface))
+    }
+
+    @Test fun borealisLightTable() {
+        val k = t(ThemeId.BOREALIS, false); val surface = k.card.compositeOver(k.bg)
+        assertEquals(Color(0xFFF2F5F3), k.bg)
+        assertEquals(a(0xFFFFFFFF, 0.70f), k.card)
+        assertEquals(a(0xFF2F7D6B, 0.16f), k.hairline)
+        assertEquals(a(0xFF2F7D6B, 0.10f), k.pillSecondaryBg)
+        assertEquals(listOf(Color(0xFF2F7D6B), Color(0xFF6B5BA8)), k.primaryStops)
+        assertEquals(listOf(a(0xFF5EEAD4, 0.25f), a(0xFFA78BFA, 0.20f)), k.glow.map { it.color })
+        assertEquals(0.06f, k.grainAlpha, 0f); assertEquals(22.dp, k.cornerCard); assertEquals(0.dp, k.cardBlur)
+        assertEquals(Color(0xFF0F1F1A), k.text); assertEquals(Color(0xFF5E716B), k.muted); assertEquals(Color.White, k.onPrimary)
+        assertShiftOf("accent", Color(0xFF2F7D6B), k.accent, listOf(k.bg, surface))
+        assertShiftOf("pillText", Color(0xFF2F7D6B), k.pillSecondaryText, listOf(k.pillSecondaryBg.compositeOver(k.bg), k.pillSecondaryBg.compositeOver(surface)))
+        assertShiftOf("warning", Color(0xFFF5C38B), k.warning, listOf(k.bg, surface))
+        assertShiftOf("failure", Color(0xFFFF9A9A), k.failure, listOf(k.bg, surface))
+    }
+
+    @Test fun frostDarkTable() {
+        val k = t(ThemeId.FROST, true); val surface = k.card.compositeOver(k.bg)
+        assertEquals(Color(0xFF0E1013), k.bg)
+        assertEquals(a(0xFF1E2026, 0.42f), k.card)
+        assertEquals(a(0xFFFFFFFF, 0.14f), k.hairline)
+        assertEquals(a(0xFFFFFFFF, 0.12f), k.pillSecondaryBg)
+        assertEquals(listOf(a(0xFFFFFFFF, 0.16f).compositeOver(k.bg)), k.primaryStops)
+        assertEquals(listOf(a(0xFF5A7396, 0.55f), a(0xFF968269, 0.45f), a(0xFF50646E, 0.50f)), k.glow.map { it.color })
+        assertEquals(0f, k.grainAlpha, 0f); assertEquals(26.dp, k.cornerCard); assertEquals(24.dp, k.cardBlur)
+        assertEquals(Color(0xFFF2F4F7), k.text); assertEquals(Color(0xFF9AA1AC), k.muted); assertEquals(Color.White, k.accent)
+        assertEquals(Color.White, k.onPrimary); assertEquals(Color(0xFFE8ECF1), k.pillSecondaryText)
+        assertShiftOf("warning", Color(0xFFF5C38B), k.warning, listOf(k.bg, surface))
+    }
+
+    @Test fun frostLightTable() {
+        val k = t(ThemeId.FROST, false); val surface = k.card.compositeOver(k.bg)
+        assertEquals(Color(0xFFEDEFF2), k.bg)
+        assertEquals(a(0xFFFFFFFF, 0.48f), k.card)
+        assertEquals(a(0xFFFFFFFF, 0.80f), k.hairline)
+        assertEquals(Color.Black.copy(alpha = 0.06f), k.pillSecondaryBg)
+        assertEquals(listOf(Color(0xFF0F1115)), k.primaryStops)
+        assertEquals(listOf(a(0xFFB4C8E4, 0.9f), a(0xFFE8DAC6, 0.9f), a(0xFFCDE1D7, 0.9f)), k.glow.map { it.color })
+        assertEquals(0f, k.grainAlpha, 0f); assertEquals(26.dp, k.cornerCard); assertEquals(24.dp, k.cardBlur)
+        assertEquals(Color(0xFF0F1115), k.text); assertEquals(Color(0xFF0F1115), k.accent); assertEquals(Color.White, k.onPrimary)
+        assertEquals(Color(0xFF2A2D33), k.pillSecondaryText)
+        assertShiftOf("muted", Color(0xFF6B717B), k.muted, listOf(k.bg, surface))
+        assertShiftOf("warning", Color(0xFFF5C38B), k.warning, listOf(k.bg, surface))
+    }
+
+    @Test fun alarmThemeStyleIsAlwaysDark() {
+        val k = resolveTokens(Appearance(mode = Mode.LIGHT).forAlarm(), systemDark = false, wallpaper = null)
+        assertTrue(k.isDark)
+        assertEquals(Color(0xFF0A0F0E), k.bg)
+        assertEquals(Color.Black, resolveTokens(Appearance(mode = Mode.LIGHT, trueBlack = true).forAlarm(), false, null).bg)
     }
 
     @Test fun trueBlackOnlyInDark() {

@@ -12,9 +12,10 @@ import app.seatcue.data.TitleFont
 import com.materialkolor.dynamicColorScheme
 
 /**
- * Colour tokens per theme. Palette 0 of Borealis and Frost is design spec 5.4.1 verbatim (a few of its secondary text colours sit
- * just under 4.5:1, e.g. Frost light muted at 4.27, and are kept as specified); every other palette or seed passes through
- * [Contrast.ensure] so all text reads at 4.5:1 or better.
+ * Colour tokens per theme. Palette 0 of Borealis and Frost is design spec 5.4.1 for every non-text token (backgrounds, cards,
+ * hairlines, glow, gradient stops, pill backgrounds). Every text-bearing token (text, muted, accent, pill text, onPrimary,
+ * warning, failure) takes the minimal tone shift via [Contrast.ensure] so it reads at 4.5:1 or better on both the background and
+ * the card surface, for every palette and seed (the spec's Frost light muted, for one, is 4.27:1 and moves slightly).
  */
 object Palettes {
     private val Warning = Color(0xFFF5C38B)
@@ -43,6 +44,9 @@ object Palettes {
         }
     }
 
+    /** [c] shifted just enough to read on every one of [on] (the page, the card over it). */
+    private fun readable(c: Color, on: List<Color>): Color = on.fold(c) { acc, b -> Contrast.ensure(acc, b) }
+
     private fun scheme(seed: Color, dark: Boolean) = dynamicColorScheme(seed, dark, false)
 
     private fun brush(stops: List<Color>): Brush = if (stops.size == 1) SolidColor(stops[0]) else Brush.horizontalGradient(stops)
@@ -64,25 +68,26 @@ object Palettes {
                 a2 = if (dark) s2 else Contrast.ensure(s2, Color.White)
             }
         }
-        val accent = if (verbatim) a1 else Contrast.ensure(a1, bg)
         val stops = listOf(a1, a2)
-        val onPrimary = stops.fold(if (dark) Color(0xFF08120F) else Color.White) { c, s -> Contrast.ensure(c, s) }
+        val onPrimary = readable(if (dark) Color(0xFF08120F) else Color.White, stops)
         val card = if (dark) Color.White.copy(alpha = 0.035f) else Color.White.copy(alpha = 0.7f)
-        val pillBg = accent.copy(alpha = 0.10f)
+        val surface = card.compositeOver(bg)
+        val accent = readable(a1, listOf(bg, surface))
+        val pillBg = a1.copy(alpha = 0.10f)
         val glow1 = if (verbatim) Color(0xFF5EEAD4) else a1
         val glow2 = if (verbatim) Color(0xFFA78BFA) else a2
         return SeatCueTokens(
-            bg = bg, text = guard(text, bg, card), muted = if (verbatim) muted else Contrast.ensure(muted, bg), accent = accent,
+            bg = bg, text = readable(text, listOf(bg, surface)), muted = readable(muted, listOf(bg, surface)), accent = accent,
             primaryBrush = brush(stops), primaryStops = stops, onPrimary = onPrimary,
-            card = card, cardBlur = 0.dp, hairline = accent.copy(alpha = if (dark) 0.14f else 0.16f),
+            card = card, cardBlur = 0.dp, hairline = a1.copy(alpha = if (dark) 0.14f else 0.16f),
             pillSecondaryBg = pillBg,
-            pillSecondaryText = if (verbatim) accent else Contrast.ensure(accent, pillBg.compositeOver(bg)),
+            pillSecondaryText = readable(a1, listOf(pillBg.compositeOver(bg), pillBg.compositeOver(surface))),
             glow = listOf(
                 GlowBlob(glow1.copy(alpha = if (dark) 0.20f else 0.25f), 0.15f, 0.0f, 0.9f),
                 GlowBlob(glow2.copy(alpha = if (dark) 0.16f else 0.20f), 0.95f, 0.05f, 0.8f),
             ),
             grainAlpha = if (dark) 0.10f else 0.06f, cornerCard = 22.dp,
-            warning = Contrast.ensure(Warning, bg), failure = Contrast.ensure(Failure, bg),
+            warning = readable(Warning, listOf(bg, surface)), failure = readable(Failure, listOf(bg, surface)),
             titleFamily = Fonts.title(ThemeId.BOREALIS, TitleFont.SANS), isDark = dark,
         )
     }
@@ -92,8 +97,9 @@ object Palettes {
         val text = if (dark) Color(0xFFF2F4F7) else Color(0xFF0F1115)
         val muted = if (dark) Color(0xFF9AA1AC) else Color(0xFF6B717B)
         val verbatim = index == 0 && seed == null
-        val accent = if (dark) Color.White else Color(0xFF0F1115)
         val card = if (dark) Color(0xFF1E2026).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.48f)
+        val surface = card.compositeOver(bg)
+        val accent = readable(if (dark) Color.White else Color(0xFF0F1115), listOf(bg, surface))
         val pillBg = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
         val pillText = if (dark) Color(0xFFE8ECF1) else Color(0xFF2A2D33)
         val primaryFill = if (dark) Color.White.copy(alpha = 0.16f) else Color(0xFF0F1115)
@@ -105,13 +111,15 @@ object Palettes {
             else -> backdrop.map { it.copy(alpha = 0.9f) }
         }
         return SeatCueTokens(
-            bg = bg, text = guard(text, bg, card), muted = if (verbatim) muted else Contrast.ensure(muted, bg), accent = accent,
-            primaryBrush = SolidColor(primaryFill), primaryStops = listOf(primaryFill.compositeOver(bg)), onPrimary = Color.White,
+            bg = bg, text = readable(text, listOf(bg, surface)), muted = readable(muted, listOf(bg, surface)), accent = accent,
+            primaryBrush = SolidColor(primaryFill), primaryStops = listOf(primaryFill.compositeOver(bg)),
+            onPrimary = readable(Color.White, listOf(primaryFill.compositeOver(bg))),
             card = card, cardBlur = 24.dp, hairline = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.8f),
-            pillSecondaryBg = pillBg, pillSecondaryText = pillText,
+            pillSecondaryBg = pillBg,
+            pillSecondaryText = readable(pillText, listOf(pillBg.compositeOver(bg), pillBg.compositeOver(surface))),
             glow = blobs.mapIndexed { i, c -> frostPositions[i].let { GlowBlob(c, it.first, it.second, it.third) } },
             grainAlpha = 0f, cornerCard = 26.dp,
-            warning = Contrast.ensure(Warning, bg), failure = Contrast.ensure(Failure, bg),
+            warning = readable(Warning, listOf(bg, surface)), failure = readable(Failure, listOf(bg, surface)),
             titleFamily = Fonts.title(ThemeId.FROST, TitleFont.SANS), isDark = dark,
         )
     }
@@ -125,21 +133,18 @@ object Palettes {
         }
         val bg = s.background
         val card = s.surfaceContainerHigh
+        val surface = card.compositeOver(bg)
         val pillBg = s.secondaryContainer
         val primary = s.primary
         return SeatCueTokens(
-            bg = bg, text = guard(s.onBackground, bg, card), muted = Contrast.ensure(s.onSurfaceVariant, card),
-            accent = Contrast.ensure(primary, bg),
+            bg = bg, text = readable(s.onBackground, listOf(bg, surface)), muted = readable(s.onSurfaceVariant, listOf(bg, surface)),
+            accent = readable(primary, listOf(bg, surface)),
             primaryBrush = SolidColor(primary), primaryStops = listOf(primary), onPrimary = Contrast.ensure(s.onPrimary, primary),
             card = card, cardBlur = 0.dp, hairline = s.outlineVariant,
-            pillSecondaryBg = pillBg, pillSecondaryText = Contrast.ensure(s.onSecondaryContainer, pillBg),
+            pillSecondaryBg = pillBg, pillSecondaryText = readable(s.onSecondaryContainer, listOf(pillBg.compositeOver(bg), pillBg.compositeOver(surface))),
             glow = emptyList(), grainAlpha = 0f, cornerCard = 22.dp,
-            warning = Contrast.ensure(Warning, bg), failure = Contrast.ensure(Failure, bg),
+            warning = readable(Warning, listOf(bg, surface)), failure = readable(Failure, listOf(bg, surface)),
             titleFamily = Fonts.title(ThemeId.MATERIAL_YOU, TitleFont.SANS), isDark = dark,
         )
     }
-
-    /** [text] readable on both the page and the card drawn over it. */
-    private fun guard(text: Color, bg: Color, card: Color): Color =
-        Contrast.ensure(Contrast.ensure(text, bg), card.compositeOver(bg))
 }
