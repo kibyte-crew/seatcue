@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SeatMatcherTest {
@@ -462,5 +463,36 @@ class SeatMatcherTest {
         val l = SeatLayout(legend, listOf(row("A", "o"), row("B", "o"), row("C", "o")))
         assertEquals(RowZone.MIDDLE, rowZone(l, "Q"))
         assertEquals(RowZone.MIDDLE, rowZone(SeatLayout(legend, emptyList()), "A"))
+    }
+
+    // ---- Accessible seats ----
+
+    private fun statusRow(name: String, vararg status: Char) = SeatRow(
+        "1", name, "A", status.mapIndexed { i, st -> Seat(name, i + 1, i + 1, "A", st) },
+    )
+
+    private fun accessiblePref(include: Boolean) =
+        SeatPreference(1, false, null, false, null, null, true, includeAccessible = include)
+
+    @Test fun accessibleStatuses() {
+        val seats = statusRow("A", '1', '2', '4', '7', '8').seats
+        assertEquals(listOf(false, false, false, true, true), seats.map { it.accessible })
+        assertEquals(listOf(true, false, true, true, true), seats.map { it.available })
+    }
+
+    @Test fun accessibleExcludedByDefault() {
+        val l = layout(statusRow("A", '7', '8', '2'))
+        assertNull(match(l, accessiblePref(false)))
+    }
+
+    @Test fun accessibleIncludedWhenAllowed() {
+        val l = layout(statusRow("A", '7', '8', '2'))
+        assertTrue(match(l, accessiblePref(true))!!.single() in listOf("A1", "A2"))
+    }
+
+    @Test fun rowZoneIgnoresSpacers() {
+        val l = SeatLayoutCodec.parse(resource("seatlayout-PVHM-29308.decrypted.txt").trimEnd('\n', '\r'))
+        assertEquals(15, l.rows.size)
+        assertEquals(zones(front = 5, middle = 5, back = 5), l.rows.map { rowZone(l, it.name) })
     }
 }

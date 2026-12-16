@@ -70,4 +70,42 @@ class SeatLayoutApiTest {
         val api = SeatLayoutApi { "<html>" }
         assertThrows(TransientBmsException::class.java) { kotlinx.coroutines.runBlocking { api.layout("V", "1") } }
     }
+
+    private fun layoutOf(name: String) = SeatLayoutCodec.parse(resource(name).trimEnd('\n', '\r'))
+
+    @Test fun parsesPvrFormat() {
+        val l = layoutOf("seatlayout-PVHM-29308.decrypted.txt")
+        assertEquals(listOf("Q", "P", "N", "M", "L", "K", "J", "H", "G", "F", "E", "D", "C", "B", "A"), l.rows.map { it.name })
+        assertTrue(l.rows.none { it.name.isEmpty() })
+        assertEquals(listOf("P", "J"), l.rows.filter { it.spacerBefore }.map { it.name })
+        val q = l.rows[0].seats
+        assertEquals("Q1", q.first { !it.isGap }.id)
+        assertEquals('1', q.first { !it.isGap }.status)
+        assertEquals(26, q.size)
+        assertEquals("A", l.rows[0].category)
+        assertEquals("B", l.rows[1].category)
+    }
+
+    @Test fun parsesInoxFormat() {
+        val l = layoutOf("seatlayout-IGMH-90587.decrypted.txt")
+        assertEquals(19, l.rows.size)
+        assertTrue(l.rows.none { it.name.isEmpty() })
+        assertEquals(listOf("B", "K"), l.rows.filter { it.spacerBefore }.map { it.name })
+        assertTrue(l.rows.flatMap { it.seats }.any { it.accessible })
+    }
+
+    @Test fun allSpacerRowsDropped() {
+        val l = SeatLayoutCodec.parse("A:A:A:1:N:0||R:R:A101:A102|::A000:A000|S:S:A101:A102|::A000:A000")
+        assertEquals(listOf("R", "S"), l.rows.map { it.name })
+        assertEquals(listOf(false, true), l.rows.map { it.spacerBefore })
+    }
+
+    @Test fun emptyNameWithSeatsIsFatal() {
+        assertThrows(FatalBmsException::class.java) { SeatLayoutCodec.parse("A:A:A:1:N:0||::A101:A102") }
+    }
+
+    @Test fun plusFormatStillParses() {
+        val s = SeatLayoutCodec.parse("A:A:A:1:N:0||1:R:A201+22").rows[0].seats[0]
+        assertEquals(1, s.slot); assertEquals(22, s.number); assertEquals('2', s.status)
+    }
 }

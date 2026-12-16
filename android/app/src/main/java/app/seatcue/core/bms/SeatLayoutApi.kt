@@ -25,7 +25,7 @@ fun formBody(venueCode: String, sessionId: String): String =
 object SeatLayoutCodec {
     private val KEY = "kYp3s6v9y\$B&E)H+MbQeThWmZq4t7w!z".toByteArray(Charsets.UTF_8)
     private val IV = ByteArray(16)
-    private val SEAT = Regex("^([A-Za-z])(\\d)(\\d+)\\+(\\d+)$")
+    private val SEAT = Regex("^([A-Za-z])(\\d)(\\d+)(?:\\+(\\d+))?$")
 
     fun decrypt(base64: String): String {
         val decrypted = try {
@@ -44,7 +44,7 @@ object SeatLayoutCodec {
         if (sections.size < 2) throw FatalBmsException("decrypted data has no \"||\" separator between legend and rows")
         return SeatLayout(
             categoryNames = parseCategoryNames(sections[0]),
-            rows = sections[1].split("|").filter { it.isNotEmpty() }.map(::parseRow),
+            rows = parseRows(sections[1]),
         )
     }
 
@@ -58,15 +58,36 @@ object SeatLayoutCodec {
         return names
     }
 
+    /**
+     * Spacer rows (empty row code and name, only gaps; PVR/INOX layouts) are dropped and flag the next real row
+     * with [SeatRow.spacerBefore].
+     */
+    private fun parseRows(rows: String): List<SeatRow> {
+        val result = ArrayList<SeatRow>()
+        var spacer = false
+        for (block in rows.split("|").filter { it.isNotEmpty() }) {
+            val row = parseRow(block)
+            if (row.name.isEmpty()) {
+                if (row.seats.any { !it.isGap }) throw FatalBmsException("row without a name has seats: \"$block\"")
+                spacer = true
+                continue
+            }
+            result += if (spacer) row.copy(spacerBefore = true) else row
+            spacer = false
+        }
+        return result
+    }
+
+    /** Seat token: `A201+22` (category, status, slot, number) or `B101` (category, status, number; slot = column). */
     private fun parseRow(block: String): SeatRow {
         val fields = block.split(":")
         if (fields.size < 3) throw FatalBmsException("malformed row \"$block\"")
         val name = fields[1]
-        val seats = fields.drop(2).map { f ->
+        val seats = fields.drop(2).mapIndexed { column, f ->
             val m = SEAT.matchEntire(f) ?: throw FatalBmsException("malformed seat \"$f\" in row \"$name\"")
-            val (letter, status, slot, number) = m.destructured
-            val slotN = slot.toIntOrNull()
-            val numberN = number.toIntOrNull()
+            val (letter, status, third, fourth) = m.destructured
+            val slotN = if (fourth.isEmpty()) column + 1 else third.toIntOrNull()
+            val numberN = (if (fourth.isEmpty()) third else fourth).toIntOrNull()
             if (slotN == null || numberN == null) throw FatalBmsException("malformed seat \"$f\" in row \"$name\"")
             Seat(name, slotN, numberN, letter, status[0])
         }

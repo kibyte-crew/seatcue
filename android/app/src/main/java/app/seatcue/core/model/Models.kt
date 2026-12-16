@@ -3,9 +3,11 @@ package app.seatcue.core.model
 data class Seat(val row: String, val slot: Int, val number: Int, val category: String, val status: Char) {
     val isGap get() = number == 0
     val available get() = !isGap && status in "1478"
+    val accessible get() = !isGap && status in "78"
     val id get() = "$row$number"
 }
-data class SeatRow(val code: String, val name: String, val category: String, val seats: List<Seat>)
+data class SeatRow(val code: String, val name: String, val category: String, val seats: List<Seat>,
+                   val spacerBefore: Boolean = false)
 data class SeatLayout(val categoryNames: Map<String, String>, val rows: List<SeatRow>)
 
 data class Show(val venueCode: String, val venueName: String, val date: String /*YYYYMMDD*/,
@@ -25,7 +27,8 @@ object TimeChips {
     val NIGHT = TimeWindow(java.time.LocalTime.of(20, 0), null)
 }
 data class SeatPreference(val count: Int /*1..6*/, val together: Boolean, val rows: RowRange?,
-                          val centre: Boolean, val category: String?, val pickedSeatIds: Set<String>?, val watchSeats: Boolean)
+                          val centre: Boolean, val category: String?, val pickedSeatIds: Set<String>?, val watchSeats: Boolean,
+                          val includeAccessible: Boolean = false)
 data class AlertSpec(val city: String /*City slug, ruling R3*/, val regionCode: String, val movieQuery: String, val eventGroup: String?,
                      val format: String?, val languages: Set<String>, val venueCodes: List<String>,
                      val dates: List<String>, val windows: List<TimeWindow> /*empty = any time*/, val fixedShow: Show?, val seats: SeatPreference)

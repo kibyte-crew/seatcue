@@ -124,7 +124,7 @@ object SeatMatcher {
             val width = last - first + 1
             val candidate = BooleanArray(seats.size) { c ->
                 val seat = seats[c]
-                seat.available && when {
+                seat.available && (pref.includeAccessible || !seat.accessible) && when {
                     picked != null -> seat.id in picked
                     centreOnly && !inMiddleHalf(c - first, width) -> false
                     category != null -> categoryName(layout, seat).contains(category, ignoreCase = true)
