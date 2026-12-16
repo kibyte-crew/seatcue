@@ -5,3 +5,4 @@ status.json
 config.json
 formats.json
 .superpowers/
+.claude/worktrees/
