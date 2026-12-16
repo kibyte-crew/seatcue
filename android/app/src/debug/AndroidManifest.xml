@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug builds only: seeds/clears alerts and rings a fake alarm for on-device checks (see android/README.md). -->
+        <receiver
+            android:name=".debug.DebugReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="app.seatcue.DEBUG_SEED" />
+                <action android:name="app.seatcue.DEBUG_ALARM" />
+                <action android:name="app.seatcue.DEBUG_CLEAR" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
