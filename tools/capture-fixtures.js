@@ -7,25 +7,13 @@
 // Bodies are saved unchanged (no headers, no cookies). Also writes fixtures/README.md.
 var fs = require('fs');
 var path = require('path');
-var CryptoJS = require('crypto-js');
 var common = require('../common');
 var bmsapi = require('../bmsapi');
+var seatlayout = require('../seatlayout');
 
 var OUT_DIR = path.join(__dirname, '..', 'android', 'app', 'src', 'test', 'resources', 'fixtures');
-var SEAT_URL = 'https://services-in.bookmyshow.com/doTrans.aspx';
-var AES_KEY = CryptoJS.enc.Utf8.parse('kYp3s6v9y$B&E)H+MbQeThWmZq4t7w!z');
-var AES_IV = CryptoJS.lib.WordArray.create(0, 128);
 var MAX_LISTING_PROBES = 10;
 var IMAGE_URL = /https?:\\?\/\\?\/[^"'\s\\]+\.(?:jpe?g|png|webp)|https?:\\?\/\\?\/assets-in\.bmscdn\.com[^"'\s\\]+/g;
-
-var SEAT_HEADERS = {
-    'accept': '*/*',
-    'content-type': 'application/x-www-form-urlencoded',
-    'origin': 'https://in.bookmyshow.com',
-    'referer': 'https://in.bookmyshow.com/',
-    'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/117.0.0.0 Safari/537.36',
-    'x-app-code': 'WEB'
-};
 
 function parseArgs(argv) {
     var args = {};
@@ -82,13 +70,6 @@ async function getRaw(url, makeHeaders) {
 
 function apiGetter(city) {
     return function (full) { return bmsapi.apiHeaders(city, full); };
-}
-
-function decrypt(b64) {
-    return CryptoJS.AES.decrypt({ ciphertext: CryptoJS.enc.Base64.parse(b64) }, AES_KEY, {
-        mode: CryptoJS.mode.CBC,
-        iv: AES_IV
-    }).toString(CryptoJS.enc.Utf8);
 }
 
 function imageUrls(text) {
@@ -227,18 +208,13 @@ async function main() {
 
     // Seat layout (raw response and decrypted text).
     var session = args.session || shows[0].sessionId;
-    var form = 'strCommand=GETSEATLAYOUT&strAppCode=WEB&strVenueCode=' + venue +
-        '&lngTransactionIdentifier=0&strParam1=' + session +
-        '&strParam2=WEB&strParam3=&strParam4=&strParam5=Y&strParam6=&strParam7=&strParam8=&strParam9=&strParam10=&strFormat=json';
-    var seatRaw = await common.fetchText(SEAT_URL, { method: 'POST', headers: SEAT_HEADERS, body: form });
+    var form = seatlayout.seatRequestBody(venue, session);
+    var seatRaw = await common.fetchText(seatlayout.BMS_URL, { method: 'POST', headers: seatlayout.seatHeaders(process.env.BMS_CLIENT_IP), body: form });
     var seatName = 'seatlayout-' + venue + '-' + session;
-    save(seatName + '.json', seatRaw, SEAT_URL + ' (form: ' + form + ')', 'POST');
+    save(seatName + '.json', seatRaw, seatlayout.BMS_URL + ' (form: ' + form + ')', 'POST');
     var strData = JSON.parse(seatRaw).BookMyShow.strData;
-    var decrypted = decrypt(strData);
-    if (!decrypted) {
-        throw new Error('seat layout decrypted to nothing');
-    }
-    save(seatName + '.decrypted.txt', decrypted, 'AES-CBC decryption of strData in ' + seatName + '.json (key/IV from bms.js)', 'derived');
+    var decrypted = seatlayout.decrypt(strData);
+    save(seatName + '.decrypted.txt', decrypted, 'AES-CBC decryption of strData in ' + seatName + '.json (key/IV from seatlayout.js)', 'derived');
 
     // Posters: probe listing endpoints and check what search / movie-day already carry.
     var listingFound = await probeListing(city, slug);
