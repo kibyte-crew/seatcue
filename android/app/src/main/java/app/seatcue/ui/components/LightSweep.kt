@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import app.seatcue.ui.motion.rememberMotionEnabled
 
 /**
  * One diagonal sheen across the box each time [trigger] changes (not on first show). Layer it over the content; it draws
@@ -19,7 +20,7 @@ import androidx.compose.ui.graphics.Color
  */
 @Composable
 fun LightSweep(trigger: Any?, modifier: Modifier = Modifier) {
-    val allowed = rememberMotionAllowed()
+    val allowed = rememberMotionEnabled()
     val progress = remember { Animatable(-1f) }
     val first = remember { booleanArrayOf(true) }
     LaunchedEffect(trigger, allowed) {

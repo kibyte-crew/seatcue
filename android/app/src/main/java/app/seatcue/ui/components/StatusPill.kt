@@ -1,10 +1,14 @@
 package app.seatcue.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -12,6 +16,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.core.model.AlertStatus
+import app.seatcue.ui.motion.BreathingDot
+import app.seatcue.ui.motion.shakeOnce
+import app.seatcue.ui.motion.shimmer
 import app.seatcue.ui.theme.LocalSeatCueTokens
 
 fun statusLabel(status: AlertStatus) = when (status) {
@@ -34,6 +41,13 @@ fun StatusPill(status: AlertStatus, text: String, modifier: Modifier = Modifier)
         AlertStatus.FAILING -> Modifier.background(t.failure.copy(alpha = 0.16f).compositeOver(t.bg), shape) to t.failure
         else -> Modifier.background(t.pillSecondaryBg.compositeOver(t.bg), shape) to t.pillSecondaryText
     }
-    Text(text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1,
-        modifier = modifier.then(bg).padding(horizontal = 10.dp, vertical = 4.dp))
+    // Breathing dot while Watching, a shimmer sweep on Match found, one gentle shake when it turns Failing.
+    Row(
+        modifier.shakeOnce(status == AlertStatus.FAILING).shimmer(status == AlertStatus.MATCH_FOUND, sheen = Color.White.copy(alpha = 0.4f))
+            .then(bg).padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (status == AlertStatus.WATCHING_SEATS) { BreathingDot(fg); Spacer(Modifier.width(6.dp)) }
+        Text(text, color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1)
+    }
 }

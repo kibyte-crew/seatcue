@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,7 +48,12 @@ import app.seatcue.MainActivity
 import app.seatcue.appGraph
 import app.seatcue.data.AlarmStyle
 import app.seatcue.data.Appearance
+import app.seatcue.ui.components.AmbientBackground
+import app.seatcue.ui.motion.GlowTrailKnob
+import app.seatcue.ui.motion.ParticleField
+import app.seatcue.ui.motion.PulseRings
 import app.seatcue.ui.theme.Contrast
+import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.SeatCueTheme
 import app.seatcue.ui.theme.SeatCueTokens
@@ -111,14 +117,21 @@ private fun SeatCueTokens.forAlarm(style: AlarmStyle): SeatCueTokens = when (sty
 }
 
 @androidx.compose.runtime.Composable
-private fun AlarmScreen(c: AlarmContent, style: AlarmStyle, onOpen: () -> Unit, onDismiss: () -> Unit) {
+internal fun AlarmScreen(c: AlarmContent, style: AlarmStyle, onOpen: () -> Unit, onDismiss: () -> Unit) {
     val t = LocalSeatCueTokens.current.forAlarm(style)
     val chipText = Contrast.ensure(t.bg, t.accent)
+    val themed = style == AlarmStyle.THEME
     Box(Modifier.fillMaxSize().background(t.bg)) {
+        // High contrast: plain black, white rings and particles, no colour glow and no aurora.
+        if (themed) AmbientBackground(LocalSeatCueTokens.current.glow, emptyList(), LocalAppearance.current.movingBackground)
+        ParticleField(density = 28, color = if (themed) t.accent else Color.White)
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(96.dp))
-            Box(Modifier.size(96.dp).border(2.dp, t.accent, CircleShape), contentAlignment = Alignment.Center) {
-                Text("${c.count}", color = t.accent, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+            Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+                PulseRings(3, if (themed) t.accent else Color.White, Modifier.requiredSize(96.dp))
+                Box(Modifier.size(96.dp).border(2.dp, t.accent, CircleShape), contentAlignment = Alignment.Center) {
+                    Text("${c.count}", color = t.accent, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+                }
             }
             Spacer(Modifier.height(20.dp))
             Text(AlarmText.title(c.count), color = t.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
@@ -136,7 +149,7 @@ private fun AlarmScreen(c: AlarmContent, style: AlarmStyle, onOpen: () -> Unit, 
             }
         }
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            SlideToOpen(t, onOpen)
+            SlideToOpen(t, themed, onOpen)
             Text(
                 "Dismiss · stop ringing", color = t.muted, fontSize = 14.sp,
                 modifier = Modifier.padding(top = 12.dp).clickable(onClick = onDismiss).padding(12.dp),
@@ -146,25 +159,5 @@ private fun AlarmScreen(c: AlarmContent, style: AlarmStyle, onOpen: () -> Unit, 
 }
 
 @androidx.compose.runtime.Composable
-private fun SlideToOpen(t: SeatCueTokens, onOpen: () -> Unit) {
-    val knob = 46.dp
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(27.dp)).background(t.text.copy(alpha = 0.07f))
-            .border(1.dp, t.accent.copy(alpha = 0.25f), RoundedCornerShape(27.dp)).padding(4.dp),
-    ) {
-        val travel = with(LocalDensity.current) { (maxWidth - knob).toPx() }
-        var dragged by remember { mutableFloatStateOf(0f) }
-        Text("Slide to open", color = t.muted, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center))
-        Box(
-            Modifier.offset { IntOffset(dragged.roundToInt(), 0) }.size(knob).clip(CircleShape)
-                .background(t.primaryBrush)
-                .pointerInput(travel) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = { if (dragged >= travel * 0.8f) onOpen() else dragged = 0f },
-                        onDragCancel = { dragged = 0f },
-                    ) { _, delta -> dragged = (dragged + delta).coerceIn(0f, travel) }
-                },
-            contentAlignment = Alignment.Center,
-        ) { Text("›", color = t.onPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold) }
-    }
-}
+private fun SlideToOpen(t: SeatCueTokens, glow: Boolean, onOpen: () -> Unit) =
+    GlowTrailKnob(onOpen, accent = t.accent, text = t.text, muted = t.muted, knobBrush = t.primaryBrush, onKnob = t.onPrimary, glow = glow)

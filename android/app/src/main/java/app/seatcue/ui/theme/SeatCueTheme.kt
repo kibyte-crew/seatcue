@@ -28,6 +28,8 @@ import app.seatcue.data.Appearance
 import app.seatcue.data.Corners
 import app.seatcue.data.Mode
 import app.seatcue.data.ThemeId
+import app.seatcue.ui.motion.LocalMotion
+import app.seatcue.ui.motion.rememberMotionPolicy
 
 /** The appearance the enclosing [SeatCueTheme] was built from, for components that need a setting (motion, glass, seat colours). */
 val LocalAppearance = staticCompositionLocalOf { Appearance() }
@@ -59,7 +61,8 @@ fun SeatCueTheme(appearance: Appearance, content: @Composable () -> Unit) {
     val wallpaper = if (appearance.theme == ThemeId.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) wallpaperScheme(context, dark) else null
     val tokens = remember(appearance, dark, wallpaper) { resolveTokens(appearance, dark, wallpaper) }
     val body = Fonts.body(appearance.theme)
-    CompositionLocalProvider(LocalSeatCueTokens provides tokens, LocalAppearance provides appearance) {
+    val motion = rememberMotionPolicy(appearance.animations)
+    CompositionLocalProvider(LocalSeatCueTokens provides tokens, LocalAppearance provides appearance, LocalMotion provides motion) {
         MaterialTheme(
             colorScheme = remember(tokens) { tokens.toColorScheme() },
             typography = remember(tokens, body) { typography(body, tokens.titleFamily, appearance.theme) },

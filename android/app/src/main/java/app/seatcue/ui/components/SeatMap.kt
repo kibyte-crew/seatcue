@@ -1,7 +1,10 @@
 package app.seatcue.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -40,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -55,6 +59,7 @@ import app.seatcue.core.model.Seat
 import app.seatcue.core.model.SeatLayout
 import app.seatcue.core.model.SeatRow
 import app.seatcue.data.SeatColours
+import app.seatcue.ui.motion.rememberMotionEnabled
 import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import kotlin.math.roundToInt
@@ -131,16 +136,26 @@ private fun rememberSeatPalette(): SeatPalette {
 fun SeatMap(
     layout: SeatLayout, wanted: Set<String>, matched: Set<String>,
     onSeatTap: ((Seat) -> Unit)? = null, onRowTap: ((SeatRow) -> Unit)? = null, modifier: Modifier = Modifier,
+    reveal: Boolean = true, rippleFrom: Set<String> = matched,
 ) {
     val items = remember(layout) { mapItems(layout) }
     val cols = remember(layout) { layout.rows.maxOfOrNull { it.seats.size } ?: 0 }
     val palette = rememberSeatPalette()
     val colourBlind = LocalAppearance.current.colourBlindSafe
     val glow = remember { Animatable(0.45f) }
-    val pulse = rememberMotionAllowed()
+    val motion = rememberMotionEnabled()
     val anyMatched = matched.isNotEmpty()
-    LaunchedEffect(anyMatched, pulse) {
-        if (anyMatched && pulse) glow.animateTo(0.45f, keyframes { durationMillis = 1500; 0.45f at 0; 1f at 600; 0.45f at 1500 })
+    LaunchedEffect(anyMatched, motion) {
+        if (anyMatched && motion) glow.animateTo(0.45f, keyframes { durationMillis = 1500; 0.45f at 0; 1f at 600; 0.45f at 1500 })
+    }
+    // Rows cascade in once on first show: one clock for the whole map, each row derives its own progress from it in graphicsLayer.
+    val revealing = reveal && motion
+    val cascade = remember { Animatable(if (revealing) 0f else 1f) }
+    LaunchedEffect(Unit) { if (revealing) cascade.animateTo(1f, tween(RevealMs, easing = LinearEasing)) }
+    // Ripple from the matched seats, once per change of [rippleFrom]; rests at 1 (nothing drawn).
+    val ripple = remember { Animatable(1f) }
+    LaunchedEffect(rippleFrom, motion) {
+        if (rippleFrom.isNotEmpty() && motion) { ripple.snapTo(0f); ripple.animateTo(1f, tween(RippleMs, easing = FastOutSlowInEasing)) }
     }
     val density = LocalDensity.current
     val naturalW = LabelW * 2 + Cell * cols
@@ -167,7 +182,7 @@ fun SeatMap(
             userScale = next
         }
         Layout(
-            content = { MapContent(items, naturalW.value, wanted, matched, palette, colourBlind, glow.asState(), tapEnabled, onSeatTap, onRowTap) },
+            content = { MapContent(items, naturalW.value, wanted, matched, rippleFrom, palette, colourBlind, glow.asState(), ripple.asState(), cascade.asState(), tapEnabled, onSeatTap, onRowTap) },
             modifier = Modifier.transformable(state, canPan = { scale > fit + 0.001f }),
         ) { measurables, c ->
             val p = measurables.single().measure(Constraints())
@@ -183,10 +198,12 @@ fun SeatMap(
 
 @Composable
 private fun MapContent(
-    items: List<MapItem>, naturalWidthDp: Float, wanted: Set<String>, matched: Set<String>, palette: SeatPalette, colourBlind: Boolean,
-    glow: State<Float>, tapEnabled: Boolean, onSeatTap: ((Seat) -> Unit)?, onRowTap: ((SeatRow) -> Unit)?,
+    items: List<MapItem>, naturalWidthDp: Float, wanted: Set<String>, matched: Set<String>, rippleFrom: Set<String>, palette: SeatPalette, colourBlind: Boolean,
+    glow: State<Float>, ripple: State<Float>, cascade: State<Float>, tapEnabled: Boolean, onSeatTap: ((Seat) -> Unit)?, onRowTap: ((SeatRow) -> Unit)?,
 ) {
     val t = LocalSeatCueTokens.current
+    val rowCount = remember(items) { items.count { it is MapItem.Row } }
+    var rowIndex = 0
     Column(Modifier.width(naturalWidthDp.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         ScreenArc(t.accent, t.muted)
         items.forEach { item ->
@@ -196,7 +213,7 @@ private fun MapContent(
                     modifier = Modifier.height(28.dp), textAlign = TextAlign.Center,
                 )
                 MapItem.Gap -> Spacer(Modifier.height(Cell / 2))
-                is MapItem.Row -> SeatRowView(item.row, naturalWidthDp, wanted, matched, palette, colourBlind, glow, tapEnabled, onSeatTap, onRowTap)
+                is MapItem.Row -> SeatRowView(item.row, rowIndex++, rowCount, naturalWidthDp, wanted, matched, rippleFrom, palette, colourBlind, glow, ripple, cascade, tapEnabled, onSeatTap, onRowTap)
             }
         }
     }
@@ -221,8 +238,9 @@ private fun ScreenArc(accent: Color, muted: Color) {
 
 @Composable
 private fun SeatRowView(
-    row: SeatRow, naturalWidthDp: Float, wanted: Set<String>, matched: Set<String>, palette: SeatPalette, colourBlind: Boolean,
-    glow: State<Float>, tapEnabled: Boolean, onSeatTap: ((Seat) -> Unit)?, onRowTap: ((SeatRow) -> Unit)?,
+    row: SeatRow, index: Int, rowCount: Int, naturalWidthDp: Float, wanted: Set<String>, matched: Set<String>, rippleFrom: Set<String>,
+    palette: SeatPalette, colourBlind: Boolean, glow: State<Float>, ripple: State<Float>, cascade: State<Float>,
+    tapEnabled: Boolean, onSeatTap: ((Seat) -> Unit)?, onRowTap: ((SeatRow) -> Unit)?,
 ) {
     val none = remember { MutableInteractionSource() }
     val t = LocalSeatCueTokens.current
@@ -232,7 +250,15 @@ private fun SeatRowView(
             .let { if (exposed) it.semantics { contentDescription = "row ${row.code}" } else it.clearAndSetSemantics { } },
         contentAlignment = Alignment.Center,
     ) { Text(row.code, color = t.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-    Row(Modifier.width(naturalWidthDp.dp), verticalAlignment = Alignment.CenterVertically) {
+    val rise = with(LocalDensity.current) { 28.dp.toPx() }
+    // The whole row is one graphics layer: ~800 seats never animate individually.
+    Row(
+        Modifier.width(naturalWidthDp.dp).graphicsLayer {
+            val p = rowReveal(cascade.value, index, rowCount)
+            if (p < 1f) { alpha = p; translationY = -(1f - p) * rise }
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         label(true)
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
             row.seats.forEach { seat ->
@@ -248,7 +274,7 @@ private fun SeatRowView(
                     else -> base.semantics { onClick(label = "Select ${seat.id}") { onSeatTap?.invoke(seat); true } }
                 }
                 // Only matched seats read the animated glow, so the pulse redraws just those.
-                Box(interact.seatDrawing(seat, state, palette, colourBlind, seatGlow(state, glow)))
+                Box(interact.seatDrawing(seat, state, palette, colourBlind, seatGlow(state, glow), if (seat.id in rippleFrom) ripple else null))
             }
         }
         label(false)
@@ -268,16 +294,21 @@ internal fun seatDecorations(state: SeatState, colourBlind: Boolean, highContras
 /** The animated glow is handed only to matched seats; everyone else gets null and so never observes it. */
 internal fun seatGlow(state: SeatState, glow: State<Float>): State<Float>? = if (state == SeatState.MATCHED) glow else null
 
-/** Test hook: how many times seats were drawn, by whether they were matched. */
-internal object SeatDrawCounter {
-    val plain = java.util.concurrent.atomic.AtomicInteger()
-    val matched = java.util.concurrent.atomic.AtomicInteger()
-    /** Distinct glow values read by matched seats while drawing. */
-    val glowValues: MutableSet<Float> = java.util.Collections.synchronizedSet(HashSet())
+internal const val RevealMs = 600
+internal const val RevealRowMs = 250
+internal const val RippleMs = 900
+
+/**
+ * Progress 0..1 of row [index] (0 = nearest the screen) when the whole cascade is at [t] (0..1 over [RevealMs]). Rows start
+ * evenly spread so the last one begins at RevealMs - RevealRowMs and every row has finished exactly when the cascade ends.
+ */
+internal fun rowReveal(t: Float, index: Int, rowCount: Int): Float {
+    val delay = if (rowCount <= 1) 0f else (RevealMs - RevealRowMs) * index.toFloat() / (rowCount - 1)
+    return FastOutSlowInEasing.transform(((t * RevealMs - delay) / RevealRowMs).coerceIn(0f, 1f))
 }
 
-/** The seat body and wheelchair paths are built once per size ([drawWithCache]); [glow] is read only for matched seats, in the draw phase. */
-private fun Modifier.seatDrawing(seat: Seat, state: SeatState, p: SeatPalette, colourBlind: Boolean, glow: State<Float>?) = drawWithCache {
+/** The seat body and wheelchair paths are built once per size ([drawWithCache]); [glow] and [ripple] are read only by the seats given them, in the draw phase. */
+private fun Modifier.seatDrawing(seat: Seat, state: SeatState, p: SeatPalette, colourBlind: Boolean, glow: State<Float>?, ripple: State<Float>?) = drawWithCache {
     val w = SeatW.toPx(); val h = SeatH.toPx()
     val tl = Offset((size.width - w) / 2f, (size.height - h) / 2f)
     val centre = Offset(tl.x + w / 2f, tl.y + h / 2f)
@@ -294,6 +325,7 @@ private fun Modifier.seatDrawing(seat: Seat, state: SeatState, p: SeatPalette, c
     val ringStroke = Stroke(2.dp.toPx()); val chairStroke = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round)
     val deco = seatDecorations(state, colourBlind, p.highContrast)
     val glowR = 24.dp.toPx()
+    val rippleStroke = Stroke(2.dp.toPx()); val rippleR0 = 8.dp.toPx(); val rippleR1 = 64.dp.toPx()
     onDrawBehind {
         when (state) {
             SeatState.FREE -> drawPath(body, p.outline, style = freeStroke)
@@ -307,7 +339,6 @@ private fun Modifier.seatDrawing(seat: Seat, state: SeatState, p: SeatPalette, c
             }
             SeatState.MATCHED -> {
                 val g = glow?.value ?: 0.45f
-                SeatDrawCounter.glowValues += g
                 drawCircle(Brush.radialGradient(listOf(p.glow.copy(alpha = 0.85f * g), Color.Transparent), centre, glowR * (0.7f + 0.3f * g)), glowR, centre)
                 drawPath(body, p.matchedFill)
                 if (Decoration.RING in deco) drawCircle(p.ink, 8.dp.toPx(), centre, style = ringStroke) else drawPath(body, p.matchedEdge, style = stroke)
@@ -318,6 +349,7 @@ private fun Modifier.seatDrawing(seat: Seat, state: SeatState, p: SeatPalette, c
             drawPath(chair, chairColor, style = chairStroke)
             drawArc(chairColor, 40f, 250f, false, Offset(centre.x - 5.5f * u, centre.y - 1.5f * u), Size(8f * u, 8f * u), style = chairStroke)
         }
-        (if (state == SeatState.MATCHED) SeatDrawCounter.matched else SeatDrawCounter.plain).incrementAndGet()
+        val r = ripple?.value ?: 1f
+        if (r < 1f) drawCircle(p.glow.copy(alpha = 0.7f * (1f - r)), rippleR0 + (rippleR1 - rippleR0) * r, centre, style = rippleStroke)
     }
 }

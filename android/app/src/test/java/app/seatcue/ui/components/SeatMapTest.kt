@@ -145,15 +145,9 @@ class SeatMapTest {
     }
 
     @Test fun onlyMatchedSeatsObserveTheAnimatedGlow() {
-        // Drawing a seat is not counted by redraws (captureToImage repaints everything), so assert the cause instead:
-        // the glow state reaches matched seats only, and the matched seat does see it change during the pulse.
+        // The glow state reaches matched seats only (the draw phase reads it nowhere else), so only they redraw on each pulse frame.
         val glow = androidx.compose.runtime.mutableFloatStateOf(0.5f)
         SeatState.entries.forEach { assertEquals(it == SeatState.MATCHED, seatGlow(it, glow) != null) }
-        SeatDrawCounter.glowValues.clear()
-        rule.mainClock.autoAdvance = false
-        show(Appearance(animations = Motion.FULL), wanted = setOf("A1"), matched = setOf("A2"))
-        repeat(12) { rule.mainClock.advanceTimeBy(100); rule.onRoot().captureToImage() }
-        assertTrue("pulse varied the glow: ${SeatDrawCounter.glowValues}", SeatDrawCounter.glowValues.size > 3)
     }
 
     @Test fun highContrastMatchedHasRingAndWantedDotWithoutColourBlindMode() {

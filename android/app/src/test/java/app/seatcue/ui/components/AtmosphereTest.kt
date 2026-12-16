@@ -12,8 +12,6 @@ import app.seatcue.data.Motion
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.SeatCueTheme
 import dev.chrisbanes.haze.HazeState
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,12 +40,5 @@ class AtmosphereTest {
         }
         rule.mainClock.advanceTimeBy(1000)
         rule.onNodeWithText("glass").assertExists()
-    }
-
-    @Test fun reducedMotionRules() {
-        assertFalse(motionAllowed(Motion.REDUCED, 1f))
-        assertFalse(motionAllowed(Motion.SYSTEM, 0f))
-        assertTrue(motionAllowed(Motion.SYSTEM, 1f))
-        assertTrue(motionAllowed(Motion.FULL, 0f))
     }
 }

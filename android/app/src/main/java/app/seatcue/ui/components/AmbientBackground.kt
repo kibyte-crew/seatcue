@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.lerp
 import androidx.palette.graphics.Palette
 import app.seatcue.data.Ambience
+import app.seatcue.ui.motion.AuroraBackground
+import app.seatcue.ui.motion.rememberMotionEnabled
 import app.seatcue.ui.theme.GlowBlob
 import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
@@ -45,15 +47,19 @@ internal fun tintGlow(glow: List<GlowBlob>, posterColors: List<Color>, ambience:
 }
 
 /**
- * The theme's glow blobs, tinted by [posterColors] per Appearance.posterAmbience, drifting slowly when [movingEnabled] and
- * motion is allowed. Also the Haze source for [GlassSurface] when a [LocalHazeState] is provided.
+ * The app background: the aurora shader on API 33+, the drifting glow blobs below that (see [AuroraBackground]), tinted by
+ * [posterColors] per Appearance.posterAmbience. Also the Haze source for [GlassSurface] when a [LocalHazeState] is provided.
  */
 @Composable
-fun AmbientBackground(glow: List<GlowBlob>, posterColors: List<Color>, movingEnabled: Boolean, modifier: Modifier = Modifier) {
-    val ambience = LocalAppearance.current.posterAmbience
+fun AmbientBackground(glow: List<GlowBlob>, posterColors: List<Color>, movingEnabled: Boolean, modifier: Modifier = Modifier) =
+    AuroraBackground(glow, posterColors, LocalAppearance.current.posterAmbience, movingEnabled, modifier)
+
+/** The non-shader background: the theme's glow blobs drifting slowly when [movingEnabled] and motion is allowed. */
+@Composable
+internal fun DriftBackground(glow: List<GlowBlob>, posterColors: List<Color>, ambience: Ambience, movingEnabled: Boolean, modifier: Modifier = Modifier) {
     val blobs = remember(glow, posterColors, ambience) { tintGlow(glow, posterColors, ambience) }
     val bg = LocalSeatCueTokens.current.bg
-    val drift: State<Float> = if (movingEnabled && rememberMotionAllowed()) {
+    val drift: State<Float> = if (movingEnabled && rememberMotionEnabled()) {
         rememberInfiniteTransition(label = "drift").animateFloat(0f, 1f, infiniteRepeatable(tween(36_000, easing = LinearEasing), RepeatMode.Restart), label = "drift")
     } else remember { mutableFloatStateOf(0f) }
     val hazeState = LocalHazeState.current
