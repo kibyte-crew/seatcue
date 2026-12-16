@@ -399,5 +399,8 @@ module.exports = {
     findMovies: findMovies,
     fetchMovieDay: fetchMovieDay,
     fetchPlannedFormats: fetchPlannedFormats,
-    fetchVenueDay: fetchVenueDay
+    fetchVenueDay: fetchVenueDay,
+    BASE_URL: BASE_URL,
+    apiHeaders: apiHeaders,
+    pageHeaders: pageHeaders
 };

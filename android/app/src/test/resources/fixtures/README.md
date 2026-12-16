@@ -1,0 +1,39 @@
+# SeatCue test fixtures
+
+Raw BookMyShow response bodies captured by `tools/capture-fixtures.js` on 2026-12-16.
+Bodies are saved unchanged (no cookies or response headers), except that HTML pages have the requester IP and per-visit ids/tokens (client IP fields, `bmsId`, `freshchatAccessToken`, `token` values) replaced with `REDACTED`.
+
+Command: `node tools/capture-fixtures.js --city=hyderabad --venue=ALUC`
+
+| File | Source | Bytes |
+| --- | --- | --- |
+| `regions.json` | GET https://in.bookmyshow.com/api/explore/v1/discover/regions | 710089 |
+| `cinemas-hyderabad.html` | GET https://in.bookmyshow.com/hyderabad/cinemas | 236342 |
+| `byvenue-ALUC-20261216.json` | GET https://in.bookmyshow.com/api/v3/mobile/showtimes/byvenue?dateCode=20261216&venueCode=ALUC | 26162 |
+| `search-hyderabad-idupu-kayitham.json` | GET https://in.bookmyshow.com/api/v1/search/dynamic?q=idupu%20kayitham&instant=true&firstLoad=false | 19187 |
+| `movieday-hyderabad-ET00526528-20261216.json` | GET https://in.bookmyshow.com/api/movies-data/v5/showtimes-by-event/primary-dynamic?etCodes=ET00526528&dateCode=20261216&isDesktop=true&regionCode=HYD&xLocationShared=false&memberId=&lsId=&subCode=&appCode=WEB&language=&refEventCode= | 765615 |
+| `movie-page-hyderabad-ET00526528.html` | GET https://in.bookmyshow.com/movies/hyderabad/x/ET00526528 | 260584 |
+| `seatlayout-ALUC-8083.json` | POST https://services-in.bookmyshow.com/doTrans.aspx (form: strCommand=GETSEATLAYOUT&strAppCode=WEB&strVenueCode=ALUC&lngTransactionIdentifier=0&strParam1=8083&strParam2=WEB&strParam3=&strParam4=&strParam5=Y&strParam6=&strParam7=&strParam8=&strParam9=&strParam10=&strFormat=json) | 8473 |
+| `seatlayout-ALUC-8083.decrypted.txt` | derived AES-CBC decryption of strData in seatlayout-ALUC-8083.json (key/IV from bms.js) | 6268 |
+| `movies-hyderabad.html` | GET https://in.bookmyshow.com/explore/movies-hyderabad | 109408 |
+| `upcoming-movies-hyderabad.html` | GET https://in.bookmyshow.com/explore/upcoming-movies-hyderabad | 81980 |
+
+## Listing and poster probing
+
+No JSON listing endpoint with movie cards and poster images was found (all `/api/...` candidates failed). The explore pages do work but are client-rendered: only their JSON-LD ItemList (movie name, ET code, URL, no images) is usable. Task 4 should use the search-only fallback for posters, and may read now-showing / coming-soon names from the explore pages.
+
+Candidates tried (8 requests):
+
+- `https://in.bookmyshow.com/api/explore/v1/discover/movies-hyderabad`: failed: HTTP 500
+- `https://in.bookmyshow.com/api/explore/v1/discover/homepage`: failed: HTTP 500
+- `https://in.bookmyshow.com/api/explore/v1/discover/upcoming-movies-hyderabad`: failed: HTTP 500
+- `https://in.bookmyshow.com/api/explore/v1/discover/coming-soon-hyderabad`: failed: HTTP 500
+- `https://in.bookmyshow.com/api/explore/v1/discover/movies?regionCode=HYD`: failed: HTTP 500
+- `https://in.bookmyshow.com/api/v1/explore/movies/hyderabad`: failed: HTTP 404
+- `https://in.bookmyshow.com/explore/movies-hyderabad`: HTTP 200, 109495 bytes, HTML, 11 image URL(s), 44 event code(s) -> SAVED as movies-hyderabad.html (JSON-LD ItemList: movie names + ET codes + URLs; images are only site icons, no posters)
+- `https://in.bookmyshow.com/explore/upcoming-movies-hyderabad`: HTTP 200, 82098 bytes, HTML, 11 image URL(s), 26 event code(s) -> SAVED as upcoming-movies-hyderabad.html (JSON-LD ItemList: movie names + ET codes + URLs; images are only site icons, no posters)
+
+## Image URLs in the captured search / movie-day responses
+
+- search response: 9 image URL(s), e.g. https://assets-in.bmscdn.com/discovery-catalog/collections/left-chevron-collection-202511131232.png
+- movie-day response: 34 image URL(s), e.g. https://assets-in.bmscdn.com/moviesmaster/movies-showtimes/v4/common/left-chevron.png
