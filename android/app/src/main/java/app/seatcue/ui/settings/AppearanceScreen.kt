@@ -78,8 +78,8 @@ fun AppearanceScreen(onBack: () -> Unit) {
     AppearanceContent(appearance, onBack = onBack, onChange = { new ->
         scope.launch {
             graph.prefs.setAppearance(new)
-            // The icon follows the theme (or the explicit pick) as soon as the choice is saved; unrelated edits leave it alone.
-            AppIcons.applyIfChanged(context, appearance, new)
+            // The icon follows the theme (or the explicit pick) as soon as the choice is saved; it converges on the real launcher state, so unrelated edits do nothing.
+            AppIcons.sync(context, new)
         }
     })
 }

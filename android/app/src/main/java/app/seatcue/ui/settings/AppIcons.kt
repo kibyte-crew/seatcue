@@ -7,6 +7,8 @@ import app.seatcue.data.AppIcon
 import app.seatcue.data.Appearance
 import app.seatcue.data.ThemeId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -37,13 +39,34 @@ object AppIcons {
         ALIASES.filter { it != target }.forEach { set(it, PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
     }
 
+    /** The alias the manifest enables by default (the others are `android:enabled="false"`): what a DEFAULT component state means. */
+    private val MANIFEST_DEFAULT = BOREALIS
+    private val lock = Mutex()
+
+    private fun isEnabled(pm: PackageManager, context: Context, alias: String) =
+        when (pm.getComponentEnabledSetting(ComponentName(context, alias))) {
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> alias == MANIFEST_DEFAULT
+            else -> false
+        }
+
     /**
-     * Switches the launcher entry only when the resolved alias differs between [old] and [new]; the PackageManager calls run on
-     * the IO dispatcher. Returns whether it switched.
+     * Makes the launcher match [a], whatever state it is in now: reads which aliases are actually enabled and only if that differs
+     * from the wanted one does it enable it and disable the rest. Safe to call any number of times (e.g. after every save, and
+     * once at app start); calls run one at a time on the IO dispatcher, so the last call wins. Returns whether it switched anything.
+     * [setState] is the PackageManager write, replaceable for tests.
      */
-    suspend fun applyIfChanged(context: Context, old: Appearance, new: Appearance): Boolean {
-        if (aliasFor(old) == aliasFor(new)) return false
-        withContext(Dispatchers.IO) { apply(context, new) }
-        return true
+    suspend fun sync(
+        context: Context, a: Appearance,
+        setState: (ComponentName, Int) -> Unit = { c, s -> context.packageManager.setComponentEnabledSetting(c, s, PackageManager.DONT_KILL_APP) },
+    ): Boolean = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val pm = context.packageManager
+            val target = aliasFor(a)
+            if (ALIASES.filter { isEnabled(pm, context, it) } == listOf(target)) return@withContext false
+            setState(ComponentName(context, target), PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
+            ALIASES.filter { it != target }.forEach { setState(ComponentName(context, it), PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
+            true
+        }
     }
 }

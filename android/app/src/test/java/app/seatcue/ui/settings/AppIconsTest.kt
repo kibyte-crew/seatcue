@@ -6,8 +6,11 @@ import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import app.seatcue.data.AppIcon
 import app.seatcue.data.Appearance
-import app.seatcue.data.Corners
 import app.seatcue.data.ThemeId
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,14 +74,36 @@ class AppIconsTest {
         assertFalse("MainActivity must not be a launcher itself", main.isLauncher())
     }
 
-    @Test fun unrelatedChangeDoesNotTouchAliases() = runBlocking {
-        val before = Appearance(theme = ThemeId.FROST)
-        AppIcons.apply(app, before)
-        // tamper: if applyIfChanged touched the aliases, Mono would be switched off again
-        app.packageManager.setComponentEnabledSetting(ComponentName(app, AppIcons.MONO), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
-        assertFalse(AppIcons.applyIfChanged(app, before, before.copy(grain = false, corners = Corners.SQUARE)))
-        assertEquals(setOf(AppIcons.FROST, AppIcons.MONO), enabled().toSet())
-        assertTrue(AppIcons.applyIfChanged(app, before, before.copy(theme = ThemeId.BOREALIS)))
+    private fun enable(alias: String, on: Boolean) = app.packageManager.setComponentEnabledSetting(
+        ComponentName(app, alias), if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP,
+    )
+
+    @Test fun syncConvergesFromAnyEnabledState() = runBlocking {
+        AppIcons.apply(app, Appearance(appIcon = AppIcon.FROST))
+        enable(AppIcons.MONO, true)                                   // two enabled, neither the wanted one
+        assertTrue(AppIcons.sync(app, Appearance(theme = ThemeId.BOREALIS)))
         assertEquals(listOf(AppIcons.BOREALIS), enabled())
+    }
+
+    @Test fun syncTreatsADefaultStateAsTheManifestDefault() = runBlocking {
+        // nothing set yet: Borealis is the enabled default, so wanting Borealis is already correct
+        var writes = 0
+        assertFalse(AppIcons.sync(app, Appearance(theme = ThemeId.BOREALIS)) { _, _ -> writes++ })
+        assertEquals(0, writes)
+    }
+
+    @Test fun syncIsNoOpWhenAlreadyCorrect() = runBlocking {
+        AppIcons.apply(app, Appearance(theme = ThemeId.FROST))
+        var writes = 0
+        assertFalse(AppIcons.sync(app, Appearance(theme = ThemeId.FROST)) { _, _ -> writes++ })
+        assertEquals(0, writes)
+    }
+
+    @Test fun concurrentSyncsSerialize() = runBlocking {
+        val jobs = listOf(Appearance(appIcon = AppIcon.FROST), Appearance(appIcon = AppIcon.MONO)).map {
+            launch(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) { AppIcons.sync(app, it) }
+        }
+        jobs.joinAll()
+        assertEquals(listOf(AppIcons.MONO), enabled())                // the last call won, and exactly one is enabled
     }
 }
