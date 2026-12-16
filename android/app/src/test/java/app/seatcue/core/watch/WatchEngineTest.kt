@@ -502,16 +502,198 @@ class WatchEngineTest {
         val s = spec()
         assertTrue(h.tick(s).eventsOf<WatchEvent.SeatsFound>().single().firstForShow)
 
-        h.bms.day("V1", "20261216")   // the show drops out of the listing for a while ...
-        h.advance(5 * MIN)
-        val out = h.tick(s)
-        assertTrue(out.state.watchedShows.isEmpty())
-        assertTrue(out.state.dedupe.isEmpty())
+        h.bms.day("V1", "20261216")   // the show drops out of the listing for good enough to be dropped (3 polls) ...
+        repeat(3) { h.advance(5 * MIN); h.tick(s) }
+        val out = h.state!!
+        assertTrue(out.watchedShows.isEmpty())
+        assertTrue(out.dedupe.isEmpty())
 
         h.bms.day("V1", "20261216", one)   // ... and comes back
         h.advance(5 * MIN)
         val back = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
         assertFalse(back.firstForShow)   // the alarm already rang once for this show
+    }
+
+    // ---- fix round 1 (R32 - R36) ----------------------------------------------------------------------------------
+
+    @Test fun startedShowsAreNotListed() = runTest {
+        val h = Harness()
+        val s = spec(seats = pref(watchSeats = false))
+        h.bms.day("V1", "20261216", show("early", at(9)), show("morning", at(9, 30)))   // both started before 10:00
+        val r = h.tick(s)
+        assertTrue(r.eventsOf<WatchEvent.ShowsListed>().isEmpty())
+        assertTrue(r.state.listedSessionIds.isEmpty())
+        assertEquals(AlertStatus.WAITING_FOR_SHOWS, r.status)   // a format-only alert does not end on shows that already started
+
+        h.bms.day("V1", "20261216", show("early", at(9)), show("morning", at(9, 30)), show("evening", at(19)))
+        h.advance(5 * MIN)
+        val next = h.tick(s)
+        assertEquals(listOf("evening"), next.eventsOf<WatchEvent.ShowsListed>().single().shows.map { it.sessionId })
+        assertEquals(setOf("V1:evening"), next.state.listedSessionIds)
+        assertEquals(AlertStatus.ENDED, next.status)
+    }
+
+    @Test fun stoppedShowFreesSlot() = runTest {
+        val h = Harness()
+        h.bms.day("V1", "20261216", *(1..6).map { show("$it", at(10 + it)) }.toTypedArray())   // 11:00 .. 16:00
+        h.bms.layouts["V1" to "1"] = { throw FatalBmsException("decrypt failed") }
+        val s = spec()
+        val r = h.tick(s)
+        assertEquals(1, r.eventsOf<WatchEvent.Stopped>().size)
+        assertEquals(listOf("2", "3", "4", "5", "6"), r.watchedSessions())   // the 6th took the slot in the same tick
+        assertEquals(1, h.bms.layoutCallsFor("6"))
+        assertTrue(r.state.subWatches.getValue("S2:V1:1").stopped)           // kept, so that show is never polled again
+
+        repeat(3) {
+            h.advance(MIN)
+            val next = h.tick(s)
+            assertEquals(listOf("2", "3", "4", "5", "6"), next.watchedSessions())
+            assertTrue(next.eventsOf<WatchEvent.Stopped>().isEmpty())
+        }
+        assertEquals(1, h.bms.layoutCallsFor("1"))
+        assertEquals(AlertStatus.WATCHING_SEATS, h.state!!.status)
+    }
+
+    @Test fun onlyStoppedCandidatesIsStopped() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)))
+        h.bms.layouts["V1" to "100"] = { throw FatalBmsException("decrypt failed") }
+        val r = h.tick(s)
+        assertEquals(AlertStatus.STOPPED, r.status)
+        assertTrue(r.state.watchedShows.isEmpty())
+        h.advance(MIN)
+        val next = h.tick(s)
+        assertEquals(AlertStatus.STOPPED, next.status)
+        assertTrue(next.events.isEmpty())
+        assertEquals(1, h.bms.layoutCalls.size)
+    }
+
+    @Test fun briefAbsenceKeepsDedupe() = runTest {
+        val h = Harness()
+        val one = show("1", at(15))
+        h.bms.day("V1", "20261216", one)
+        h.bms.layout("V1", "1", layoutText("A" to "ooo"))
+        val s = spec()
+        val first = h.tick(s)
+        assertEquals(1, first.eventsOf<WatchEvent.SeatsFound>().size)
+
+        // Missing for two polls, back, missing for two more, back: never dropped, never alerted again.
+        for (listing in listOf(false, false, true, false, false, true)) {
+            h.bms.day("V1", "20261216", *(if (listing) arrayOf(one) else emptyArray()))
+            h.advance(5 * MIN)
+            val r = h.tick(s)
+            assertTrue(r.events.isEmpty())
+            assertEquals(listOf("1"), r.watchedSessions())
+            assertEquals(first.state.dedupe, r.state.dedupe)
+            assertEquals(AlertStatus.MATCH_FOUND, r.status)
+        }
+        assertEquals(7, h.bms.layoutCallsFor("1"))   // still seat-polled while the listing missed it
+        assertTrue(h.state!!.absentPolls.isEmpty())
+    }
+
+    @Test fun threeAbsencesDropShow() = runTest {
+        val h = Harness()
+        val one = show("1", at(15))
+        h.bms.day("V1", "20261216", one)
+        h.bms.layout("V1", "1", layoutText("A" to "ooo"))
+        val s = spec()
+        h.tick(s)
+        h.bms.day("V1", "20261216")
+
+        h.advance(5 * MIN)
+        assertEquals(listOf("1"), h.tick(s).watchedSessions())   // absent from 1 successful poll
+        h.bms.days["V1" to "20261216"] = { throw TransientBmsException("blip") }
+        h.advance(5 * MIN)
+        assertEquals(listOf("1"), h.tick(s).watchedSessions())   // a failed poll is not an absence
+        h.bms.day("V1", "20261216")
+        h.advance(5 * MIN)
+        val second = h.tick(s)
+        assertEquals(listOf("1"), second.watchedSessions())      // 2 successful absences
+        assertEquals(mapOf("V1:1" to 2), second.state.absentPolls)
+
+        h.advance(5 * MIN)
+        val third = h.tick(s)
+        assertTrue(third.state.watchedShows.isEmpty())           // the 3rd one drops it, with everything attached
+        assertFalse("S2:V1:1" in third.state.subWatches)
+        assertTrue(third.state.dedupe.isEmpty())
+        assertTrue(third.state.absentPolls.isEmpty())
+        assertTrue(third.state.knownShows.getValue(s1Key).isEmpty())
+        assertEquals(AlertStatus.WAITING_FOR_SHOWS, third.status)
+    }
+
+    @Test fun absentShowThatStartsIsDropped() = runTest {
+        val h = Harness()
+        h.bms.day("V1", "20261216", show("1", at(10, 30)))
+        val s = spec()
+        h.tick(s)
+        h.bms.day("V1", "20261216")
+        h.moveTo(at(10, 31))   // started, and absent from this one poll
+        val r = h.tick(s)
+        assertTrue(r.state.watchedShows.isEmpty())
+        assertTrue(r.state.absentPolls.isEmpty())
+        assertTrue(r.state.knownShows.getValue(s1Key).isEmpty())
+    }
+
+    @Test fun stoppedStage1KeepsItsKnownShows() = runTest {
+        val h = Harness()
+        h.bms.day("V1", "20261216", show("1", at(12)))
+        val s = spec()
+        assertEquals(listOf("1"), h.tick(s).watchedSessions())
+
+        h.bms.days["V1" to "20261216"] = { throw FatalBmsException("no ShowDetails") }
+        h.advance(5 * MIN)
+        val r = h.tick(s)
+        assertEquals(listOf("S1:V1:20261216"), r.eventsOf<WatchEvent.Stopped>().map { it.part })
+        assertEquals(listOf("1"), r.watchedSessions())   // it stops refreshing, the show stays seat-watched
+        assertEquals(2, h.bms.layoutCallsFor("1"))
+        assertEquals(AlertStatus.WATCHING_SEATS, r.status)
+
+        h.advance(MIN)
+        h.tick(s)
+        assertEquals(3, h.bms.layoutCallsFor("1"))
+        assertEquals(2, h.bms.dayCalls.size)   // the stopped Stage 1 sub-watch is not polled again
+
+        h.moveTo(at(12, 1))   // the show starts: nothing left to watch, and the only Stage 1 sub-watch is stopped
+        val over = h.tick(s)
+        assertTrue(over.state.watchedShows.isEmpty())
+        assertEquals(AlertStatus.STOPPED, over.status)
+    }
+
+    @Test fun failingStage1KeepsWatchedShows() = runTest {
+        val h = Harness()
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        val s = spec()
+        assertEquals(listOf("1"), h.tick(s).watchedSessions())
+        h.bms.days["V1" to "20261216"] = { throw TransientBmsException("http 500") }
+        var failing: TickResult? = null
+        repeat(5) {
+            h.advance(5 * MIN)
+            val r = h.tick(s)
+            assertEquals(listOf("1"), r.watchedSessions())
+            if (r.eventsOf<WatchEvent.Failing>().isNotEmpty()) failing = r
+        }
+        assertEquals(WatchEvent.Failing(Harness.ALERT, s1Key, "http 500"), failing!!.events.single())
+        assertEquals(AlertStatus.FAILING, h.state!!.status)
+        assertEquals(6, h.bms.layoutCallsFor("1"))   // its seats were polled on every one of the 6 ticks
+        assertEquals(5, h.state!!.subWatches.getValue(s1Key).consecutiveFailures)
+    }
+
+    @Test fun lastCheckedStampedPerPoll() = runTest {
+        val h = Harness()
+        val t0 = h.now
+        h.bms.days["V1" to "20261216"] = { h.advance(20_000); listOf(show("1", at(15))) }   // a slow Stage 1 fetch
+        h.bms.layouts["V1" to "1"] = { h.advance(5_000); layoutText("A" to "xxx") }         // and a slow seat fetch
+        val r = h.tick(spec())
+        assertEquals(t0 + 20_000, r.state.subWatches.getValue(s1Key).lastCheckedAt)
+        assertEquals(t0 + 20_000, r.state.subWatches.getValue(s1Key).lastOkAt)
+        assertEquals(t0 + 25_000, r.state.subWatches.getValue("S2:V1:1").lastCheckedAt)
+        assertEquals(t0 + 25_000, r.state.subWatches.getValue("S2:V1:1").lastOkAt)
+        assertEquals(t0 + 25_000 + MIN, r.nextDueAtMs)   // the seat poll's own completion + the interval
+
+        h.bms.layouts["V1" to "1"] = { h.advance(5_000); throw TransientBmsException("slow and failing") }
+        h.advance(MIN)
+        val failed = h.tick(spec())
+        assertEquals(h.now, failed.state.subWatches.getValue("S2:V1:1").lastCheckedAt)   // failures are stamped at completion too
     }
 
     // ---- failures -------------------------------------------------------------------------------------------------

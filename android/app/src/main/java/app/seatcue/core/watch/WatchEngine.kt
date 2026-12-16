@@ -28,7 +28,13 @@ import kotlin.coroutines.cancellation.CancellationException
  * A tick runs every due sub-watch once, one after the other (the request queue paces the HTTP calls). A sub-watch is
  * `S1:<venue>:<date>`, `S2:<venue>:<session>`; its failures are counted per sub-watch (5 in a row: one [WatchEvent.Failing];
  * fatal: [WatchEvent.Stopped] once and never polled again). Cancellation is never swallowed; any other exception
- * counts as a transient failure.
+ * counts as a transient failure. `lastCheckedAt` / `lastOkAt` are stamped when each poll completes, so a slow fetch
+ * does not make the next sub-watch look older than it is.
+ *
+ * A show stays in its Stage 1 sub-watch's known shows until it has been missing from [DROP_AFTER_ABSENCES] successful
+ * polls in a row (a flapping listing must not drop a show and forget its seats) or until it starts. A fatally stopped
+ * Stage 1 sub-watch stops refreshing but its known shows stay until they start; a fatally stopped Stage 2 show
+ * gives its watched slot to the next one.
  */
 class WatchEngine(
     private val venueApi: VenueShowsApi,
@@ -49,8 +55,9 @@ class WatchEngine(
     private class SeatPoll(val layout: SeatLayout, val candidates: List<Seat>, val chosen: List<Seat>?, val availableIds: Set<String>)
 
     private inner class Tick(val alertId: Long, val spec: AlertSpec, val prev: AlertWatchState) {
-        val now = clock.millis()
-        val nowIst: LocalDateTime = LocalDateTime.ofInstant(clock.instant(), IST)
+        private val startedAt = clock.instant()   // one read: the same moment as epoch ms and as an IST time
+        val now = startedAt.toEpochMilli()
+        val nowIst: LocalDateTime = LocalDateTime.ofInstant(startedAt, IST)
         val today: String = nowIst.toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE)
         val stage1Interval = stage1Ms()
         val seatInterval = seatIntervalMs(seatBaseMs(), totalWatchedShows())
@@ -60,14 +67,18 @@ class WatchEngine(
         val known = LinkedHashMap(prev.knownShows)
         val listed = LinkedHashSet(prev.listedSessionIds)
         val alarmed = LinkedHashSet(prev.alarmedShowKeys)
+        val absent = LinkedHashMap(prev.absentPolls)
         val dedupe = SeatDedupe(prev.dedupe)
-        var watched: List<WatchedShowState> = emptyList()
+        var watched: List<WatchedShowState> = prev.watchedShows
 
         suspend fun run(): TickResult {
             val fixed = spec.fixedShow
             if (fixed == null) pollStage1()
-            watched = reconcile(watchedSet())
-            pollStage2()
+            do {   // a show that stops for good frees its slot, and the show that takes it is polled in this same tick
+                val stoppedBefore = stoppedSeatWatches()
+                reconcile()
+                pollStage2()
+            } while (stoppedSeatWatches() > stoppedBefore)
 
             val ended = if (fixed != null) fixed.startsAt <= nowIst
             else spec.dates.all { it < today } || (!spec.seats.watchSeats && listed.isNotEmpty())
@@ -88,7 +99,7 @@ class WatchEngine(
             val state = prev.copy(
                 subWatches = subs, watchedShows = watched, listedSessionIds = listed,
                 dedupe = dedupe.snapshot().filterKeys { it in watchedKeys }, nextDueAtMs = nextDue, status = status,
-                lastCheckedAt = now, knownShows = known, alarmedShowKeys = alarmed,
+                lastCheckedAt = now, knownShows = known, alarmedShowKeys = alarmed, absentPolls = absent,
             )
             return TickResult(state, events, status, nextDue)
         }
@@ -96,6 +107,11 @@ class WatchEngine(
         private fun intervalOf(sub: SubWatchState) = if (sub.key.startsWith("S1:")) stage1Interval else seatInterval
 
         private fun due(sub: SubWatchState, interval: Long) = sub.lastCheckedAt?.let { now - it >= interval } ?: true
+
+        private fun stoppedSeatWatches() = subs.values.count { it.stopped && it.key.startsWith("S2:") }
+
+        /** The moment a poll finished; one clock read, taken after the fetch so that a slow request is not backdated. */
+        private fun completedAt() = clock.instant().toEpochMilli()
 
         /**
          * Runs [block] for sub-watch [key] and does its success / failure bookkeeping. Null when the poll failed
@@ -105,20 +121,21 @@ class WatchEngine(
             val sub = subs.getValue(key)
             try {
                 val result = block()
-                subs[key] = sub.copy(consecutiveFailures = 0, failingNotified = false, lastOkAt = now, lastError = null, lastCheckedAt = now)
+                val at = completedAt()
+                subs[key] = sub.copy(consecutiveFailures = 0, failingNotified = false, lastOkAt = at, lastError = null, lastCheckedAt = at)
                 return result
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FatalBmsException) {
                 val reason = e.message.orEmpty()
-                subs[key] = sub.copy(stopped = true, stoppedReason = reason, lastCheckedAt = now)
+                subs[key] = sub.copy(stopped = true, stoppedReason = reason, lastCheckedAt = completedAt())
                 events += WatchEvent.Stopped(alertId, key, reason)
             } catch (e: Exception) {   // TransientBmsException, and anything unexpected counts as one
                 val error = e.message ?: e.javaClass.simpleName
                 val failures = sub.consecutiveFailures + 1
                 val report = failures >= FAILING_AFTER && !sub.failingNotified
                 subs[key] = sub.copy(
-                    consecutiveFailures = failures, lastError = error, lastCheckedAt = now,
+                    consecutiveFailures = failures, lastError = error, lastCheckedAt = completedAt(),
                     failingNotified = sub.failingNotified || report,
                 )
                 if (report) events += WatchEvent.Failing(alertId, key, error)
@@ -136,38 +153,61 @@ class WatchEngine(
                 val sub = subs.getOrPut(key) { SubWatchState(key) }
                 if (sub.stopped || !due(sub, stage1Interval)) continue
                 val day = poll(key) { venueApi.day(venue, date) } ?: continue
-                known[key] = day.shows.filter { ShowMatcher.matches(it, spec) }
+                refreshKnown(key, day.shows.filter { ShowMatcher.matches(it, spec) })
             }
             // A date that is over: forget its sub-watch and shows.
             subs.keys.removeAll { it.startsWith("S1:") && it !in liveKeys }
             known.keys.removeAll { it !in liveKeys }
+            val knownKeys = known.values.flatten().map(::showKey).toSet()
+            absent.keys.retainAll(knownKeys)
 
-            val fresh = known.values.flatten().distinctBy(::showKey).filter { showKey(it) !in listed }.sortedWith(SHOW_ORDER)
+            // Only shows that can still be attended are news; one that started before it was ever seen is not.
+            val fresh = known.values.flatten().distinctBy(::showKey)
+                .filter { showKey(it) !in listed && it.startsAt > nowIst }.sortedWith(SHOW_ORDER)
             if (fresh.isNotEmpty()) {
                 listed += fresh.map(::showKey)
                 events += WatchEvent.ShowsListed(alertId, fresh)
             }
         }
 
-        /** The shows to watch seats of: the fixed show, or the earliest [MAX_WATCHED] not yet started from live Stage 1. */
-        private fun watchedSet(): List<Show> {
-            spec.fixedShow?.let { return if (it.startsAt > nowIst) listOf(it) else emptyList() }
-            if (!spec.seats.watchSeats) return emptyList()
-            return known.filterKeys { subs[it]?.stopped != true }.values.flatten()
-                .associateBy(::showKey).values
-                .filter { it.startsAt > nowIst }
-                .sortedWith(SHOW_ORDER)
-                .take(MAX_WATCHED)
+        /**
+         * [key]'s known shows after a successful poll: [listing], plus the shows it used to list that are missing now
+         * but have not yet been missing [DROP_AFTER_ABSENCES] successful polls in a row and have not started.
+         */
+        private fun refreshKnown(key: String, listing: List<Show>) {
+            val listedNow = listing.map(::showKey).toSet()
+            absent.keys.removeAll(listedNow)
+            val carried = known[key].orEmpty().filter { showKey(it) !in listedNow }.filter { s ->
+                val k = showKey(s)
+                val misses = (absent[k] ?: 0) + 1
+                val keep = misses < DROP_AFTER_ABSENCES && s.startsAt > nowIst
+                if (keep) absent[k] = misses else absent.remove(k)
+                keep
+            }
+            known[key] = listing + carried
         }
 
-        /** Keeps the state of shows that stay watched; shows that left lose their sub-watch (their dedupe goes at the end). */
-        private fun reconcile(shows: List<Show>): List<WatchedShowState> {
-            val old = prev.watchedShows.associateBy { showKey(it.show) }
-            val result = shows.map { s -> old[showKey(s)]?.copy(show = s) ?: WatchedShowState(s) }
-            val keys = result.map { s2Key(it.show) }.toSet()
-            subs.keys.removeAll { it.startsWith("S2:") && it !in keys }
-            keys.forEach { subs.getOrPut(it) { SubWatchState(it) } }
-            return result
+        /** Shows that may be watched: the fixed show, or every known show that has not started. */
+        private fun candidates(): List<Show> {
+            spec.fixedShow?.let { return listOf(it).filter { s -> s.startsAt > nowIst } }
+            if (!spec.seats.watchSeats) return emptyList()
+            return known.values.flatten().associateBy(::showKey).values.filter { it.startsAt > nowIst }
+        }
+
+        /**
+         * Sets [watched] to the earliest [MAX_WATCHED] candidates whose seat watch has not stopped for good, keeping the
+         * state of shows that stay. A show that left loses its sub-watch (its dedupe goes at the end); a stopped one
+         * keeps it while it is still a candidate, so it is never polled again.
+         */
+        private fun reconcile() {
+            val pool = candidates()
+            val chosen = pool.filter { subs[s2Key(it)]?.stopped != true }.sortedWith(SHOW_ORDER).take(MAX_WATCHED)
+            val old = watched.associateBy { showKey(it.show) }
+            watched = chosen.map { s -> old[showKey(s)]?.copy(show = s) ?: WatchedShowState(s) }
+            val watchedKeys = chosen.map(::s2Key).toSet()
+            val poolKeys = pool.map(::s2Key).toSet()
+            subs.keys.removeAll { it.startsWith("S2:") && it !in watchedKeys && !(subs.getValue(it).stopped && it in poolKeys) }
+            watchedKeys.forEach { subs.getOrPut(it) { SubWatchState(it) } }
         }
 
         // ---- Stage 2 -------------------------------------------------------------------------------------------
@@ -202,7 +242,7 @@ class WatchEngine(
             val first = !ws.alarmed && key !in alarmed
             events += WatchEvent.SeatsFound(alertId, show, chosen, first, rowZone(poll.layout, chosen.first().row))
             alarmed += key
-            return updated.copy(alarmed = true, lastMatchAt = now)
+            return updated.copy(alarmed = true, lastMatchAt = subs.getValue(s2Key(show)).lastCheckedAt)
         }
     }
 
@@ -211,6 +251,7 @@ class WatchEngine(
         val SHOW_ORDER = compareBy<Show>({ it.startsAt }, { it.venueCode }, { it.sessionId })
         const val MAX_WATCHED = 5
         const val FAILING_AFTER = 5
+        const val DROP_AFTER_ABSENCES = 3
         const val NEVER = Long.MAX_VALUE
 
         /** Identifies a show across venues (a session id alone need not be unique); also the dedupe key. */

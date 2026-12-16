@@ -16,7 +16,9 @@ import kotlinx.serialization.Serializable
     val watchedShows: List<WatchedShowState> = emptyList(), val listedSessionIds: Set<String> = emptySet() /* "<venue>:<session>" */,
     val dedupe: Map<String, Set<String>> = emptyMap() /* SeatDedupe.snapshot() */, val nextDueAtMs: Long = 0,
     val status: AlertStatus = AlertStatus.WAITING_FOR_SHOWS, val lastCheckedAt: Long? = null,
-    /** Matching shows each Stage 1 sub-watch saw on its last good poll, by sub-watch key; the watched set is rebuilt from these. */
+    /** Matching shows of each Stage 1 sub-watch, by sub-watch key: its last good listing plus shows missing from fewer than 3 successful polls; the watched set is rebuilt from these. */
     val knownShows: Map<String, List<Show>> = emptyMap(),
     /** "<venue>:<session>" of every show whose first seat match has already rung, kept for the alert's lifetime (only the first match per show rings). */
-    val alarmedShowKeys: Set<String> = emptySet())
+    val alarmedShowKeys: Set<String> = emptySet(),
+    /** "<venue>:<session>" -> consecutive successful Stage 1 polls that did not list a known show; at 3 the show is dropped. */
+    val absentPolls: Map<String, Int> = emptyMap())
