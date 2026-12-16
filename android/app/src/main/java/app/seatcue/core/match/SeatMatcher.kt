@@ -1,0 +1,156 @@
+package app.seatcue.core.match
+
+import app.seatcue.core.model.RowRange
+import app.seatcue.core.model.Seat
+import app.seatcue.core.model.SeatLayout
+import app.seatcue.core.model.SeatPreference
+import app.seatcue.core.model.SeatRow
+import kotlin.math.abs
+
+/** Where a row sits relative to the screen. The screen is beyond the last row in layout order. */
+enum class RowZone { FRONT, MIDDLE, BACK }
+
+/**
+ * Splits the layout's rows into thirds by position: the first third (layout order) is [RowZone.BACK], the last
+ * third is [RowZone.FRONT], the rest [RowZone.MIDDLE]. Row i of n falls in zone `3 * (2i + 1) / (2n)` (integer
+ * division; 0 = BACK, 1 = MIDDLE, 2 = FRONT), i.e. each row is placed by its midpoint, which keeps the split
+ * symmetric: n=19 gives 6 BACK, 7 MIDDLE, 6 FRONT; n=3 one each; n=2 BACK + FRONT; n=1 MIDDLE.
+ *
+ * A [row] name that is not in the layout is [RowZone.MIDDLE] rather than an error, so that building the zone text
+ * of an alert can never be what stops the alarm from ringing.
+ */
+fun rowZone(layout: SeatLayout, row: String): RowZone {
+    val i = layout.rows.indexOfFirst { it.name == row }
+    if (i < 0) return RowZone.MIDDLE
+    return when (3 * (2 * i + 1) / (2 * layout.rows.size)) {
+        0 -> RowZone.BACK
+        1 -> RowZone.MIDDLE
+        else -> RowZone.FRONT
+    }
+}
+
+/**
+ * Picks the seats an alert is about (design §6, "Seat match semantics").
+ *
+ * Column: a seat's column is its 0-based index within [SeatRow.seats]. Never `Seat.slot`: gap entries are encoded
+ * `X000+00`, so a gap has slot 0 and number 0. Two seats are adjacent when their columns differ by 1; a gap entry
+ * or a taken seat between them breaks adjacency.
+ *
+ * Candidates: free seats ([Seat.available]) that satisfy every constraint that is set (AND):
+ *  - `rows`: inclusive range resolved by the position of the two row names in the layout (either order), never by
+ *    alphabet. A bound that is not a row of this layout leaves no allowed rows, so nothing matches.
+ *  - `centre`: the seat's midpoint lies in the middle half of its row's non-gap column span, bounds inclusive.
+ *    The span runs from the first to the last non-gap column (aisles inside it count, leading and trailing gap
+ *    entries do not). With `p` the seat's offset in the span and `w` the span width, a seat is centre when
+ *    `w <= 4p + 2 <= 3w`, which rounds symmetrically (40 wide: offsets 10..29; 39 wide: 10..28; 7 wide: 2..4).
+ *  - `category`: the legend name of the seat's category letter (the letter itself if the legend lacks it) contains
+ *    the text, case-insensitive. A blank text is no constraint.
+ *  - `pickedSeatIds` (when non-null) replaces `rows`, `centre` and `category`: candidates are the free seats among
+ *    the picked ones, in any row.
+ *
+ * Choice: `together` needs [SeatPreference.count] candidates in adjacent columns of one row; otherwise any
+ * [SeatPreference.count] candidates. Each option (the group, or a single seat when not together) is ranked by
+ *  1. distance from the option's midpoint column to the midpoint of its row's non-gap span (smaller first),
+ *  2. distance of its row's position from the middle of the allowed rows (the range, or all rows when there is no
+ *     range or seats are picked),
+ *  3. earlier row in layout order, 4. lower start column,
+ * and the first option (together) or the first `count` options (not together) win. The result is in layout order
+ * (row position, then column), not ranking order. Returns null when there are not enough candidates.
+ *
+ * `watchSeats` is not looked at: whether to watch seats is the caller's decision.
+ *
+ * @throws IllegalArgumentException if `count` is outside 1..6.
+ */
+object SeatMatcher {
+    private const val MAX_COUNT = 6
+
+    private class Choice(val row: Int, val start: Int, val size: Int, val centreDistance: Int, val rowDistance: Int)
+
+    private val RANKING = compareBy<Choice>({ it.centreDistance }, { it.rowDistance }, { it.row }, { it.start })
+
+    fun match(layout: SeatLayout, pref: SeatPreference): List<Seat>? {
+        require(pref.count in 1..MAX_COUNT) { "seat count must be 1..$MAX_COUNT, got ${pref.count}" }
+        val rows = layout.rows
+        val picked = pref.pickedSeatIds
+        val allowed = if (picked != null) rows.indices else allowedRows(rows, pref.rows) ?: return null
+        if (allowed.isEmpty()) return null
+        val category = if (picked == null) pref.category?.trim()?.takeIf { it.isNotEmpty() } else null
+        val centreOnly = picked == null && pref.centre
+        val size = if (pref.together) pref.count else 1
+        val rowMiddle2 = allowed.first + allowed.last   // twice the middle position, to stay in integers
+
+        val choices = ArrayList<Choice>()
+        for (r in allowed) {
+            val seats = rows[r].seats
+            val first = seats.indexOfFirst { !it.isGap }
+            if (first < 0) continue
+            val last = seats.indexOfLast { !it.isGap }
+            val width = last - first + 1
+            val candidate = BooleanArray(seats.size) { c ->
+                val seat = seats[c]
+                seat.available && when {
+                    picked != null -> seat.id in picked
+                    centreOnly && !inMiddleHalf(c - first, width) -> false
+                    category != null -> categoryName(layout, seat).contains(category, ignoreCase = true)
+                    else -> true
+                }
+            }
+            for (start in 0..seats.size - size) {
+                if ((start until start + size).all { candidate[it] }) {
+                    choices += Choice(r, start, size, abs(2 * start + size - 1 - (first + last)), abs(2 * r - rowMiddle2))
+                }
+            }
+        }
+
+        val needed = if (pref.together) 1 else pref.count
+        val chosen = choices.sortedWith(RANKING).take(needed)
+        if (chosen.size < needed) return null
+        return chosen.sortedWith(compareBy({ it.row }, { it.start }))
+            .flatMap { rows[it.row].seats.subList(it.start, it.start + it.size) }
+    }
+
+    /** Positions of the allowed rows, or null when a bound of the range is not a row of this layout. */
+    private fun allowedRows(rows: List<SeatRow>, range: RowRange?): IntRange? {
+        if (range == null) return rows.indices
+        val from = rows.indexOfFirst { it.name == range.from }
+        val to = rows.indexOfFirst { it.name == range.to }
+        if (from < 0 || to < 0) return null
+        return minOf(from, to)..maxOf(from, to)
+    }
+
+    /** [offset] is the seat's 0-based offset from the first non-gap column of a span [width] columns wide. */
+    private fun inMiddleHalf(offset: Int, width: Int) = 4 * offset + 2 in width..3 * width
+
+    private fun categoryName(layout: SeatLayout, seat: Seat) = layout.categoryNames[seat.category] ?: seat.category
+}
+
+/**
+ * Per-show memory of which seats have already been alerted, so that a seat only alerts again after it has been
+ * taken and reopened (`alertedSeatKeys` in bms.js).
+ *
+ * Call [newMatches] on every poll of a show, with an empty `matched` when nothing matches, because that call is
+ * also what makes the dedupe forget seats that are no longer available. Not thread-safe: keep it on one coroutine.
+ */
+class SeatDedupe(initial: Map<String, Set<String>> = emptyMap()) {
+    private val alerted = LinkedHashMap<String, Set<String>>()
+
+    init {
+        initial.forEach { (show, seats) -> if (seats.isNotEmpty()) alerted[show] = seats.toSet() }
+    }
+
+    /**
+     * The seats of [matched] not alerted before for [showKey], in [matched] order and once each. [availableIds]
+     * are the ids of every seat that is free right now in that show (a superset of [matched]); an alerted seat
+     * missing from it is forgotten first, so it alerts again when it reappears.
+     */
+    fun newMatches(showKey: String, matched: List<Seat>, availableIds: Set<String>): List<Seat> {
+        val remembered = alerted[showKey].orEmpty().filterTo(LinkedHashSet()) { it in availableIds }
+        val fresh = matched.distinctBy { it.id }.filter { it.id !in remembered }
+        remembered += fresh.map { it.id }
+        if (remembered.isEmpty()) alerted.remove(showKey) else alerted[showKey] = remembered
+        return fresh
+    }
+
+    /** A copy of the alerted seat ids per show key, for persisting; restore with `SeatDedupe(snapshot)`. */
+    fun snapshot(): Map<String, Set<String>> = alerted.mapValues { it.value.toSet() }
+}
