@@ -1,0 +1,118 @@
+package app.seatcue.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.seatcue.core.model.AlertSpec
+import app.seatcue.core.model.AlertStatus
+import app.seatcue.core.model.SeatPreference
+import app.seatcue.core.model.Show
+import app.seatcue.core.model.TimeWindow
+import app.seatcue.core.watch.AlertWatchState
+import app.seatcue.core.watch.SubWatchState
+import app.seatcue.core.watch.WatchedShowState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.time.LocalDateTime
+import java.time.LocalTime
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class AlertRepositoryTest {
+    private lateinit var db: Db
+    private lateinit var repo: AlertRepository
+
+    @Before fun setUp() {
+        db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), Db::class.java)
+            .allowMainThreadQueries().build()
+        repo = AlertRepository(db)
+    }
+    @After fun tearDown() = db.close()
+
+    private val show = Show("ALUC", "Venue", "20261216", "77", "ET1", "Avengers", "2D", "Telugu", "DOLBY", "S1",
+        LocalDateTime.of(2026, 12, 16, 20, 30))
+    private fun spec(fixed: Show? = null) =
+        AlertSpec("hyderabad", "HYD", "avengers", "Avengers", null, "dolby", setOf("Telugu"), listOf("ALUC"), listOf("20261216"),
+            listOf(TimeWindow(null, LocalTime.of(12, 0))), fixed, SeatPreference(2, true, null, false, null, setOf("A1"), true), "ET1")
+
+    @Test fun createThenObserve() = runBlocking {
+        val id = repo.create(spec())
+        val views = repo.observeAlerts().first()
+        assertEquals(1, views.size)
+        assertEquals(id, views[0].id)
+        assertEquals(spec(), views[0].spec)
+        assertEquals(false, views[0].paused)
+        assertNull(views[0].endedAt)
+        assertNull(views[0].state)
+    }
+
+    @Test fun pausedAlertNotActive() = runBlocking {
+        val id = repo.create(spec())
+        assertEquals(listOf(id), repo.activeAlerts().map { it.id })
+        repo.setPaused(id, true)
+        assertTrue(repo.activeAlerts().isEmpty())
+        repo.setPaused(id, false)
+        assertEquals(1, repo.activeAlerts().size)
+    }
+
+    @Test fun endedAlertNotActive() = runBlocking {
+        val id = repo.create(spec())
+        repo.markEnded(id, 5_000)
+        assertTrue(repo.activeAlerts().isEmpty())
+        assertEquals(5_000L, repo.observeAlerts().first()[0].endedAt)
+    }
+
+    @Test fun watchStateRoundTrips() = runBlocking {
+        val id = repo.create(spec())
+        val st = AlertWatchState(id, nextDueAtMs = 42, status = AlertStatus.WATCHING_SEATS)
+        repo.saveWatchState(st)
+        assertEquals(st, repo.loadWatchState(id))
+        assertEquals(st, repo.observeAlerts().first()[0].state)
+    }
+
+    @Test fun stateJsonRoundTripsAllFields() = runBlocking {
+        val id = repo.create(spec())
+        val st = AlertWatchState(
+            alertId = id,
+            subWatches = mapOf("S1:ALUC:20261216" to SubWatchState("S1:ALUC:20261216", 3, 10L, "boom", true, "gone", 11L, true)),
+            watchedShows = listOf(WatchedShowState(show, listOf("A1", "A2"), 99L, true)),
+            listedSessionIds = setOf("77", "78"),
+            dedupe = mapOf("ALUC:77" to setOf("A1", "A2")),
+            nextDueAtMs = 1234, status = AlertStatus.MATCH_FOUND, lastCheckedAt = 55L)
+        repo.saveWatchState(st)
+        assertEquals(st, repo.loadWatchState(id))
+    }
+
+    @Test fun deleteCascadesState() = runBlocking {
+        val id = repo.create(spec())
+        repo.saveWatchState(AlertWatchState(id))
+        repo.delete(id)
+        assertNull(repo.loadWatchState(id))
+        assertEquals(0, db.alertDao().stateCount())
+        assertTrue(repo.observeAlerts().first().isEmpty())
+    }
+
+    @Test fun pauseClearsDedupe() = runBlocking {
+        val id = repo.create(spec())
+        repo.saveWatchState(AlertWatchState(id, dedupe = mapOf("k" to setOf("A1")), nextDueAtMs = 7))
+        repo.setPaused(id, true)
+        val s = repo.loadWatchState(id)!!
+        assertTrue(s.dedupe.isEmpty())
+        assertEquals(7L, s.nextDueAtMs)
+    }
+
+    @Test fun pauseWithoutStateIsFine() = runBlocking {
+        val id = repo.create(spec())
+        repo.setPaused(id, true)
+        assertNull(repo.loadWatchState(id))
+    }
+}

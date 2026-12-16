@@ -19,7 +19,7 @@ class ShowMatcherTest {
 
     private fun spec(movie: String = "avengers doomsday", format: String? = null, languages: Set<String> = emptySet(),
                      windows: List<TimeWindow> = emptyList()) =
-        AlertSpec("hyderabad", "HYD", movie, null, format, languages, listOf("ALUC"), listOf("20261216"), windows, null,
+        AlertSpec("hyderabad", "HYD", movie, movie, null, format, languages, listOf("ALUC"), listOf("20261216"), windows, null,
             SeatPreference(2, true, null, false, null, null, false))
 
     @Test fun titleMatchIgnoresPunctuation() {

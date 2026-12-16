@@ -1,8 +1,9 @@
 package app.seatcue.core.bms
 
+import kotlinx.serialization.Serializable
 import java.time.LocalDate
 
-data class City(val name: String, val slug: String, val regionCode: String)
+@Serializable data class City(val name: String, val slug: String, val regionCode: String)
 /**
  * [openDates] (YYYYMMDD) and [editionFormats] (raw `availableEventFormats` entries such as "DOLBY CINEMA 2D")
  * come from the cinemas page; both are empty for theatres found through the search fallback.

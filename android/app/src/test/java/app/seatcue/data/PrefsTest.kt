@@ -1,0 +1,55 @@
+package app.seatcue.data
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import app.seatcue.core.bms.City
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class PrefsTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private fun prefs(file: File = File(tmp.root, "p.preferences_pb")) =
+        Prefs(PreferenceDataStoreFactory.create(produceFile = { file }))
+
+    @Test fun intervalsClampToMinimums() = runBlocking {
+        val p = prefs()
+        assertEquals(Intervals(), p.intervals.first())
+        p.setSeatMs(1_000); p.setStage1Ms(10_000)
+        assertEquals(Intervals(30_000, 300_000), p.intervals.first())
+        p.setSeatMs(90_000); p.setStage1Ms(600_000)
+        assertEquals(Intervals(90_000, 600_000), p.intervals.first())
+    }
+
+    @Test fun appearanceDefaultsRoundTrip() = runBlocking {
+        val p = prefs()
+        assertEquals(Appearance(), p.appearance.first())
+        p.setAppearance(Appearance())
+        assertEquals(Appearance(), p.appearance.first())
+        val custom = Appearance(theme = ThemeId.FROST, mode = Mode.DARK, customSeed = 0x123456, glassIntensity = 0.3f, appIcon = AppIcon.MONO)
+        p.setAppearance(custom)
+        assertEquals(custom, p.appearance.first())
+    }
+
+    @Test fun ntfyNullWhenDisabledAndPersists() = runBlocking {
+        val p = prefs()
+        assertNull(p.ntfy.first())
+        p.setNtfy(NtfyConfig(topic = "seats"))
+        assertEquals(NtfyConfig("https://ntfy.sh", "seats"), p.ntfy.first())
+        p.setNtfy(null)
+        assertNull(p.ntfy.first())
+    }
+
+    @Test fun defaultCityRoundTrips() = runBlocking {
+        val p = prefs()
+        assertNull(p.defaultCity.first())
+        p.setDefaultCity(City("Hyderabad", "hyderabad", "HYD"))
+        assertEquals(City("Hyderabad", "hyderabad", "HYD"), p.defaultCity.first())
+        p.setDefaultCity(null)
+        assertNull(p.defaultCity.first())
+    }
+}

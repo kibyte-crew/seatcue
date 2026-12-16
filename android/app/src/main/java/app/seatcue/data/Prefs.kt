@@ -1,0 +1,57 @@
+package app.seatcue.data
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import app.seatcue.core.bms.City
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable data class NtfyConfig(val server: String = "https://ntfy.sh", val topic: String)
+
+data class Intervals(val seatMs: Long = 60_000, val stage1Ms: Long = 300_000) {
+    companion object {
+        const val MIN_SEAT_MS = 30_000L
+        const val MIN_STAGE1_MS = 300_000L
+    }
+}
+
+class Prefs(private val dataStore: DataStore<Preferences>) {
+    val appearance: Flow<Appearance> = dataStore.data.map { decode(it[APPEARANCE], Appearance.serializer()) ?: Appearance() }
+    val intervals: Flow<Intervals> = dataStore.data.map {
+        Intervals(
+            (it[SEAT_MS] ?: Intervals().seatMs).coerceAtLeast(Intervals.MIN_SEAT_MS),
+            (it[STAGE1_MS] ?: Intervals().stage1Ms).coerceAtLeast(Intervals.MIN_STAGE1_MS),
+        )
+    }
+    /** Null when ntfy is disabled. */
+    val ntfy: Flow<NtfyConfig?> = dataStore.data.map { decode(it[NTFY], NtfyConfig.serializer()) }
+    val defaultCity: Flow<City?> = dataStore.data.map { decode(it[CITY], City.serializer()) }
+
+    suspend fun setAppearance(a: Appearance) = put(APPEARANCE, json.encodeToString(Appearance.serializer(), a))
+    suspend fun setSeatMs(ms: Long) = dataStore.edit { it[SEAT_MS] = ms.coerceAtLeast(Intervals.MIN_SEAT_MS) }.let {}
+    suspend fun setStage1Ms(ms: Long) = dataStore.edit { it[STAGE1_MS] = ms.coerceAtLeast(Intervals.MIN_STAGE1_MS) }.let {}
+    suspend fun setNtfy(c: NtfyConfig?) = putOrRemove(NTFY, c?.let { json.encodeToString(NtfyConfig.serializer(), it) })
+    suspend fun setDefaultCity(c: City?) = putOrRemove(CITY, c?.let { json.encodeToString(City.serializer(), it) })
+
+    private suspend fun put(key: Preferences.Key<String>, value: String) = dataStore.edit { it[key] = value }.let {}
+    private suspend fun putOrRemove(key: Preferences.Key<String>, value: String?) =
+        dataStore.edit { if (value == null) it.remove(key) else it[key] = value }.let {}
+
+    private fun <T> decode(raw: String?, s: KSerializer<T>): T? =
+        raw?.let { runCatching { json.decodeFromString(s, it) }.getOrNull() }
+
+    private companion object {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val APPEARANCE = stringPreferencesKey("appearance")
+        val NTFY = stringPreferencesKey("ntfy")
+        val CITY = stringPreferencesKey("default_city")
+        val SEAT_MS = longPreferencesKey("seat_ms")
+        val STAGE1_MS = longPreferencesKey("stage1_ms")
+    }
+}

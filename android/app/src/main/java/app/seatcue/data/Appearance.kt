@@ -1,0 +1,21 @@
+package app.seatcue.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable enum class ThemeId { BOREALIS, FROST, MATERIAL_YOU }
+@Serializable enum class Mode { SYSTEM, DARK, LIGHT }
+@Serializable enum class Ambience { OFF, SUBTLE, VIVID }
+@Serializable enum class Motion { SYSTEM, FULL, REDUCED }
+@Serializable enum class TitleFont { SANS, SERIF }
+@Serializable enum class Corners { ROUND, SOFT, SQUARE }
+@Serializable enum class SeatColours { THEME, HIGH_CONTRAST }
+@Serializable enum class AlarmStyle { THEME, HIGH_CONTRAST }
+@Serializable enum class AppIcon { MATCH_THEME, BOREALIS, FROST, MATERIAL_YOU, MONO }
+
+@Serializable data class Appearance(
+    val theme: ThemeId = ThemeId.BOREALIS, val mode: Mode = Mode.SYSTEM, val paletteIndex: Int = 0, val customSeed: Int? = null,
+    val trueBlack: Boolean = false, val posterAmbience: Ambience = Ambience.SUBTLE, val grain: Boolean = true,
+    val glassIntensity: Float = 0.6f, val animations: Motion = Motion.SYSTEM, val movingBackground: Boolean = true,
+    val titleFont: TitleFont = TitleFont.SANS, val corners: Corners = Corners.ROUND, val seatColours: SeatColours = SeatColours.THEME,
+    val colourBlindSafe: Boolean = false, val alarmStyle: AlarmStyle = AlarmStyle.THEME, val appIcon: AppIcon = AppIcon.MATCH_THEME,
+)
