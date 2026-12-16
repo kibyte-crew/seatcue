@@ -29,7 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -39,7 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -238,55 +238,86 @@ private fun SeatRowView(
             row.seats.forEach { seat ->
                 if (seat.isGap) { Spacer(Modifier.size(Cell)); return@forEach }
                 val state = seatState(seat, wanted, matched)
-                val tappable = tapEnabled && onSeatTap != null && seat.available
-                Box(
-                    Modifier.size(Cell)
-                        .semantics { contentDescription = seatDescription(seat, state) }
-                        .let { if (tappable) it.clickable(none, null) { onSeatTap?.invoke(seat) } else it }
-                        .drawBehind { drawSeat(seat, state, palette, colourBlind, glow.value) },
-                )
+                val selectable = onSeatTap != null && seat.available
+                val desc = seatDescription(seat, state)
+                val base = Modifier.size(Cell).semantics { contentDescription = desc }
+                // Touch is gated by zoom; the semantics click (TalkBack, tests) works at any zoom.
+                val interact = when {
+                    !selectable -> base
+                    tapEnabled -> base.clickable(none, null, onClickLabel = "Select ${seat.id}") { onSeatTap?.invoke(seat) }
+                    else -> base.semantics { onClick(label = "Select ${seat.id}") { onSeatTap?.invoke(seat); true } }
+                }
+                // Only matched seats read the animated glow, so the pulse redraws just those.
+                Box(interact.seatDrawing(seat, state, palette, colourBlind, seatGlow(state, glow)))
             }
         }
         label(false)
     }
 }
 
-private fun DrawScope.drawSeat(seat: Seat, state: SeatState, p: SeatPalette, colourBlind: Boolean, glow: Float) {
+internal enum class Decoration { STRIKE, DOT, RING }
+
+/** Shapes drawn on top of colour: booked always strikes; wanted gets a dot and matched a ring in colour-blind or high-contrast mode. */
+internal fun seatDecorations(state: SeatState, colourBlind: Boolean, highContrast: Boolean): Set<Decoration> = when (state) {
+    SeatState.BOOKED -> setOf(Decoration.STRIKE)
+    SeatState.WANTED -> if (colourBlind || highContrast) setOf(Decoration.DOT) else emptySet()
+    SeatState.MATCHED -> if (colourBlind || highContrast) setOf(Decoration.RING) else emptySet()
+    SeatState.FREE -> emptySet()
+}
+
+/** The animated glow is handed only to matched seats; everyone else gets null and so never observes it. */
+internal fun seatGlow(state: SeatState, glow: State<Float>): State<Float>? = if (state == SeatState.MATCHED) glow else null
+
+/** Test hook: how many times seats were drawn, by whether they were matched. */
+internal object SeatDrawCounter {
+    val plain = java.util.concurrent.atomic.AtomicInteger()
+    val matched = java.util.concurrent.atomic.AtomicInteger()
+    /** Distinct glow values read by matched seats while drawing. */
+    val glowValues: MutableSet<Float> = java.util.Collections.synchronizedSet(HashSet())
+}
+
+/** The seat body and wheelchair paths are built once per size ([drawWithCache]); [glow] is read only for matched seats, in the draw phase. */
+private fun Modifier.seatDrawing(seat: Seat, state: SeatState, p: SeatPalette, colourBlind: Boolean, glow: State<Float>?) = drawWithCache {
     val w = SeatW.toPx(); val h = SeatH.toPx()
     val tl = Offset((size.width - w) / 2f, (size.height - h) / 2f)
+    val centre = Offset(tl.x + w / 2f, tl.y + h / 2f)
     val body = Path().apply {
         addRoundRect(RoundRect(tl.x, tl.y, tl.x + w, tl.y + h, CornerRadius(9.dp.toPx()), CornerRadius(9.dp.toPx()), CornerRadius(4.dp.toPx()), CornerRadius(4.dp.toPx())))
     }
-    val stroke = Stroke(1.5.dp.toPx())
-    when (state) {
-        SeatState.FREE -> drawPath(body, p.outline, style = if (p.highContrast) Stroke(2.dp.toPx()) else stroke)
-        SeatState.BOOKED -> {
-            drawPath(body, p.bookedFill)
-            val y = tl.y + h / 2f
-            drawLine(p.strike, Offset(tl.x + 5.dp.toPx(), y), Offset(tl.x + w - 5.dp.toPx(), y), 2.dp.toPx(), StrokeCap.Round)
+    val u = 1.dp.toPx()
+    val chair = if (seat.accessible) Path().apply {
+        moveTo(centre.x - 1.5f * u, centre.y - 3f * u); lineTo(centre.x - 1.5f * u, centre.y + 1.5f * u)
+        lineTo(centre.x + 3.5f * u, centre.y + 1.5f * u); lineTo(centre.x + 4.5f * u, centre.y + 5f * u)
+    } else null
+    val chairColor = if (state == SeatState.MATCHED || (state == SeatState.WANTED && p.highContrast)) p.ink else p.outline.copy(alpha = 1f)
+    val stroke = Stroke(1.5.dp.toPx()); val freeStroke = if (p.highContrast) Stroke(2.dp.toPx()) else stroke
+    val ringStroke = Stroke(2.dp.toPx()); val chairStroke = Stroke(1.6.dp.toPx(), cap = StrokeCap.Round)
+    val deco = seatDecorations(state, colourBlind, p.highContrast)
+    val glowR = 24.dp.toPx()
+    onDrawBehind {
+        when (state) {
+            SeatState.FREE -> drawPath(body, p.outline, style = freeStroke)
+            SeatState.BOOKED -> {
+                drawPath(body, p.bookedFill)
+                drawLine(p.strike, Offset(tl.x + 5.dp.toPx(), centre.y), Offset(tl.x + w - 5.dp.toPx(), centre.y), 2.dp.toPx(), StrokeCap.Round)
+            }
+            SeatState.WANTED -> {
+                drawPath(body, p.wantedFill); drawPath(body, p.wantedEdge, style = stroke)
+                if (Decoration.DOT in deco) drawCircle(if (p.highContrast) p.ink else p.wantedEdge, 4.dp.toPx(), centre)
+            }
+            SeatState.MATCHED -> {
+                val g = glow?.value ?: 0.45f
+                SeatDrawCounter.glowValues += g
+                drawCircle(Brush.radialGradient(listOf(p.glow.copy(alpha = 0.85f * g), Color.Transparent), centre, glowR * (0.7f + 0.3f * g)), glowR, centre)
+                drawPath(body, p.matchedFill)
+                if (Decoration.RING in deco) drawCircle(p.ink, 8.dp.toPx(), centre, style = ringStroke) else drawPath(body, p.matchedEdge, style = stroke)
+            }
         }
-        SeatState.WANTED -> {
-            drawPath(body, p.wantedFill); drawPath(body, p.wantedEdge, style = stroke)
-            if (colourBlind) drawCircle(if (p.highContrast) p.ink else p.wantedEdge, 4.dp.toPx(), Offset(tl.x + w / 2f, tl.y + h / 2f))
+        if (chair != null) {
+            drawCircle(chairColor, 1.8f * u, Offset(centre.x - 1.5f * u, centre.y - 5.5f * u))
+            drawPath(chair, chairColor, style = chairStroke)
+            drawArc(chairColor, 40f, 250f, false, Offset(centre.x - 5.5f * u, centre.y - 1.5f * u), Size(8f * u, 8f * u), style = chairStroke)
         }
-        SeatState.MATCHED -> {
-            val centre = Offset(tl.x + w / 2f, tl.y + h / 2f)
-            drawCircle(Brush.radialGradient(listOf(p.glow.copy(alpha = 0.85f * glow), Color.Transparent), centre, 24.dp.toPx() * (0.7f + 0.3f * glow)), 24.dp.toPx(), centre)
-            drawPath(body, p.matchedFill)
-            if (colourBlind) drawCircle(p.ink, 8.dp.toPx(), centre, style = Stroke(2.dp.toPx()))
-            else drawPath(body, p.matchedEdge, style = stroke)
-        }
+        (if (state == SeatState.MATCHED) SeatDrawCounter.matched else SeatDrawCounter.plain).incrementAndGet()
     }
-    if (seat.accessible) drawWheelchair(Offset(tl.x + w / 2f, tl.y + h / 2f), if (state == SeatState.MATCHED || (state == SeatState.WANTED && p.highContrast)) p.ink else p.outline.copy(alpha = 1f))
-}
-
-/** A small wheelchair pictogram: head, back + seat, wheel arc. About 14 dp tall, centred on [c]. */
-private fun DrawScope.drawWheelchair(c: Offset, color: Color) {
-    val u = 1.dp.toPx(); val s = Stroke(1.6f * u, cap = StrokeCap.Round)
-    drawCircle(color, 1.8f * u, Offset(c.x - 1.5f * u, c.y - 5.5f * u))
-    val body = Path().apply {
-        moveTo(c.x - 1.5f * u, c.y - 3f * u); lineTo(c.x - 1.5f * u, c.y + 1.5f * u); lineTo(c.x + 3.5f * u, c.y + 1.5f * u); lineTo(c.x + 4.5f * u, c.y + 5f * u)
-    }
-    drawPath(body, color, style = s)
-    drawArc(color, 40f, 250f, false, Offset(c.x - 5.5f * u, c.y - 1.5f * u), Size(8f * u, 8f * u), style = s)
 }

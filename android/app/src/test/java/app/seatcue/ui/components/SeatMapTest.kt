@@ -1,5 +1,9 @@
 package app.seatcue.ui.components
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -10,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -29,9 +35,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SeatMapTest {
     @get:Rule val rule = createComposeRule()
 
@@ -116,13 +124,44 @@ class SeatMapTest {
         assertTrue(s1.left < s4.left)
     }
 
-    @Test fun zoomedOutLargeLayoutDisablesSeatTapsButKeepsRowTaps() {
+    @Test fun zoomedOutLargeLayoutDisablesSeatTouchButKeepsSemanticsAndRowTaps() {
         val big = SeatLayout(emptyMap(), List(20) { row("R$it", "o".repeat(40)) })
         var row: SeatRow? = null
-        show(l = big, onSeat = {}, onRow = { row = it })
-        rule.onNodeWithContentDescription("R3${1} free").assertHasNoClickAction()
+        var seat: Seat? = null
+        show(l = big, onSeat = { seat = it }, onRow = { row = it })
+        rule.onNodeWithContentDescription("R31 free").performTouchInput { click() }
+        assertNull(seat)
+        rule.onNodeWithContentDescription("R31 free").assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
         rule.onNodeWithContentDescription("row R3").performClick()
         assertEquals("R3", row?.code)
+    }
+
+    @Test fun semanticsClickWorksWhenZoomedOut() {
+        val big = SeatLayout(emptyMap(), List(20) { row("R$it", "o".repeat(40)) })
+        var seat: Seat? = null
+        show(l = big, onSeat = { seat = it })
+        rule.onNodeWithContentDescription("R312 free").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("R312", seat?.id)
+    }
+
+    @Test fun onlyMatchedSeatsObserveTheAnimatedGlow() {
+        // Drawing a seat is not counted by redraws (captureToImage repaints everything), so assert the cause instead:
+        // the glow state reaches matched seats only, and the matched seat does see it change during the pulse.
+        val glow = androidx.compose.runtime.mutableFloatStateOf(0.5f)
+        SeatState.entries.forEach { assertEquals(it == SeatState.MATCHED, seatGlow(it, glow) != null) }
+        SeatDrawCounter.glowValues.clear()
+        rule.mainClock.autoAdvance = false
+        show(Appearance(animations = Motion.FULL), wanted = setOf("A1"), matched = setOf("A2"))
+        repeat(12) { rule.mainClock.advanceTimeBy(100); rule.onRoot().captureToImage() }
+        assertTrue("pulse varied the glow: ${SeatDrawCounter.glowValues}", SeatDrawCounter.glowValues.size > 3)
+    }
+
+    @Test fun highContrastMatchedHasRingAndWantedDotWithoutColourBlindMode() {
+        assertTrue(Decoration.RING in seatDecorations(SeatState.MATCHED, colourBlind = false, highContrast = true))
+        assertTrue(Decoration.DOT in seatDecorations(SeatState.WANTED, colourBlind = false, highContrast = true))
+        assertTrue(seatDecorations(SeatState.MATCHED, false, false).isEmpty())
+        assertTrue(Decoration.RING in seatDecorations(SeatState.MATCHED, true, false))
+        assertTrue(Decoration.STRIKE in seatDecorations(SeatState.BOOKED, false, false))
     }
 
     @Test fun seatCellsAreAtLeast48dpWhenTapsAreEnabled() {
