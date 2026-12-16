@@ -24,6 +24,15 @@ class AlarmService : Service() {
             dismiss(this)
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_AUTO_STOP) {
+            // The ring timed out. Detach first: stopping a foreground service would take its notification with it, and the
+            // quiet re-post below has to survive. Same notification id, so it replaces the loud one.
+            appGraph.alarmPlayer.stop()
+            stopForeground(STOP_FOREGROUND_DETACH)
+            appGraph.notifier.repostSilently()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val content = AlarmContent.from(intent)
         if (content == null) {
             stopSelf(startId)
@@ -31,7 +40,7 @@ class AlarmService : Service() {
         }
         try {
             // Same id as the notification Notifier posted, so this is the one notification (a second alarm updates its text).
-            ServiceCompat.startForeground(this, Notifier.ALARM_ID, Notifier.alarmNotification(this, content, silent = false), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            ServiceCompat.startForeground(this, Notifier.ALARM_ID, Notifier.alarmNotification(this, content, fullScreen = false, silent = false), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } catch (e: Exception) {
             Log.e(TAG, "AlarmService: cannot go foreground; ringing from the process anyway", e)
         }
@@ -52,10 +61,12 @@ class AlarmService : Service() {
 
     companion object {
         const val ACTION_STOP = "app.seatcue.alarm.STOP"
+        const val ACTION_AUTO_STOP = "app.seatcue.alarm.AUTO_STOP"
 
         /** Stops the sound and vibration, ends the service and removes the alarm notification. */
         fun dismiss(context: Context) {
             context.appGraph.alarmPlayer.stop()
+            context.appGraph.notifier.alarmEnded()
             context.stopService(Intent(context, AlarmService::class.java))
             context.getSystemService(NotificationManager::class.java).cancel(Notifier.ALARM_ID)
         }

@@ -26,9 +26,9 @@ class MainActivity : ComponentActivity() {
         stopAlarmIfOpenedFromMatchLink(intent)
     }
 
-    /** `seatcue://match/<alertId>` (alarm and match notifications; the Match screen itself comes later): opening it ends the ringing. */
+    /** `seatcue://match/<alertId>` (alarm and match notifications; the Match screen itself comes later): only the alarm's own tap ends the ringing. */
     private fun stopAlarmIfOpenedFromMatchLink(intent: Intent?) {
-        if (intent?.data?.scheme == "seatcue") AlarmService.dismiss(this)
+        if (intent?.getBooleanExtra(EXTRA_FROM_ALARM, false) == true) AlarmService.dismiss(this)
     }
 
     override fun onResume() {
@@ -39,5 +39,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_ALERT_ID = "alertId"
+        const val EXTRA_FROM_ALARM = "fromAlarm"
     }
 }

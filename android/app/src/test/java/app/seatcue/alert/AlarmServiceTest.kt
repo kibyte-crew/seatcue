@@ -4,7 +4,10 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import app.seatcue.MainActivity
 import app.seatcue.TestApp
+import app.seatcue.core.match.RowZone
+import app.seatcue.core.watch.WatchEvent
 import app.seatcue.appGraph
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,5 +33,47 @@ class AlarmServiceTest {
         controller.get().onStartCommand(Intent(app, AlarmService::class.java).setAction(AlarmService.ACTION_STOP), 0, 2)
         assertFalse(app.appGraph.alarmPlayer.ringing)
         assertTrue(shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.isEmpty())
+    }
+
+    private fun ringingService() = Robolectric.buildService(AlarmService::class.java, content.putInto(Intent(app, AlarmService::class.java))).create().startCommand(0, 1)
+
+    @Test fun autoStopDetachesThenRepostsSilently() {
+        val graph = app.appGraph
+        graph.notifier.dispatch(
+            WatchEvent.SeatsFound(7, show(), listOf(seat("G", 10)), true, RowZone.MIDDLE), alert(),
+        )
+        val controller = ringingService()
+        controller.get().onStartCommand(Intent(app, AlarmService::class.java).setAction(AlarmService.ACTION_AUTO_STOP), 0, 2)
+        assertFalse(graph.alarmPlayer.ringing)
+        assertTrue("service stopped itself", shadowOf(controller.get()).isStoppedBySelf)
+        val n = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
+        assertEquals("still posted", Channels.SEAT_ALARM, n.channelId)
+        assertTrue(n.flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertEquals(null, n.fullScreenIntent)
+    }
+
+    @Test fun lowAlarmVolumeRaisedAndRestored() {
+        val audio = app.getSystemService(android.media.AudioManager::class.java)
+        val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_ALARM)
+        audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 1, 0)
+        val ringer = SystemRinger(app)
+        ringer.start(AlarmStyle.SOUND_ONLY)
+        val raised = audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM)
+        assertTrue("raised to >= 70% (was 1 of $max, now $raised)", raised * 10 >= max * 7)
+        ringer.stop()
+        assertEquals(1, audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM))
+        audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, max, 0)
+        ringer.start(AlarmStyle.SOUND_ONLY); ringer.stop()
+        assertEquals("a loud setting is left alone", max, audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM))
+    }
+
+    @Test fun otherNotificationTapDoesNotStopAlarm() {
+        val graph = app.appGraph
+        graph.alarmPlayer.start()
+        val link = Intent(app, MainActivity::class.java).setData(Notifier.matchUri(7))
+        Robolectric.buildActivity(MainActivity::class.java, link).setup()
+        assertTrue("a follow-up tap leaves the alarm ringing", graph.alarmPlayer.ringing)
+        Robolectric.buildActivity(MainActivity::class.java, Intent(link).putExtra(MainActivity.EXTRA_FROM_ALARM, true)).setup()
+        assertFalse("the alarm's own tap stops it", graph.alarmPlayer.ringing)
     }
 }

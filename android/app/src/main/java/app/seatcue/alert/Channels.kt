@@ -4,8 +4,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 
 /** Notification channels; created at app start (re-creating one is a no-op). */
 object Channels {
@@ -27,11 +25,9 @@ object Channels {
         manager.createNotificationChannel(
             NotificationChannel(SEAT_ALARM, "Seat alarm", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Rings like an alarm when the seats you want open up"
-                setSound(
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
-                )
-                enableVibration(true)
+                // No channel sound or vibration: the ring and the buzz come only from AlarmPlayer, so nothing plays twice.
+                setSound(null, null)
+                enableVibration(false)
                 setBypassDnd(true)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             },

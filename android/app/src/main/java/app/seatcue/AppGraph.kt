@@ -71,8 +71,14 @@ class AppGraph(
 
     /** Rings the seat alarm; [AlarmService] starts it and the 5-minute timeout leaves a quiet notification behind. */
     val alarmPlayer = AlarmPlayer(SystemRinger(app), appScope, onAutoStop = {
-        notifier.repostSilently()
-        app.stopService(Intent(app, AlarmService::class.java))
+        // Through the service, which detaches its notification before re-posting it quietly (stopService alone would remove it).
+        try {
+            app.startService(Intent(app, AlarmService::class.java).setAction(AlarmService.ACTION_AUTO_STOP))
+        } catch (e: Exception) {
+            Log.w(TAG, "Auto-stop: cannot reach the alarm service (${e.message}); re-posting quietly", e)
+            notifier.repostSilently()
+            app.stopService(Intent(app, AlarmService::class.java))
+        }
     })
 
     /** Where the watch loop's events go: notifications and, when enabled, ntfy. */

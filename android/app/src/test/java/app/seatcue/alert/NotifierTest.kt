@@ -118,16 +118,51 @@ class NotifierTest {
         assertEquals("theatre not found", n.bodyText)
     }
 
-    @Test fun alarmChannelBypassesDnd() {
+    @Test fun alarmChannelHasNoSoundButBypassesDnd() {
         val c = manager.getNotificationChannel(Channels.SEAT_ALARM)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, c.importance)
         assertTrue(c.canBypassDnd())
-        assertTrue(c.shouldVibrate())
+        assertNull("ring comes only from AlarmPlayer", c.sound)
+        assertFalse("buzz comes only from AlarmPlayer", c.shouldVibrate())
         assertEquals(Notification.VISIBILITY_PUBLIC, c.lockscreenVisibility)
-        assertEquals(android.media.AudioAttributes.USAGE_ALARM, c.audioAttributes.usage)
-        assertNotNull(c.sound)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, manager.getNotificationChannel(Channels.MATCHES).importance)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, manager.getNotificationChannel(Channels.HEALTH).importance)
+    }
+
+    @Test fun firstAlarmFiresFullScreenOnce() {
+        val posts = mutableListOf<Notification>()
+        val n = Notifier(app, post = { _, _, x -> posts += x }, startService = {})
+        n.dispatch(seatsFound(first = true), alert())
+        assertNotNull(posts.single().fullScreenIntent)
+        assertTrue(posts.single().flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        // the notification the service promotes is an update of that one: no second full-screen launch
+        val promoted = Notifier.alarmNotification(app, n.lastAlarm!!, fullScreen = false, silent = false)
+        assertNull(promoted.fullScreenIntent)
+        assertTrue(promoted.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+    }
+
+    @Test fun secondAlarmDoesNotReAlert() {
+        val posts = mutableListOf<Notification>()
+        val services = mutableListOf<Intent>()
+        val n = Notifier(app, post = { _, _, x -> posts += x }, startService = { services += it })
+        n.dispatch(seatsFound(first = true), alert())
+        n.dispatch(seatsFound(first = true, seats = listOf("H1")), alert())
+        assertEquals(2, posts.size)
+        assertNull("no new full-screen launch", posts[1].fullScreenIntent)
+        assertTrue(posts[1].flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        assertEquals("1 seat · middle rows · Sun 13 Dec · 7:30 PM · ALLU Cinemas: Kokapet · H1", posts[1].bodyText)
+        n.alarmEnded()
+        n.dispatch(seatsFound(first = true), alert())
+        assertNotNull("a new alarm after the last ended fires again", posts[2].fullScreenIntent)
+    }
+
+    @Test fun fgsRefusedStillRings() {
+        var rang = 0
+        val posts = mutableListOf<Notification>()
+        val n = Notifier(app, post = { _, _, x -> posts += x }, startService = { throw IllegalStateException("not allowed") }, ring = { rang++ })
+        n.dispatch(seatsFound(first = true), alert())
+        assertEquals(1, rang)
+        assertEquals("the notification stays", 1, posts.size)
     }
 
     @Test fun deliveryFailureDoesNotThrow() {

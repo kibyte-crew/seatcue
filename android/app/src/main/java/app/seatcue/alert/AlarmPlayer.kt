@@ -2,6 +2,7 @@ package app.seatcue.alert
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.PowerManager
@@ -68,10 +69,38 @@ class AlarmPlayer(
 class SystemRinger(private val context: Context) : Ringer {
     private var player: MediaPlayer? = null
     private val vibrator = context.getSystemService(Vibrator::class.java)
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private var volumeBefore: Int? = null
 
     override fun start(style: AlarmStyle) {
+        if (style != AlarmStyle.VIBRATE_ONLY) raiseVolume()
         if (style != AlarmStyle.VIBRATE_ONLY) startSound()
         if (style != AlarmStyle.SOUND_ONLY) startVibration()
+    }
+
+    /** A quiet alarm stream would make the alarm pointless: lift it to 70% of max while ringing and put it back afterwards. */
+    private fun raiseVolume() {
+        try {
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+            val now = audio.getStreamVolume(AudioManager.STREAM_ALARM)
+            val target = (max * 7 + 9) / 10   // ceil(0.7 * max)
+            if (now < target) {
+                audio.setStreamVolume(AudioManager.STREAM_ALARM, target, 0)
+                volumeBefore = now
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "AlarmPlayer: cannot raise the alarm volume", e)
+        }
+    }
+
+    private fun restoreVolume() {
+        val before = volumeBefore ?: return
+        volumeBefore = null
+        try {
+            audio.setStreamVolume(AudioManager.STREAM_ALARM, before, 0)
+        } catch (e: Exception) {
+            Log.w(TAG, "AlarmPlayer: cannot restore the alarm volume", e)
+        }
     }
 
     private fun startSound() {
@@ -110,5 +139,6 @@ class SystemRinger(private val context: Context) : Ringer {
         player?.let { runCatching { it.stop() }; it.release() }
         player = null
         vibrator?.cancel()
+        restoreVolume()
     }
 }
