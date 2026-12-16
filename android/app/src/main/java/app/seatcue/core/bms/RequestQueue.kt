@@ -1,7 +1,6 @@
 package app.seatcue.core.bms
 
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 enum class Family { SEAT_LAYOUT, BYVENUE, LOOKUP, PAGE }
 
@@ -24,22 +23,36 @@ class RequestQueue(
     private val states = Family.entries.associateWith { FamilyState() }
     private val stateLock = Any()
 
-    suspend fun <T> run(family: Family, block: suspend () -> T): T {
-        // Wait out the family's backoff first (re-checked: a 403 may extend it while we wait), without the lock.
+    /**
+     * Runs [block] serially. [skipBackoff] is for a retry that must not wait out the family's backoff (it still
+     * respects the spacing).
+     */
+    suspend fun <T> run(family: Family, skipBackoff: Boolean = false, block: suspend () -> T): T {
         while (true) {
-            val wait = synchronized(stateLock) { states.getValue(family).blockedUntil - clock() }
-            if (wait <= 0) break
-            sleeper(wait)
-        }
-        return spacing.withLock {
-            lastStart?.let { last ->
-                val gap = last + MIN_SPACING_MS - clock()
-                if (gap > 0) sleeper(gap)
+            // Wait out the family's backoff without holding the spacing lock (other families keep flowing).
+            while (!skipBackoff) {
+                val wait = remainingBackoff(family)
+                if (wait <= 0) break
+                sleeper(wait)
             }
-            lastStart = clock()
-            block()
+            spacing.lock()
+            try {
+                // A request that ran while we queued may have renewed the backoff: go back to waiting.
+                if (!skipBackoff && remainingBackoff(family) > 0) continue
+                lastStart?.let { last ->
+                    val gap = last + MIN_SPACING_MS - clock()
+                    if (gap > 0) sleeper(gap)
+                }
+                lastStart = clock()
+                return block()
+            } finally {
+                spacing.unlock()
+            }
         }
     }
+
+    private fun remainingBackoff(family: Family): Long =
+        synchronized(stateLock) { states.getValue(family).blockedUntil - clock() }
 
     /** Record the outcome of a request: 403 extends the family's backoff, 2xx resets it, anything else leaves it. */
     fun onResult(family: Family, httpStatus: Int?) {

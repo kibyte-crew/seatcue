@@ -4,7 +4,6 @@ import app.seatcue.core.model.TransientBmsException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
-import okhttp3.FormBody
 import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -83,56 +82,82 @@ class BmsHttp(
     private val client = client.newBuilder().callTimeout(callTimeoutMs, TimeUnit.MILLISECONDS).build()
 
     suspend fun get(url: String, family: Family, headers: Headers): String =
-        execute(family, Request.Builder().url(url).headers(headers).get().build())
+        execute(family, getRequest(url, headers), skipBackoff = false, record = true)
 
-    suspend fun postForm(url: String, body: String, family: Family, headers: Headers): String {
-        val mediaType = "application/x-www-form-urlencoded".toMediaType()
-        return execute(family, Request.Builder().url(url).headers(headers).post(body.toRequestBody(mediaType)).build())
-    }
+    suspend fun postForm(url: String, body: String, family: Family, headers: Headers): String =
+        execute(family, postRequest(url, body, headers), skipBackoff = false, record = true)
 
     /**
      * Port of fetchBms in bmsapi.js: GET and return parse(body). A 403, or a [TransientBmsException] from parse
-     * (a challenge page where data was expected), is retried once with makeHeaders(true). The retry goes through
-     * the queue again, so after a 403 it waits out the family's backoff first.
+     * (a challenge page where data was expected), is retried once with makeHeaders(true). The retry is immediate:
+     * it skips the family backoff wait but still respects the 1 s spacing. Only the final outcome is recorded for
+     * backoff: success resets it, a 403 or a rejected body counts as one 403.
      */
-    suspend fun <T> fetchBms(url: String, family: Family, makeHeaders: (full: Boolean) -> Headers, parse: (String) -> T): T {
+    suspend fun <T> fetchBms(url: String, family: Family, makeHeaders: (full: Boolean) -> Headers, parse: (String) -> T): T =
+        fetchBmsWith(family, makeHeaders, parse) { headers, skip -> execute(family, getRequest(url, headers), skip, record = false) }
+
+    /** [fetchBms] for a form POST. */
+    suspend fun <T> fetchBmsForm(
+        url: String, body: String, family: Family, makeHeaders: (full: Boolean) -> Headers, parse: (String) -> T,
+    ): T = fetchBmsWith(family, makeHeaders, parse) { headers, skip -> execute(family, postRequest(url, body, headers), skip, record = false) }
+
+    private suspend fun <T> fetchBmsWith(
+        family: Family,
+        makeHeaders: (full: Boolean) -> Headers,
+        parse: (String) -> T,
+        send: suspend (Headers, skipBackoff: Boolean) -> String,
+    ): T {
         var last: TransientBmsException? = null
+        var blocked = false
         for (attempt in 0..1) {
             val body = try {
-                get(url, family, makeHeaders(attempt == 1))
+                send(makeHeaders(attempt == 1), attempt == 1)
             } catch (e: TransientBmsException) {
-                if (e.httpStatus != 403) throw e
-                last = e
+                if (e.httpStatus != 403) {
+                    queue.onResult(family, e.httpStatus)
+                    throw e
+                }
+                last = e; blocked = true
                 continue
             }
             try {
-                return parse(body)
+                val result = parse(body)
+                queue.onResult(family, 200)
+                return result
             } catch (e: TransientBmsException) {
-                last = e
+                last = e; blocked = false
             }
         }
+        queue.onResult(family, 403)
         throw TransientBmsException(
             "BookMyShow refused the request (${last!!.message}); it may be blocking automated requests, try again later",
-            last.httpStatus,
+            if (blocked) 403 else last.httpStatus,
         )
     }
 
-    private suspend fun execute(family: Family, request: Request): String = queue.run(family) {
-        val response = try {
-            call(client.newCall(request))
-        } catch (e: IOException) {
-            throw TransientBmsException("network error: ${e.message ?: e.javaClass.simpleName}")
-        }
-        response.use {
-            val status = it.code
-            val text = try { it.body.string() } catch (e: IOException) {
+    private fun getRequest(url: String, headers: Headers) = Request.Builder().url(url).headers(headers).get().build()
+
+    private fun postRequest(url: String, body: String, headers: Headers) =
+        Request.Builder().url(url).headers(headers)
+            .post(body.toRequestBody("application/x-www-form-urlencoded".toMediaType())).build()
+
+    private suspend fun execute(family: Family, request: Request, skipBackoff: Boolean, record: Boolean): String =
+        queue.run(family, skipBackoff) {
+            val response = try {
+                call(client.newCall(request))
+            } catch (e: IOException) {
                 throw TransientBmsException("network error: ${e.message ?: e.javaClass.simpleName}")
             }
-            queue.onResult(family, status)
-            if (status != 200) throw TransientBmsException("HTTP $status", status)
-            text
+            response.use {
+                val status = it.code
+                val text = try { it.body.string() } catch (e: IOException) {
+                    throw TransientBmsException("network error: ${e.message ?: e.javaClass.simpleName}")
+                }
+                if (record) queue.onResult(family, status)
+                if (status != 200) throw TransientBmsException("HTTP $status", status)
+                text
+            }
         }
-    }
 
     private suspend fun call(call: Call): Response = suspendCancellableCoroutine { cont ->
         cont.invokeOnCancellation { call.cancel() }

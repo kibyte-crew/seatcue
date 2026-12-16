@@ -77,6 +77,28 @@ class RequestQueueTest {
         assertTrue(seatDone)
     }
 
+    @Test fun queuedWaitersRespectRenewedBackoff() = runTest {
+        val q = queue()
+        q.onResult(Family.LOOKUP, 403)
+        val starts = mutableListOf<Long>()
+        var first = true
+        repeat(3) {
+            launch {
+                q.run(Family.LOOKUP) {
+                    starts += currentTime
+                    if (first) { first = false; q.onResult(Family.LOOKUP, 403) }
+                }
+            }
+        }
+        advanceTimeBy(30_000); runCurrent()
+        assertEquals(listOf(30_000L), starts)
+        advanceTimeBy(59_000); runCurrent()
+        assertEquals(listOf(30_000L), starts) // new 60 s backoff runs until 90 000
+        advanceTimeBy(1_000); runCurrent()
+        advanceTimeBy(1_000); runCurrent()
+        assertEquals(listOf(30_000L, 90_000L, 91_000L), starts)
+    }
+
     @Test fun seatIntervalStretchesAbove10Shows() {
         assertEquals(66_000L, seatIntervalMs(60_000, 11))
         assertEquals(60_000L, seatIntervalMs(60_000, 5))

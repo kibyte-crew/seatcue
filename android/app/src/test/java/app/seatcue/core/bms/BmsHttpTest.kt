@@ -1,7 +1,6 @@
 package app.seatcue.core.bms
 
 import app.seatcue.core.model.TransientBmsException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -16,7 +15,8 @@ import java.util.concurrent.TimeUnit
 
 class BmsHttpTest {
     private val server = MockWebServer().apply { start() }
-    private val queue = RequestQueue(clock = { System.currentTimeMillis() }, sleeper = { delay(it) })
+    private var now = 0L
+    private val queue = RequestQueue(clock = { now }, sleeper = { now += it })
     private fun http(timeoutMs: Long = 15_000) = BmsHttp(OkHttpClient(), queue, timeoutMs)
     private fun url(path: String = "/x") = server.url(path).toString()
     private val html = "<!DOCTYPE html><html><body>Just a moment...</body></html>"
@@ -77,25 +77,58 @@ class BmsHttpTest {
         assertEquals(30_000L, queue.backoffMs(Family.LOOKUP))
     }
 
+    /** A client that sends every request to the mock server, so the real BmsApis factories can be tested. */
+    private fun redirected() = OkHttpClient.Builder().addInterceptor { chain ->
+        val target = server.url("/")
+        chain.proceed(chain.request().newBuilder()
+            .url(chain.request().url.newBuilder().scheme("http").host(target.host).port(target.port).build()).build())
+    }.build()
+
     @Test fun fetchBmsRetriesOnce403WithFullHeaders() = runBlocking {
-        val q = RequestQueue(clock = { System.currentTimeMillis() }, sleeper = { })
-        val http = BmsHttp(OkHttpClient(), q)
         respond(403); respond(200, "ok")
-        val body = http.fetchBms(url(), Family.PAGE, { full -> Headers.headersOf("x-full", full.toString()) }) { it }
+        val body = http().fetchBms(url(), Family.PAGE, { full -> Headers.headersOf("x-full", full.toString()) }) { it }
         assertEquals("ok", body)
         assertEquals("false", server.takeRequest().headers["x-full"])
         assertEquals("true", server.takeRequest().headers["x-full"])
+        assertEquals(0L, queue.backoffMs(Family.PAGE))
+    }
+
+    @Test fun fetchBmsRetryIsImmediate() = runBlocking {
+        respond(403); respond(200, "ok")
+        http().fetchBms(url(), Family.PAGE, { Headers.EMPTY }) { it }
+        assertEquals(1000L, now) // spacing only, not the 30 s backoff
     }
 
     @Test fun fetchBmsGivesUpAfterSecond403() {
-        val q = RequestQueue(clock = { System.currentTimeMillis() }, sleeper = { })
-        val http = BmsHttp(OkHttpClient(), q)
         respond(403); respond(403)
         val e = assertThrows(TransientBmsException::class.java) {
-            runBlocking { http.fetchBms(url(), Family.PAGE, { Headers.EMPTY }) { it }.length }
+            runBlocking { http().fetchBms(url(), Family.PAGE, { Headers.EMPTY }) { it }.length }
         }
         assertEquals(403, e.httpStatus)
         assertEquals(2, server.requestCount)
+    }
+
+    @Test fun fetchBmsDouble403RecordsOneBackoffStep() {
+        respond(403); respond(403)
+        assertThrows(TransientBmsException::class.java) {
+            runBlocking { http().fetchBms(url(), Family.PAGE, { Headers.EMPTY }) { it }.length }
+        }
+        assertEquals(30_000L, queue.backoffMs(Family.PAGE))
+    }
+
+    @Test fun challengePageTriggersBackoff() {
+        respond(200, html); respond(200, html)
+        val api = venueShowsApi(BmsHttp(redirected(), queue))
+        assertThrows(TransientBmsException::class.java) { runBlocking { api.day("ALUC", "20261216") } }
+        assertEquals(2, server.requestCount)
+        assertEquals(30_000L, queue.backoffMs(Family.BYVENUE))
+    }
+
+    @Test fun seatChallengePageTriggersBackoff() {
+        respond(200, html); respond(200, html)
+        val api = seatLayoutApi(BmsHttp(redirected(), queue))
+        assertThrows(TransientBmsException::class.java) { runBlocking { api.layout("ALUC", "8083") } }
+        assertEquals(30_000L, queue.backoffMs(Family.SEAT_LAYOUT))
     }
 
     @Test fun headersMatchNodeValues() {
