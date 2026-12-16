@@ -10,6 +10,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -18,7 +22,12 @@ import app.seatcue.data.Motion
 /**
  * The ONE motion policy for the app (spec 5.8 guardrails). Reduced = the user chose Motion.REDUCED, or left it on SYSTEM while the
  * system animator scale is 0. When it is not allowed every primitive renders its static end state: no infinite transition, no
- * shader time, no one-shot flourish. `SeatCueTheme` provides the resolved value through [LocalMotion].
+ * shader time, no one-shot flourish.
+ *
+ * "Animations run only while the UI is visible": [rememberMotionPolicy] also turns motion off while the host lifecycle is below
+ * STARTED, so every infinite loop leaves composition when the app is stopped and restarts on start. This does not depend on the
+ * framework pausing its frame clock (the window recomposer does that on a real device, but test compose rules use their own clock,
+ * so only this gate is verifiable; `MotionLifecycleTest` pins it).
  */
 internal fun motionAllowed(motion: Motion, animatorScale: Float) = when (motion) {
     Motion.FULL -> true
@@ -64,5 +73,6 @@ internal fun rememberMotionPolicy(motion: Motion): Boolean {
             onDispose { context.contentResolver.unregisterContentObserver(observer) }
         }
     }
-    return motionAllowed(motion, scale.floatValue)
+    val visible by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    return visible.isAtLeast(Lifecycle.State.STARTED) && motionAllowed(motion, scale.floatValue)
 }

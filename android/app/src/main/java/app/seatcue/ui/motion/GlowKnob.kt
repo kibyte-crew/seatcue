@@ -23,7 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -59,29 +60,43 @@ fun GlowTrailKnob(
     ) {
         val travel = with(LocalDensity.current) { (maxWidth - knob).toPx() }
         var dragged by remember { mutableFloatStateOf(0f) }
+        val spring = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
         var armed by remember { mutableFloatStateOf(0f) }                     // 1 once past the commit point (for the single tick)
         Text(label, color = muted, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center))
-        Box(Modifier.fillMaxWidth().height(46.dp).drawBehind {
-            val x = dragged + knob.toPx() / 2f
-            if (dragged <= 0f) return@drawBehind
-            val tail = if (glow) accent else text
-            drawRect(
-                Brush.horizontalGradient(listOf(Color.Transparent, tail.copy(alpha = if (glow) 0.45f else 0.35f)), 0f, x),
-                size = androidx.compose.ui.geometry.Size(x, size.height),
-            )
-            if (glow) drawCircle(Brush.radialGradient(listOf(accent.copy(alpha = 0.6f), Color.Transparent), Offset(x, size.height / 2f), 38.dp.toPx()), 38.dp.toPx(), Offset(x, size.height / 2f))
-        })
+        // Trail and halo are drawn once into fixed brushes (drawWithCache, rebuilt only on size/colour change) and moved with a
+        // graphicsLayer translation, so dragging allocates nothing per frame.
+        val tail = if (glow) accent else text
+        val knobPx = with(LocalDensity.current) { knob.toPx() }
+        val haloPx = with(LocalDensity.current) { 76.dp.toPx() }
+        Box(
+            Modifier.fillMaxWidth().height(46.dp)
+                .graphicsLayer { translationX = dragged + knobPx / 2f - size.width; alpha = if (dragged > 0f) 1f else 0f }
+                .drawWithCache {
+                    val brush = Brush.horizontalGradient(listOf(Color.Transparent, tail.copy(alpha = if (glow) 0.45f else 0.35f)), 0f, size.width)
+                    onDrawBehind { drawRect(brush) }
+                },
+        )
+        if (glow) Box(
+            Modifier.size(76.dp).align(Alignment.CenterStart)
+                .graphicsLayer { translationX = dragged + knobPx / 2f - haloPx / 2f; alpha = if (dragged > 0f) 1f else 0f }
+                .drawWithCache {
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    val brush = Brush.radialGradient(listOf(accent.copy(alpha = 0.6f), Color.Transparent), c, size.width / 2f)
+                    onDrawBehind { drawCircle(brush, size.width / 2f, c) }
+                },
+        )
         Box(
             Modifier.offset { IntOffset(dragged.roundToInt(), 0) }.size(knob).clip(CircleShape).background(knobBrush)
                 .semantics { contentDescription = label }
                 .pointerInput(travel, motion) {
                     detectHorizontalDragGestures(
+                        onDragStart = { spring[0]?.cancel() },
                         onDragEnd = {
                             if (dragged >= travel * 0.8f) { dragged = travel; onComplete() }
-                            else springBack(scope, motion, dragged) { dragged = it }
+                            else spring[0] = springBack(scope, motion, dragged) { dragged = it }
                             armed = 0f
                         },
-                        onDragCancel = { springBack(scope, motion, dragged) { dragged = it }; armed = 0f },
+                        onDragCancel = { spring[0] = springBack(scope, motion, dragged) { dragged = it }; armed = 0f },
                     ) { _, delta ->
                         dragged = (dragged + delta).coerceIn(0f, travel)
                         val past = if (dragged >= travel * 0.8f) 1f else 0f
@@ -93,7 +108,7 @@ fun GlowTrailKnob(
     }
 }
 
-private fun springBack(scope: kotlinx.coroutines.CoroutineScope, motion: Boolean, from: Float, set: (Float) -> Unit) {
-    if (!motion) { set(0f); return }
-    scope.launch { animate(from, 0f, animationSpec = MotionSpec.spring()) { v, _ -> set(v) } }
+private fun springBack(scope: kotlinx.coroutines.CoroutineScope, motion: Boolean, from: Float, set: (Float) -> Unit): kotlinx.coroutines.Job? {
+    if (!motion) { set(0f); return null }
+    return scope.launch { animate(from, 0f, animationSpec = MotionSpec.spring()) { v, _ -> set(v) } }
 }
