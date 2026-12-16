@@ -22,5 +22,5 @@ open class SeatCueApp : Application() {
     protected open fun reconcileIconOnStartup() { reconcileAppIcon() }
 
     /** Puts the launcher icon in line with the saved appearance (a reinstall or restore can leave it stale); once per process start. */
-    fun reconcileAppIcon(): Job = graph.appScope.launch { AppIcons.sync(this@SeatCueApp, graph.prefs.appearance.first()) }
+    open fun reconcileAppIcon(): Job = graph.appScope.launch { AppIcons.sync(this@SeatCueApp, graph.prefs.appearance.first()) }
 }

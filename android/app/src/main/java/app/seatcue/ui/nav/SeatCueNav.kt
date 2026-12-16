@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
+import app.seatcue.MainActivity
 import app.seatcue.appGraph
 import app.seatcue.ui.create.createScreen
 import app.seatcue.ui.home.homeScreen
@@ -76,7 +77,9 @@ fun SeatCueNav(activity: ComponentActivity) {
             val link = matchAlertId(activity.intent?.data)
             // First launch: Setup over Home, once (Setup marks itself seen). A link or the alarm's tap goes where it points instead.
             if (link != null) nav.openMatch(link)
-            else if (activity.intent?.data == null && SetupFirstLaunch.pending(activity)) nav.navigate(Routes.SETUP)
+            else if (activity.intent?.data == null && activity.intent?.getBooleanExtra(MainActivity.EXTRA_FROM_ALARM, false) != true &&
+                SetupFirstLaunch.pending(activity)
+            ) nav.navigate(Routes.SETUP)
         }
     }
     SeatCueSharedLayout(Modifier.fillMaxSize()) {

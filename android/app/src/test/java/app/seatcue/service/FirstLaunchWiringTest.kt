@@ -45,6 +45,7 @@ class FirstLaunchWiringTest {
         launch().use {
             rule.waitForIdle()
             rule.onNodeWithText("Create your first alert").assertDoesNotExist()
+            rule.onNodeWithText("A few phone settings", substring = true).assertExists()
             assertFalse(SetupFirstLaunch.pending(app))   // opening Setup marked it seen
         }
         launch().use { rule.onNodeWithText("Create your first alert").assertExists() }   // the next launch goes straight to Home
@@ -53,6 +54,11 @@ class FirstLaunchWiringTest {
     @Test fun deepLinkSkipsFirstLaunchSetup() {
         launch("seatcue://match/7").use { rule.onNodeWithText("Keep watching other shows").assertExists() }
         assertTrue(SetupFirstLaunch.pending(app))
+    }
+
+    @Test fun fromAlarmIntentSkipsFirstLaunchSetup() {
+        val intent = Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_FROM_ALARM, true)
+        ActivityScenario.launch<MainActivity>(intent).use { rule.onNodeWithText("Create your first alert").assertExists() }
     }
 
     @Test fun startupReconcilesIcon() {
