@@ -10,7 +10,9 @@ import kotlinx.serialization.Serializable
     val lastCheckedAt: Long? = null, val failingNotified: Boolean = false)
 /** Persisted as JSON: every new field must have a default. */
 @Serializable data class WatchedShowState(val show: Show, val matchedSeatIds: List<String> = emptyList(),
-    val lastMatchAt: Long? = null, val alarmed: Boolean = false /* first match already rang (softer follow-ups) */)
+    val lastMatchAt: Long? = null, val alarmed: Boolean = false /* first match already rang (softer follow-ups) */,
+    /** The seats of the last notification (alarm or follow-up) and when its poll completed; unlike [matchedSeatIds] they are not overwritten by later polls, so the match screen can tell which of them were taken since. */
+    val notifiedSeatIds: List<String> = emptyList(), val notifiedAt: Long? = null)
 /** Persisted as JSON: every new field must have a default. */
 @Serializable data class AlertWatchState(val alertId: Long, val subWatches: Map<String, SubWatchState> = emptyMap(),
     val watchedShows: List<WatchedShowState> = emptyList(), val listedSessionIds: Set<String> = emptySet() /* "<venue>:<session>" */,

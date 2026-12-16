@@ -261,7 +261,8 @@ class WatchEngine(
             val first = !ws.alarmed && key !in alarmed
             events += WatchEvent.SeatsFound(alertId, show, chosen, first, rowZone(poll.layout, chosen.first().row))
             alarmed += key
-            return updated.copy(alarmed = true, lastMatchAt = subs.getValue(s2Key(show)).lastCheckedAt)
+            val at = subs.getValue(s2Key(show)).lastCheckedAt
+            return updated.copy(alarmed = true, lastMatchAt = at, notifiedSeatIds = chosen.map { it.id }, notifiedAt = at)
         }
     }
 

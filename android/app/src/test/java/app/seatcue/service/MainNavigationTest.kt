@@ -16,7 +16,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The notification link `seatcue://match/<id>` lands on the match route; a plain launch lands on Home. */
+/** The notification link `seatcue://match/<id>` lands on the match screen; a plain launch lands on Home. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = TestApp::class)
 class MainNavigationTest {
@@ -34,6 +34,6 @@ class MainNavigationTest {
     }
 
     @Test fun matchLinkOpensMatchRoute() {
-        launch("seatcue://match/7").use { rule.onNodeWithText("Match").assertExists() }
+        launch("seatcue://match/7").use { rule.onNodeWithText("Keep watching other shows").assertExists() }
     }
 }

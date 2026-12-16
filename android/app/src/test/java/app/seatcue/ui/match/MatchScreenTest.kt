@@ -1,0 +1,87 @@
+package app.seatcue.ui.match
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import app.seatcue.core.model.Seat
+import app.seatcue.core.model.SeatLayout
+import app.seatcue.core.model.SeatRow
+import app.seatcue.core.model.Show
+import app.seatcue.data.Appearance
+import app.seatcue.data.Motion
+import app.seatcue.testutil.NoAnimationsRule
+import app.seatcue.ui.theme.SeatCueTheme
+import java.time.LocalDateTime
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MatchScreenTest {
+    private val compose = createComposeRule()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(NoAnimationsRule()).around(compose)
+
+    private val show = Show("V1", "ALLU Kokapet", "20991231", "S1", "ET1", "Film", "2D", "Hindi", "", "Screen 1", LocalDateTime.of(2099, 12, 31, 18, 0))
+    private val layout = SeatLayout(
+        mapOf("A" to "Gold"),
+        listOf(SeatRow("G", "G", "A", (12 downTo 1).mapIndexed { i, n -> Seat("G", i + 1, n, "A", '1') })),
+    )
+    private val state = MatchState(
+        show, layout, setOf("G10", "G11"), "x", title = "Film", seatIds = listOf("G10", "G11"), bookingUrl = "https://example.test/book",
+        line = Freshness("Re-checked just now: G10, G11 still free · H12 was taken 30s ago"),
+    )
+    private val booked = mutableListOf<String>()
+    private var kept = 0
+
+    private fun show(s: MatchState = state, now: Long = 0) = compose.setContent {
+        SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+            MatchContent(7, s, null, now, onSelect = {}, onBook = { booked += it }, onKeepWatching = { kept++ })
+        }
+    }
+
+    @Test fun bookOpensTheBookingLink() {
+        show()
+        compose.onNodeWithTag("book").performScrollTo().performClick()
+        assertEquals(listOf("https://example.test/book"), booked)
+    }
+
+    @Test fun keepWatchingGoesBack() {
+        show()
+        compose.onNodeWithText("Keep watching other shows").performScrollTo().performClick()
+        assertEquals(1, kept)
+    }
+
+    @Test fun buttonsSitBelowThePoster() {
+        show()
+        val poster = compose.onNodeWithTag("poster").getUnclippedBoundsInRoot()
+        for (tag in listOf("book", "keep-watching")) {
+            val b = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+            assertTrue("$tag (${b.top}) must start below the poster bottom (${poster.bottom})", b.top >= poster.bottom)
+        }
+    }
+
+    @Test fun showsSeatsAndFreshnessLine() {
+        show()
+        compose.onNodeWithText("G10").assertIsDisplayed()
+        compose.onNodeWithTag("freshness").performScrollTo()
+        compose.onNodeWithText("Re-checked just now: G10, G11 still free · H12 was taken 30s ago").assertExists()
+    }
+
+    @Test fun manySeatsAreAllReachable() {
+        val ids = (1..12).map { "G$it" }
+        show(state.copy(seatIds = ids))
+        for (id in ids) compose.onNodeWithText(id).assertExists()
+    }
+}

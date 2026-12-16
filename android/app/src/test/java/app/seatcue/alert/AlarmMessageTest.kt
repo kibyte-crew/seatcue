@@ -23,4 +23,14 @@ class AlarmMessageTest {
             bookingUrl("hyderabad", show()),
         )
     }
+
+    @Test fun seatIdsAscendWithinARowWhateverTheColumnOrder() {
+        // BookMyShow numbers right to left, so layout order gives H19 before H18; rows keep layout order.
+        val seats = listOf(seat("H", 19), seat("H", 18), seat("G", 12), seat("G", 11), seat("G", 10))
+        assertEquals(
+            "5 seats · back rows · Sun 13 Dec · 7:30 PM · ALLU Cinemas: Kokapet · H18, H19, G10, G11, G12",
+            AlarmText.body(show(), seats, RowZone.BACK),
+        )
+        assertEquals(listOf("H18", "H19", "G10", "G11", "G12"), seats.inReadingOrder().map { it.id })
+    }
 }
