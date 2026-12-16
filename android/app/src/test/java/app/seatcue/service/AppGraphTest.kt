@@ -8,11 +8,11 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import app.seatcue.testutil.SeatCueTestRunner
 import org.robolectric.annotation.Config
 
 /** The real wiring, as the installed app builds it: a plain [SeatCueApp] with disk database and real preferences. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34])
 class AppGraphTest {
     @Test fun appGraphBuildsAndReadsAnEmptyDatabase() {

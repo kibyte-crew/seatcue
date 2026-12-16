@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -45,6 +47,12 @@ android {
 
 kotlin {
     jvmToolchain(17)
+}
+
+// ~470 tests with Robolectric exhaust the default test JVM heap.
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "1g"
+    timeout.set(Duration.ofMinutes(5))   // a hung test fails the run instead of waiting forever
 }
 
 dependencies {

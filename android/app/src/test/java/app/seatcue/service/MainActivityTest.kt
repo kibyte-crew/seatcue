@@ -15,12 +15,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
+import app.seatcue.testutil.SeatCueTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Opening the app (re)starts the watch, e.g. after the user force-stopped it. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34], application = TestApp::class)
 class MainActivityTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()

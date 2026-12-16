@@ -4,6 +4,7 @@ import androidx.room.Room
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.SeatPreference
 import app.seatcue.data.Db
+import app.seatcue.testutil.TestSeatCueApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,7 +14,7 @@ import kotlinx.coroutines.SupervisorJob
  * scope that runs coroutines in place, so a receiver or service that "launches" has finished by the time `onReceive` /
  * `onStartCommand` returns and tests need not wait for anything.
  */
-class TestApp : SeatCueApp() {
+class TestApp : TestSeatCueApp() {
     override fun createGraph() = AppGraph(
         this,
         appScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),

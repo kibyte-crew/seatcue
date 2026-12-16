@@ -10,11 +10,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import app.seatcue.testutil.SeatCueTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34])
 class SetupChecksTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()

@@ -23,12 +23,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import app.seatcue.testutil.SeatCueTestRunner
 import org.robolectric.annotation.Config
 
 /** Delete-with-undo against the real repository: the watch must not see the alert during the undo window. */
 @OptIn(ExperimentalCoroutinesApi::class)
-@RunWith(RobolectricTestRunner::class)
+@RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34], application = TestApp::class)
 class HomeDeleteTest {
     private val graph = ApplicationProvider.getApplicationContext<Application>().appGraph

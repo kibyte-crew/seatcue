@@ -21,7 +21,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import app.seatcue.testutil.SeatCueTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.LocalDateTime
@@ -29,7 +29,7 @@ import java.time.LocalDateTime
 private val Notification.titleText get() = extras.getCharSequence(Notification.EXTRA_TITLE).toString()
 private val Notification.bodyText get() = extras.getCharSequence(Notification.EXTRA_TEXT).toString()
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34])
 class NotifierTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()

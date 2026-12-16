@@ -18,7 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
+import app.seatcue.testutil.SeatCueTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowPowerManager
@@ -27,7 +27,7 @@ import org.robolectric.shadows.ShadowPowerManager
  * The service end to end on its in-place scope ([TestApp]): real loop, engine and database, no network (the alerts have no
  * theatres) and no waiting (the loop's wait is a suspended coroutine that nothing resumes).
  */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34], application = TestApp::class)
 class WatchServiceTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()

@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import app.seatcue.testutil.SeatCueTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
@@ -23,7 +23,7 @@ private const val NOW = 1_800_000_000_000L
 private const val MIN = 60_000L
 
 @Suppress("DEPRECATION")   // ScheduledAlarm.operation is only exposed as a field
-@RunWith(RobolectricTestRunner::class)
+@RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34])
 class WakeStrategyTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()

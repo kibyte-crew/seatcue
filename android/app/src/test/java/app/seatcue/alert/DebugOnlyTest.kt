@@ -8,10 +8,10 @@ import app.seatcue.BuildConfig
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import app.seatcue.testutil.SeatCueTestRunner
 import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
+@RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34])
 class DebugOnlyTest {
     /** Runs in whichever variant is being tested: the debug tools exist exactly when BuildConfig.DEBUG. */

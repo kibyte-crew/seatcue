@@ -10,14 +10,15 @@ import androidx.test.core.app.ApplicationProvider
 import app.seatcue.MainActivity
 import app.seatcue.TestApp
 import app.seatcue.testutil.NoAnimationsRule
+import app.seatcue.ui.setup.SetupFirstLaunch
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import app.seatcue.testutil.SeatCueTestRunner
 import org.robolectric.annotation.Config
 
 /** The notification link `seatcue://match/<id>` lands on the match screen; a plain launch lands on Home. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34], application = TestApp::class)
 class MainNavigationTest {
     @get:Rule(order = 0) val noAnimations = NoAnimationsRule()
@@ -25,6 +26,7 @@ class MainNavigationTest {
 
     private fun launch(uri: String? = null): ActivityScenario<MainActivity> {
         val app = ApplicationProvider.getApplicationContext<Application>()
+        SetupFirstLaunch.markSeen(app)
         val intent = Intent(app, MainActivity::class.java).apply { uri?.let { data = Uri.parse(it) } }
         return ActivityScenario.launch(intent)
     }

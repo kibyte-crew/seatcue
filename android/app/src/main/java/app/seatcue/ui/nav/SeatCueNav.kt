@@ -22,6 +22,7 @@ import app.seatcue.ui.home.homeScreen
 import app.seatcue.ui.match.matchScreen
 import app.seatcue.ui.motion.SeatCueSharedLayout
 import app.seatcue.ui.settings.settingsScreen
+import app.seatcue.ui.setup.SetupFirstLaunch
 import app.seatcue.ui.setup.setupScreen
 
 /** Route strings and builders: the one place features learn each other's addresses. */
@@ -70,7 +71,13 @@ fun SeatCueNav(activity: ComponentActivity) {
     // Launched straight onto a match link the NavHost has already opened the match; give it its Home.
     var linkHandled by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(nav) {
-        if (!linkHandled) { linkHandled = true; matchAlertId(activity.intent?.data)?.let(nav::openMatch) }
+        if (!linkHandled) {
+            linkHandled = true
+            val link = matchAlertId(activity.intent?.data)
+            // First launch: Setup over Home, once (Setup marks itself seen). A link or the alarm's tap goes where it points instead.
+            if (link != null) nav.openMatch(link)
+            else if (activity.intent?.data == null && SetupFirstLaunch.pending(activity)) nav.navigate(Routes.SETUP)
+        }
     }
     SeatCueSharedLayout(Modifier.fillMaxSize()) {
         NavHost(nav, startDestination = Routes.HOME) {
