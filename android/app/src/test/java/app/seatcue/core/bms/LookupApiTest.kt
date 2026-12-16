@@ -175,6 +175,21 @@ class LookupApiTest {
         assertNull(MoviePageParser.parseDate("soon"))
     }
 
+    private fun ld(json: String) = """<script type="application/ld+json">$json</script>"""
+    private val other = ld("""{"@type":"Movie","url":"https://in.bookmyshow.com/hyderabad/movies/other/ET00000002","releasedEvent":{"startDate":"2027-05-05"}}""") +
+        """<script>{"releaseDate":"Jan 1, 2027","startDate":"2027-02-02"}</script>"""
+
+    @Test fun releaseDateIgnoresOtherMovies() {
+        val target = ld("""{"@type":"Movie","url":"https://in.bookmyshow.com/hyderabad/movies/t/ET00000001","releasedEvent":{"startDate":"2026-12-11"}}""")
+        val page = "ET00000001 $other $target"
+        assertEquals(LocalDate.of(2026, 12, 11), MoviePageParser.parse(page, "ET00000001").details.releaseDate)
+    }
+
+    @Test fun releaseDateNullWhenOnlyOtherMoviesHaveDates() {
+        val page = "ET00000001 $other " + ld("""{"@type":"Movie","url":"https://in.bookmyshow.com/hyderabad/movies/t/ET00000001"}""")
+        assertNull(MoviePageParser.parse(page, "ET00000001").details.releaseDate)
+    }
+
     @Test fun listingsFromExplorePages() = runBlocking {
         serveFixtures()
         val l = api().listings(hyd)!!

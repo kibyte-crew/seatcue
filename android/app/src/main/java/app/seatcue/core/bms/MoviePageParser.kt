@@ -14,6 +14,7 @@ data class MoviePage(val details: MovieDetails, val posters: Map<String, String>
 object MoviePageParser {
     private val POSTER = Regex("""https://[^"'\s\\<>]*/iedb/movies/images/([^"'\s\\<>]*?)-(et\d+)-\d+\.jpg""", RegexOption.IGNORE_CASE)
     private val META_EVENT = Regex(""""meta":\{"event":(\{[^{}]*\})""")
+    private val LD_JSON = Regex("""<script[^>]*application/ld\+json[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
     private val DATE_FIELD = Regex(""""(?:releaseDate|eventReleaseDate|startDate)":"([^"]+)"""")
     private val DATE_FORMATS = listOf("yyyy-MM-dd", "MMM d, yyyy", "d MMM, yyyy", "d MMM yyyy", "MMMM d, yyyy")
         .map { DateTimeFormatter.ofPattern(it, Locale.ENGLISH) }
@@ -46,10 +47,12 @@ object MoviePageParser {
         val meta = META_EVENT.find(text)?.let {
             try { Json.parseToJsonElement(it.groupValues[1]) as? JsonObject } catch (_: Exception) { null }
         }
-        // The event's own metadata first (its dates belong to this movie), then any date field on the page.
+        // The event's own metadata first, then JSON-LD blocks that name this ET code. Dates elsewhere on the page
+        // (related movies, showtimes) belong to other movies, so an unscoped date is not used.
         val date = listOf("releaseDate", "eventReleaseDate")
             .firstNotNullOfOrNull { k -> ((meta?.get(k)) as? JsonPrimitive)?.content?.let(::parseDate) }
-            ?: DATE_FIELD.findAll(text).firstNotNullOfOrNull { parseDate(it.groupValues[1]) }
+            ?: LD_JSON.findAll(text).map { it.groupValues[1] }.filter { it.contains(et, ignoreCase = true) }
+                .flatMap { DATE_FIELD.findAll(it) }.firstNotNullOfOrNull { parseDate(it.groupValues[1]) }
         return MoviePage(MovieDetails(posters[et], date), posters)
     }
 }
