@@ -64,6 +64,25 @@ class MatchViewModelTest {
         assertEquals(setOf("G10", "G11"), s.matched)
     }
 
+    @Test fun freshnessReportsTakenSeatFromNotified() {
+        // Later polls have already emptied the stored match; the notified seats are what the user was told about.
+        val w = WatchedShowState(show("S1"), emptyList(), lastMatchAt = NOW - 5_000, notifiedSeatIds = listOf("G10", "G11", "H12"), notifiedAt = NOW - 30_000)
+        val s = vm(alertOf(w)) { layout("H12") }.state.value
+        assertEquals("Re-checked just now: G10, G11 still free · H12 was taken 30s ago", s.freshness)
+        assertEquals(setOf("G10", "G11"), s.matched)
+    }
+
+    @Test fun recheckFollowsDisplayedShowChange() {
+        val s2 = WatchedShowState(show("S2"), listOf("H1"), lastMatchAt = NOW - 120_000)
+        val alerts = MutableStateFlow(listOf(alertOf(matched, s2)))
+        val asked = mutableListOf<String>()
+        val v = MatchViewModel(5, alerts, { asked += it.sessionId; layout() }, posterFor = { null }, now = { NOW })
+        assertEquals(listOf("S1"), asked)
+        alerts.value = listOf(alertOf(matched.copy(lastMatchAt = null), s2))   // S1 stops matching: S2 is now displayed
+        assertEquals(listOf("S1", "S2"), asked)
+        assertEquals("Re-checked just now: H1 still free", v.state.value.freshness)
+    }
+
     @Test fun recheckFailureKeepsLastKnown() {
         val s = vm(alertOf(matched)) { throw java.io.IOException("offline") }.state.value
         assertEquals("Couldn't re-check: offline", s.freshness)

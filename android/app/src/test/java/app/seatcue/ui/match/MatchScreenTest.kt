@@ -78,4 +78,10 @@ class MatchScreenTest {
         compose.onNodeWithTag("freshness").performScrollTo()
         compose.onNodeWithText("Re-checked just now: G10, G11 still free · H12 was taken 30s ago").assertExists()
     }
+
+    @Test fun manySeatsAreAllReachable() {
+        val ids = (1..12).map { "G$it" }
+        show(state.copy(seatIds = ids))
+        for (id in ids) compose.onNodeWithText(id).assertExists()
+    }
 }

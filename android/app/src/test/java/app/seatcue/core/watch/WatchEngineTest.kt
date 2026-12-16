@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -470,6 +471,40 @@ class WatchEngineTest {
         assertFalse(later.firstForShow)
         assertEquals(RowZone.BACK, later.zone)
         assertEquals(listOf("A1"), later.seats.map { it.id })
+    }
+
+    @Test fun seatsFoundRecordsNotifiedSeats() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)))
+        h.bms.layout("V1", "100", layoutText("A" to "xxx", "B" to "xxx", "C" to "xox"))
+        val first = h.tick(s)
+        val w1 = first.state.watchedShows.single()
+        assertEquals(listOf("C2"), w1.notifiedSeatIds)
+        assertNotNull(w1.notifiedAt)
+        assertEquals(w1.lastMatchAt, w1.notifiedAt)
+
+        h.bms.layout("V1", "100", layoutText("A" to "xxx", "B" to "xxx", "C" to "xxx"))
+        h.advance(MIN); h.tick(s)
+        h.bms.layout("V1", "100", layoutText("A" to "oxx", "B" to "xxx", "C" to "xxx"))   // follow-up
+        h.advance(MIN)
+        val follow = h.tick(s)
+        assertFalse(follow.eventsOf<WatchEvent.SeatsFound>().single().firstForShow)
+        val w2 = follow.state.watchedShows.single()
+        assertEquals(listOf("A1"), w2.notifiedSeatIds)
+        assertTrue(w2.notifiedAt!! > w1.notifiedAt!!)
+    }
+
+    @Test fun notifiedSeatsSurviveLaterPolls() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)))
+        h.bms.layout("V1", "100", layoutText("A" to "xxx", "B" to "xxx", "C" to "xox"))
+        val notified = h.tick(s).state.watchedShows.single()
+        h.bms.layout("V1", "100", layoutText("A" to "xxx", "B" to "xxx", "C" to "xxx"))   // snapped up
+        h.advance(MIN)
+        val later = h.tick(s).state.watchedShows.single()
+        assertTrue(later.matchedSeatIds.isEmpty())
+        assertEquals(listOf("C2"), later.notifiedSeatIds)
+        assertEquals(notified.notifiedAt, later.notifiedAt)
     }
 
     @Test fun subsetShiftDoesNotEmit() = runTest {

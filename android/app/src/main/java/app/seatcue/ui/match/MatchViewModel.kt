@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -80,7 +82,7 @@ class MatchViewModel(
     private var alert: AlertView? = null
     private val selected = MutableStateFlow<String?>(null)
     private val checks = MutableStateFlow<Map<String, Check>>(emptyMap())
-    private val jobs = HashMap<String, Job>()
+    private var job: Job? = null
 
     val poster = MutableStateFlow<String?>(null)
 
@@ -94,32 +96,38 @@ class MatchViewModel(
             val a = alerts.first { l -> l.any { it.id == alertId } }.first { it.id == alertId }
             try { poster.value = posterFor(a.spec) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* no poster: the title card */ }
         }
+        // Whatever show the screen resolves to (the selected one, else the first matched) is re-checked when it changes.
         viewModelScope.launch {
-            val a = alerts.first { l -> l.any { it.id == alertId } }.first { it.id == alertId }
-            matchedShows(a).firstOrNull()?.let { recheck(it) }
+            combine(alerts, selected) { list, key -> list.firstOrNull { it.id == alertId }?.let { displayed(it, key) } }
+                .filterNotNull().distinctUntilChangedBy { showKey(it.show) }.collect { recheck(it) }
         }
     }
 
-    /** Show another matched show (by [showKey]) and re-check it. */
+    /** Show another matched show (by [showKey]); the change of displayed show triggers its re-check. */
     fun select(key: String) {
         val a = alert ?: return
-        val w = matchedShows(a).firstOrNull { showKey(it.show) == key } ?: return
-        selected.value = key
-        recheck(w)
+        if (matchedShows(a).any { showKey(it.show) == key }) selected.value = key
     }
 
     private fun matchedShows(a: AlertView): List<WatchedShowState> =
-        a.state?.watchedShows.orEmpty().filter { it.lastMatchAt != null }.sortedByDescending { it.lastMatchAt }
+        a.state?.watchedShows.orEmpty().filter { it.notifiedAt != null || it.lastMatchAt != null }.sortedByDescending { it.notifiedAt ?: it.lastMatchAt }
+
+    private fun displayed(a: AlertView, key: String?): WatchedShowState? =
+        matchedShows(a).let { ws -> ws.firstOrNull { showKey(it.show) == key } ?: ws.firstOrNull() }
+
+    /** The seats the user was told about (those of the last notification; older stored alerts fall back to the last poll's match). */
+    private fun WatchedShowState.told(): List<String> = notifiedSeatIds.ifEmpty { matchedSeatIds }
+    private fun WatchedShowState.toldAt(): Long? = notifiedAt ?: lastMatchAt
 
     private fun recheck(w: WatchedShowState) {
         val key = showKey(w.show)
-        jobs.remove(key)?.cancel()
-        jobs[key] = viewModelScope.launch {
+        job?.cancel()
+        job = viewModelScope.launch {
             val before = checks.value[key]?.good
             val result = try {
                 val layout = layoutFor(w.show)
-                val free = w.matchedSeatIds.filter { id -> layout.rows.any { r -> r.seats.any { it.id == id && it.available } } }
-                Check(Good(layout, free.toSet(), w.matchedSeatIds - free.toSet()))
+                val free = w.told().filter { id -> layout.rows.any { r -> r.seats.any { it.id == id && it.available } } }
+                Check(Good(layout, free.toSet(), w.told() - free.toSet()))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -132,12 +140,12 @@ class MatchViewModel(
     private fun build(a: AlertView?, key: String?, done: Map<String, Check>): MatchState {
         if (a == null) return MatchState(null, null, emptySet(), "")
         val ws = matchedShows(a)
-        val w = ws.firstOrNull { showKey(it.show) == key } ?: ws.firstOrNull()
+        val w = displayed(a, key)
         val title = a.spec.movieTitle
         if (w == null) return MatchState(null, null, emptySet(), "", title)
         val check = done[showKey(w.show)]
         val good = check?.good
-        val matched = good?.matched ?: w.matchedSeatIds.toSet()
+        val matched = good?.matched ?: w.told().toSet()
         val line = when {
             check == null -> Freshness("Re-checking…")
             check.error != null -> Freshness("Couldn't re-check: ${check.error}")
@@ -145,7 +153,7 @@ class MatchViewModel(
                 val free = orderSeatIds(matched, good?.layout)
                 Freshness(
                     "Re-checked just now: " + if (free.isEmpty()) "none of the matched seats are free" else "${free.joinToString(", ")} still free",
-                    orderSeatIds(good!!.taken, good.layout), w.lastMatchAt,
+                    orderSeatIds(good!!.taken, good.layout), w.toldAt(),
                 )
             }
         }

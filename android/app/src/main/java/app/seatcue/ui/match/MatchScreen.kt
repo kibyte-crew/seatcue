@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -144,11 +146,12 @@ private fun Switcher(shows: List<Show>, current: Show?, onSelect: (String) -> Un
 }
 
 /** The matched seats, in reading order: rows as the layout has them, numbers ascending. The row flies in from the alarm. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SeatChips(alertId: Long, ids: List<String>) {
     val t = LocalSeatCueTokens.current
-    Row(Modifier.sharedSeats(alertId).testTag("seat-chips"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ids.take(8).forEach {
+    FlowRow(Modifier.sharedSeats(alertId).testTag("seat-chips"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ids.forEach {
             Text(
                 it, Modifier.clip(RoundedCornerShape(10.dp, 10.dp, 5.dp, 5.dp)).background(t.accent).padding(horizontal = 10.dp, vertical = 6.dp),
                 color = t.onPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold,
