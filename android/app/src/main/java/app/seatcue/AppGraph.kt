@@ -17,6 +17,8 @@ import app.seatcue.alert.SystemRinger
 import app.seatcue.core.bms.BmsHttp
 import app.seatcue.core.bms.LookupApi
 import app.seatcue.core.bms.RequestQueue
+import app.seatcue.core.bms.SeatLayoutApi
+import app.seatcue.core.bms.VenueShowsApi
 import app.seatcue.core.bms.seatLayoutApi
 import app.seatcue.core.bms.venueShowsApi
 import app.seatcue.core.watch.WatchEngine
@@ -64,6 +66,9 @@ class AppGraph(
     private val requestQueue = RequestQueue(clock = SystemClock::elapsedRealtime, sleeper = { delay(it) })
     val http = BmsHttp(OkHttpClient(), requestQueue)
     val lookupApi = LookupApi(http, cacheDir = app.cacheDir)
+    /** For screens: a backed-off endpoint waits its backoff out instead of failing (the watch engine's own instances fail fast). */
+    val uiVenueShowsApi: VenueShowsApi = venueShowsApi(http)
+    val uiSeatLayoutApi: SeatLayoutApi = seatLayoutApi(http)
 
     val clock: Clock = Clock.systemUTC()
 

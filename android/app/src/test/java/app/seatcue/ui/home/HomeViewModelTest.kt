@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -82,12 +83,46 @@ class HomeViewModelTest {
         assertTrue(vm.state.value.atRisk)
     }
 
-    @Test fun postersLoadOncePerMovieAndFailureIsNull() = runTest(UnconfinedTestDispatcher()) {
+    @Test fun posterFailureIsRetriedLater() = runTest(UnconfinedTestDispatcher()) {
         val calls = mutableListOf<String?>()
+        var clock = NOW
+        var offline = true
         val alerts = MutableStateFlow<List<app.seatcue.data.AlertView>>(listOf(alertView(1), alertView(2)))
-        val vm = HomeViewModel(alerts, { emptyList() }, posterFor = { calls += it.eventCode; error("offline") }, now = { NOW }, pauseAlert = { _, _ -> }, deleteAlert = {})
+        val vm = HomeViewModel(
+            alerts, { emptyList() }, posterFor = { calls += it.eventCode; if (offline) error("offline") else "http://p/1.jpg" },
+            now = { clock }, pauseAlert = { _, _ -> }, deleteAlert = {},
+        )
         backgroundScope.launch { vm.state.collect {} }
-        assertEquals(listOf("ET1"), calls)                       // both alerts are for ET1
+        assertEquals(listOf("ET1"), calls)                       // both alerts are for ET1: one lookup
         assertNull(vm.posters.value["ET1"])
+        vm.onResume()
+        assertEquals("no retry loop while offline", 1, calls.size)
+        clock += HomeViewModel.POSTER_RETRY_MS + 1; offline = false
+        vm.onResume()
+        assertEquals(2, calls.size)
+        assertEquals("http://p/1.jpg", vm.posters.value["ET1"])
+        vm.onResume()
+        assertEquals("a poster that loaded is not asked for again", 2, calls.size)
+    }
+
+    @Test fun deleteIsUndoableUntilTheWindowEnds() = runTest(UnconfinedTestDispatcher()) {
+        val deleted = mutableListOf<Long>()
+        val alerts = MutableStateFlow<List<app.seatcue.data.AlertView>>(listOf(alertView(1), alertView(2)))
+        val vm = HomeViewModel(alerts, { emptyList() }, { null }, { NOW }, { _, _ -> }, { deleted += it })
+        backgroundScope.launch { vm.state.collect {} }
+        vm.delete(2)
+        assertEquals(1, vm.state.value.total)                    // gone from the screen at once
+        advanceTimeBy(HomeViewModel.UNDO_MS - 1)
+        vm.undoDelete(2)
+        advanceTimeBy(HomeViewModel.UNDO_MS * 2)
+        assertEquals(2, vm.state.value.total); assertTrue(deleted.isEmpty())
+        vm.delete(2)
+        advanceTimeBy(HomeViewModel.UNDO_MS + 1)
+        assertEquals(listOf(2L), deleted)
+    }
+
+    @Test fun subtitleCountsStoppedToo() {
+        assertEquals("3 alerts · 1 stopped", build(alertView(1), alertView(2, AlertStatus.STOPPED), alertView(3)).subtitle)
+        assertEquals("3 alerts · 1 failing · 1 stopped", build(alertView(1, AlertStatus.FAILING), alertView(2, AlertStatus.STOPPED), alertView(3)).subtitle)
     }
 }

@@ -24,6 +24,10 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +36,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +72,7 @@ import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** The floating button's height, and the room the list leaves for it (button + its 16 dp margin + a 16 dp gap). */
 private val FabHeight = 56.dp
@@ -84,12 +90,12 @@ fun HomeScreen(onOpenAlert: (Long) -> Unit, onCreate: () -> Unit, onOpenSetup: (
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     androidx.compose.runtime.DisposableEffect(lifecycle) {
         // Back from a system settings screen (battery, notifications...) the checklist may have changed.
-        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) vm.refreshSetup() }
+        val observer = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) vm.onResume() }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
     val now by rememberNow()
-    HomeContent(state, posters, now, city?.name, onOpenAlert, onCreate, vm::setPaused, vm::delete, onOpenSetup, onOpenSettings)
+    HomeContent(state, posters, now, city?.name, onOpenAlert, onCreate, vm::setPaused, vm::delete, vm::undoDelete, onOpenSetup, onOpenSettings)
 }
 
 /** Wall-clock time, refreshed every ~15 s while the screen is visible (so "checked 40s ago" stays true). */
@@ -110,11 +116,20 @@ private fun rememberNow(): State<Long> {
 fun HomeContent(
     state: HomeState, posters: Map<String, String?>, now: Long, cityName: String?,
     onOpen: (Long) -> Unit, onCreate: () -> Unit, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit,
-    onOpenSetup: () -> Unit, onOpenSettings: () -> Unit,
+    onUndoDelete: (Long) -> Unit, onOpenSetup: () -> Unit, onOpenSettings: () -> Unit,
 ) {
     val t = LocalSeatCueTokens.current
     val appearance = LocalAppearance.current
     val hazeState = remember { HazeState() }
+    val snackbars = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val deleteWithUndo: (Long) -> Unit = { id ->
+        onDelete(id)
+        scope.launch {
+            // Dismissed by timeout (the ViewModel then deletes for good) or answered with Undo.
+            if (snackbars.showSnackbar("Alert deleted", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) onUndoDelete(id)
+        }
+    }
     val scroll = rememberScrollState()
     val empty = !state.loading && state.total == 0
     // Alerts present when the first data arrived are simply there; only ones created afterwards fall in.
@@ -135,20 +150,21 @@ fun HomeContent(
                     empty -> EmptyState(onCreate)
                     else -> {
                         val hero = state.spotlight!!
-                        Tile(hero, posters, now, hero = true, isNew = isNew(hero), onOpen, onSetPaused, onDelete,
+                        Tile(hero, posters, now, hero = true, isNew = isNew(hero), onOpen, onSetPaused, deleteWithUndo,
                             Modifier.padding(horizontal = 16.dp).parallax(scroll))
                         HeroFooter(hero, now)
                         if (state.others.isNotEmpty()) {
                             Text("Also watching", Modifier.padding(start = 16.dp, top = 20.dp, bottom = 10.dp), color = t.muted,
                                 style = MaterialTheme.typography.labelLarge)
                             SnapScaleRow(state.others) { a ->
-                                Tile(a, posters, now, hero = false, isNew = isNew(a), onOpen, onSetPaused, onDelete, Modifier.width(150.dp))
+                                Tile(a, posters, now, hero = false, isNew = isNew(a), onOpen, onSetPaused, deleteWithUndo, Modifier.width(150.dp))
                             }
                         }
                     }
                 }
                 Spacer(Modifier.navigationBarsPadding().height(FabClearance))
             }
+            SnackbarHost(snackbars, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = FabHeight + 16.dp))
             if (!state.loading && !empty) CreateButton(onCreate, Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp))
         }
     }
@@ -167,8 +183,10 @@ private fun Header(state: HomeState, cityName: String?, onOpenSettings: () -> Un
                     CompositionLocalProvider(LocalTextStyle provides style) {
                         RollingNumber(state.total, style, color = t.muted)
                         Text(if (state.total == 1) " alert · " else " alerts · ", color = t.muted)
-                        if (state.failing == 0) Text("all healthy", color = t.muted)
-                        else { RollingNumber(state.failing, style, color = t.failure); Text(" failing", color = t.failure) }
+                        if (state.failing == 0 && state.stopped == 0) Text("all healthy", color = t.muted)
+                        if (state.failing > 0) { RollingNumber(state.failing, style, color = t.failure); Text(" failing", color = t.failure) }
+                        if (state.failing > 0 && state.stopped > 0) Text(" · ", color = t.muted)
+                        if (state.stopped > 0) { RollingNumber(state.stopped, style, color = t.failure); Text(" stopped", color = t.failure) }
                     }
                 }
             }

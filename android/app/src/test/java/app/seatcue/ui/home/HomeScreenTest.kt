@@ -39,6 +39,7 @@ class HomeScreenTest {
     private val opened = mutableListOf<Long>()
     private val paused = mutableListOf<Pair<Long, Boolean>>()
     private val deleted = mutableListOf<Long>()
+    private val undone = mutableListOf<Long>()
 
     private fun show(initial: HomeState, motion: Motion = Motion.REDUCED) {
         state = initial
@@ -47,7 +48,7 @@ class HomeScreenTest {
             SeatCueTheme(Appearance(animations = motion)) {
                 HomeContent(
                     state, posters = emptyMap(), now = NOW, cityName = "Hyderabad", onOpen = { opened += it }, onCreate = {},
-                    onSetPaused = { id, p -> paused += id to p }, onDelete = { deleted += it }, onOpenSetup = {}, onOpenSettings = {},
+                    onSetPaused = { id, p -> paused += id to p }, onDelete = { deleted += it }, onUndoDelete = { undone += it }, onOpenSetup = {}, onOpenSettings = {},
                 )
             }
         }
@@ -124,6 +125,9 @@ class HomeScreenTest {
         rule.onNodeWithTag("tile-2").performTouchInput { longClick() }
         rule.onNodeWithText("Delete").performClick()
         assertEquals(listOf(2L), deleted)
+        rule.onNodeWithText("Alert deleted").assertExists()
+        rule.onNodeWithText("Undo").performClick()
+        assertEquals(listOf(2L), undone)
     }
 
     @Test fun pausedAlertOffersResume() {

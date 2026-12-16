@@ -16,6 +16,8 @@ import app.seatcue.ui.setup.SetupChecks
 import app.seatcue.ui.setup.SetupItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,12 +32,12 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
- * What Home shows. [total] and [failing] are the numbers inside [subtitle] (the screen rolls them); [loading] is true until the
+ * What Home shows. [total], [failing] and [stopped] are the numbers inside [subtitle] (the screen rolls them); [loading] is true until the
  * first database read has arrived (skeletons, not the empty state).
  */
 data class HomeState(
     val spotlight: AlertView?, val others: List<AlertView>, val subtitle: String, val atRisk: Boolean,
-    val loading: Boolean = false, val total: Int = 0, val failing: Int = 0,
+    val loading: Boolean = false, val total: Int = 0, val failing: Int = 0, val stopped: Int = 0,
 ) {
     companion object { val Loading = HomeState(null, emptyList(), "", false, loading = true) }
 }
@@ -68,9 +70,11 @@ fun buildHomeState(alerts: List<AlertView>, atRisk: Boolean, now: Long): HomeSta
         ?: active.mapNotNull { a -> a.nextShow(now)?.let { a to it } }.minByOrNull { it.second }?.first
         ?: alerts.maxByOrNull { it.id }
     val failing = alerts.count { it.effectiveStatus() == AlertStatus.FAILING }
+    val stopped = alerts.count { it.effectiveStatus() == AlertStatus.STOPPED }
     val noun = if (alerts.size == 1) "alert" else "alerts"
-    val subtitle = if (alerts.isEmpty()) "" else "${alerts.size} $noun · " + if (failing == 0) "all healthy" else "$failing failing"
-    return HomeState(spotlight, alerts.filter { it !== spotlight }.sortedByDescending { it.id }, subtitle, atRisk, total = alerts.size, failing = failing)
+    val problems = listOfNotNull(failing.takeIf { it > 0 }?.let { "$it failing" }, stopped.takeIf { it > 0 }?.let { "$it stopped" })
+    val subtitle = if (alerts.isEmpty()) "" else "${alerts.size} $noun · " + if (problems.isEmpty()) "all healthy" else problems.joinToString(" · ")
+    return HomeState(spotlight, alerts.filter { it !== spotlight }.sortedByDescending { it.id }, subtitle, atRisk, total = alerts.size, failing = failing, stopped = stopped)
 }
 
 class HomeViewModel(
@@ -85,12 +89,20 @@ class HomeViewModel(
 ) : ViewModel() {
     private val atRisk = MutableStateFlow(false)
     private val requested = HashSet<String>()
+    private val posterFailedAt = HashMap<String, Long>()
+    private var lastAlerts: List<AlertView> = emptyList()
 
-    /** Poster URL by event code; a null value means "tried, none" (the tile draws its title card). Never blocks the state. */
+    /** Alerts the user deleted that are still within the undo window: hidden, not yet removed from the database. */
+    private val pendingDeletes = MutableStateFlow<Set<Long>>(emptySet())
+    private val deleteJobs = HashMap<Long, Job>()
+
+    /** Poster URL by event code; a null value means "looked, none"; failed lookups are absent and retried (the tile draws its title card). Never blocks the state. */
     val posters = MutableStateFlow<Map<String, String?>>(emptyMap())
 
     val state: StateFlow<HomeState> =
-        combine(alerts.onEach(::requestPosters), atRisk) { list, risk -> buildHomeState(list, risk, now()) }
+        combine(alerts.onEach { lastAlerts = it; requestPosters(it) }, atRisk, pendingDeletes) { list, risk, hidden ->
+            buildHomeState(list.filter { it.id !in hidden }, risk, now())
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState.Loading)
 
     init { refreshSetup() }
@@ -101,20 +113,50 @@ class HomeViewModel(
     }
 
     fun setPaused(id: Long, paused: Boolean) { viewModelScope.launch { pauseAlert(id, paused) } }
-    fun delete(id: Long) { viewModelScope.launch { deleteAlert(id) } }
+
+    /** Hides the alert now and removes it for good after [UNDO_MS] unless [undoDelete] comes first. */
+    fun delete(id: Long) {
+        pendingDeletes.value += id
+        deleteJobs[id] = viewModelScope.launch {
+            delay(UNDO_MS)
+            deleteAlert(id)
+            pendingDeletes.value -= id
+            deleteJobs.remove(id)
+        }
+    }
+
+    fun undoDelete(id: Long) {
+        deleteJobs.remove(id)?.cancel()
+        pendingDeletes.value -= id
+    }
+
+    /** The screen came back to the foreground: re-read the checklist and retry posters that failed earlier. */
+    fun onResume() { refreshSetup(); requestPosters(lastAlerts) }
 
     private fun requestPosters(list: List<AlertView>) {
         for (a in list) {
             val code = a.spec.eventCode ?: continue
-            if (!requested.add(code)) continue
+            if (code in requested) continue
+            // A failed lookup is retried on a later list change or resume, but not in a loop while offline.
+            if (now() - (posterFailedAt[code] ?: Long.MIN_VALUE / 2) < POSTER_RETRY_MS) continue
+            requested += code
             viewModelScope.launch {
-                val url = try { posterFor(a.spec) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-                posters.value = posters.value + (code to url)
+                try {
+                    posters.value = posters.value + (code to posterFor(a.spec))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    requested -= code
+                    posterFailedAt[code] = now()
+                }
             }
         }
     }
 
     companion object {
+        const val UNDO_MS = 5_000L
+        const val POSTER_RETRY_MS = 60_000L
+
         fun factory(context: Context): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = context.applicationContext

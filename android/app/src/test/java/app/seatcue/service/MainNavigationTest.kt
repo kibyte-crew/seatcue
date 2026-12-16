@@ -3,14 +3,13 @@ package app.seatcue.service
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.seatcue.MainActivity
 import app.seatcue.TestApp
-import org.junit.Before
+import app.seatcue.testutil.NoAnimationsRule
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,12 +20,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = TestApp::class)
 class MainNavigationTest {
-    @get:Rule val rule = createEmptyComposeRule()
-
-    @Before fun animationsOff() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-    }
+    @get:Rule(order = 0) val noAnimations = NoAnimationsRule()
+    @get:Rule(order = 1) val rule = createEmptyComposeRule()
 
     private fun launch(uri: String? = null): ActivityScenario<MainActivity> {
         val app = ApplicationProvider.getApplicationContext<Application>()
