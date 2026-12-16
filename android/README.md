@@ -106,3 +106,26 @@ Release check (no debug receiver in the shipped manifest):
 | A3 | Auto-stop | Leave it ringing 5 min | Ringing stops by itself, notification stays, no sound | |
 | A4 | Dismiss / Stop | Tap "Dismiss" on the screen, or "Stop" in the notification | Ringing stops, notification gone | |
 | A5 | Second alarm while ringing | `DEBUG_ALARM` twice | One ring, text updates | |
+
+### Results — 2026-12-16, Samsung SM-S948B, Android 17 (One UI, build CP2A.260605.016), debug build `f9753d6`
+
+Battery set to Unrestricted, notifications allowed. Three real alerts at ALLU Cinemas: Kokapet.
+
+| Check | Result |
+|---|---|
+| A1 Locked + silent + DND | Pass: screen woke, alarm screen over lock screen, rang (alarm stream) and vibrated. Logcat shows "AudioHardening … would be muted" for USAGE_ALARM, log-only on this build |
+| A2 Slide to open | Pass after fix `f9753d6` (missing VIBRATE crashed the stop path) |
+| A3 Auto-stop | Pass: stopped at 5 min, silent notification stayed, alarm volume restored |
+| A4 Dismiss | Pass |
+| A5 Second alarm while ringing | Pass: one ring |
+| Real alarm | Pass: fixed show with free seats rang within 20 s of creating the alert; sold-out show (647/647 sold) correctly never rang |
+| 2 Stage 1, screen off | Pass: polls exactly every 5 min for 30 min |
+| 3 Seat watching, screen off | Pass: polls exactly every 60 s for 30 min, wake lock held |
+| 4 Doze (forced, unplugged) | Pass: 60 s / 5 min cadence unchanged for 20 min |
+| 5 Reboot | Pass: service back ~1 min after first unlock without opening the app |
+| 6 App update | Pass: service back ~11 s after `install -r` |
+| 7 Process killed | Pass: restarted within 3 s |
+| 9 No active alerts | Pass: service, notification, wake lock and alarms all gone |
+| 8, 10, 11, 12 | Not run (8 is Android's rule; 10 needs the network off, which drops Wi-Fi adb; 11 is Android 12 only; 12 is an overnight test) |
+
+Notes: after two crashes in a row Android ignored background broadcasts to the app until it was opened once. Follow-up notifications fired 6 times in 20 min for a show with ~400 free seats (released payment holds); kept as designed.
