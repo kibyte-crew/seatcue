@@ -9,7 +9,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
@@ -19,8 +18,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
 
-private const val DEFAULT_REGION_CODE = "HYD"
-private const val DEFAULT_REGION_SLUG = "hyderabad"
 private val CITY_ALIASES = mapOf("bangalore" to "bengaluru", "calcutta" to "kolkata")
 private const val DETAILS_TTL_MS = 24 * 60 * 60 * 1000L
 private const val MAX_VENUE_REQUESTS = 10
@@ -273,19 +270,7 @@ class LookupApi(
 
     // ---- Theatre format hint ----
 
-    private class VenueSample(val day: app.seatcue.core.model.VenueDay, val openDates: List<String>)
-
-    private suspend fun venueSample(venueCode: String, date: String): VenueSample =
-        http.fetchBms(
-            url("api/v3/mobile/showtimes/byvenue", "dateCode" to date, "venueCode" to venueCode), Family.BYVENUE,
-            { full -> if (full) BmsHeaders.api(DEFAULT_REGION_CODE, true, DEFAULT_REGION_SLUG) else Headers.EMPTY },
-        ) { body ->
-            val day = VenueShowsParser.parse(body, venueCode, date)
-            val dates = json(body)["ShowDatesArray"].arr().orEmpty().mapNotNull { it.obj() }
-                .filter { it["isDisabled"].let { d -> d == null || (d as? JsonPrimitive)?.content != "true" } }
-                .mapNotNull { it["DateCode"].str() }
-            VenueSample(day, dates)
-        }
+    private val venueApi by lazy { venueShowsApi(http, baseUrl.toString()) }
 
     /**
      * Port of checkTheatre in formats.js: does the theatre list a show whose screen attribute contains [format]
@@ -301,12 +286,12 @@ class LookupApi(
         try {
             while (next != null && requests < MAX_VENUE_REQUESTS) {
                 val date: String = next
-                val sample = venueSample(venueCode, date)
+                val day = venueApi.day(venueCode, date)
                 requests++
                 seen += date
-                if (requests == 1) openDates = sample.openDates
-                if (sample.day.shows.isNotEmpty()) anyShows = true
-                if (sample.day.shows.any { normalize(it.attributes).contains(wanted) }) return FormatHint.LISTS_FORMAT
+                if (requests == 1) openDates = day.openDates
+                if (day.shows.isNotEmpty()) anyShows = true
+                if (day.shows.any { normalize(it.attributes).contains(wanted) }) return FormatHint.LISTS_FORMAT
                 next = openDates.firstOrNull { it !in seen }
             }
         } catch (e: TransientBmsException) {

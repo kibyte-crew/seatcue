@@ -12,7 +12,9 @@ data class Show(val venueCode: String, val venueName: String, val date: String /
                 val sessionId: String, val eventCode: String, val title: String, val edition: String,
                 val language: String, val attributes: String, val screen: String,
                 val startsAt: java.time.LocalDateTime)
-data class VenueDay(val venueCode: String, val venueName: String, val date: String, val shows: List<Show>, val skippedMalformed: Int)
+data class VenueDay(val venueCode: String, val venueName: String, val date: String, val shows: List<Show>, val skippedMalformed: Int,
+                   /** Dates (YYYYMMDD) the venue is open for booking, from ShowDatesArray. */
+                   val openDates: List<String> = emptyList())
 
 data class RowRange(val from: String, val to: String)   // row names; resolved by layout order (ruling R2)
 data class TimeWindow(val from: java.time.LocalTime?, val to: java.time.LocalTime?)

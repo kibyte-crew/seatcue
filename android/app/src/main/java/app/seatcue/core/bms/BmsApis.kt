@@ -5,8 +5,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Headers
 
-private const val DEFAULT_REGION_CODE = "HYD"
-private const val DEFAULT_REGION_SLUG = "hyderabad"
+internal const val DEFAULT_REGION_CODE = "HYD"
+internal const val DEFAULT_REGION_SLUG = "hyderabad"
+private const val PROD_BASE_URL = "https://in.bookmyshow.com"
 
 /** Both JSON endpoints answer with an object; anything else (an HTML challenge page) counts as blocked. */
 private fun requireJsonObject(body: String): String {
@@ -21,9 +22,11 @@ fun seatLayoutApi(http: BmsHttp): SeatLayoutApi =
     }
 
 /** byvenue sends no headers at first, and the full api headers on the retry (venueHeaders in bmsapi.js). */
-fun venueShowsApi(http: BmsHttp): VenueShowsApi =
-    VenueShowsApi { url ->
-        http.fetchBms(url, Family.BYVENUE, { full ->
-            if (full) BmsHeaders.api(DEFAULT_REGION_CODE, true, DEFAULT_REGION_SLUG) else Headers.EMPTY
-        }, ::requireJsonObject)
+internal fun venueHeaders(full: Boolean): Headers =
+    if (full) BmsHeaders.api(DEFAULT_REGION_CODE, true, DEFAULT_REGION_SLUG) else Headers.EMPTY
+
+/** [baseUrl] is the site root; tests and LookupApi point it at their own server. */
+fun venueShowsApi(http: BmsHttp, baseUrl: String = PROD_BASE_URL): VenueShowsApi =
+    VenueShowsApi(baseUrl.trimEnd('/') + BYVENUE_PATH) { url ->
+        http.fetchBms(url, Family.BYVENUE, ::venueHeaders, ::requireJsonObject)
     }

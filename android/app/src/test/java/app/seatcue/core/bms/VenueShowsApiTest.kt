@@ -66,4 +66,10 @@ class VenueShowsApiTest {
         VenueShowsApi { url = it; """{"ShowDetails":[]}""" }.day("A B", "20261216")
         assertEquals("https://in.bookmyshow.com/api/v3/mobile/showtimes/byvenue?dateCode=20261216&venueCode=A+B", url)
     }
+
+    @Test fun exposesOpenDates() {
+        val day = VenueShowsParser.parse(fixture(), "ALUC", "20261216")
+        assertEquals(8, day.openDates.size)
+        assertEquals("20261216", day.openDates.first())
+    }
 }

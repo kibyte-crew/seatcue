@@ -13,7 +13,7 @@ import java.net.URLEncoder
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-const val BYVENUE_URL = "https://in.bookmyshow.com/api/v3/mobile/showtimes/byvenue"
+const val BYVENUE_PATH = "/api/v3/mobile/showtimes/byvenue"
 
 object VenueShowsParser {
     private val SHOW_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm")
@@ -30,10 +30,13 @@ object VenueShowsParser {
         if (root is JsonPrimitive && !root.isString && root.content.let { it != "null" && it.toDoubleOrNull() == null && it != "true" && it != "false" }) {
             throw TransientBmsException("response is not JSON")
         }
+        val openDates = ((root as? JsonObject)?.get("ShowDatesArray") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+            .filter { (it["isDisabled"] as? JsonPrimitive)?.content != "true" }
+            .mapNotNull { it["DateCode"].str() }
         val details = (root as? JsonObject)?.get("ShowDetails") as? JsonArray
             ?: throw FatalBmsException("response for $venueCode $requestedDate has no ShowDetails array")
         var venueName = venueCode
-        if (details.isEmpty()) return VenueDay(venueCode, venueName, requestedDate, emptyList(), 0)
+        if (details.isEmpty()) return VenueDay(venueCode, venueName, requestedDate, emptyList(), 0, openDates)
 
         val day = details[0] as? JsonObject
         val date = day?.get("Date").str()
@@ -44,7 +47,7 @@ object VenueShowsParser {
         val name = ((day["Venues"] as? JsonObject)?.get("VenueName")).str()
         if (!name.isNullOrEmpty()) venueName = name
         // A date that is not open for booking returns the nearest open date instead.
-        if (date != requestedDate) return VenueDay(venueCode, venueName, requestedDate, emptyList(), 0)
+        if (date != requestedDate) return VenueDay(venueCode, venueName, requestedDate, emptyList(), 0, openDates)
 
         var skipped = 0
         val shows = ArrayList<Show>()
@@ -77,14 +80,14 @@ object VenueShowsParser {
                 }
             }
         }
-        return VenueDay(venueCode, venueName, requestedDate, shows, skipped)
+        return VenueDay(venueCode, venueName, requestedDate, shows, skipped, openDates)
     }
 }
 
-class VenueShowsApi(private val fetch: suspend (url: String) -> String) {
+class VenueShowsApi(private val byvenueUrl: String = "https://in.bookmyshow.com$BYVENUE_PATH", private val fetch: suspend (url: String) -> String) {
     suspend fun day(venueCode: String, date: String): VenueDay =
         VenueShowsParser.parse(
-            fetch("$BYVENUE_URL?dateCode=$date&venueCode=${URLEncoder.encode(venueCode, "UTF-8")}"),
+            fetch("$byvenueUrl?dateCode=$date&venueCode=${URLEncoder.encode(venueCode, "UTF-8")}"),
             venueCode, date,
         )
 }
