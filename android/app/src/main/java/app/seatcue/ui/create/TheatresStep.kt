@@ -59,9 +59,10 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
             ChipFlow {
                 SelectChip("Any", d.format == null, { vm.selectFormat(null) })
                 state.formatChips.forEach { chip ->
-                    FormatChipView(chip.label, chip.venueCodes.size, d.theatres.size, d.format == chip.label, state.isListed(chip.label)) { vm.selectFormat(chip.label) }
+                    FormatChipView(chip.label, chip.venueCodes.size, d.theatres.size, d.format == chip.label, state.isListed(chip.label), state.listedCoverage) { vm.selectFormat(chip.label) }
                 }
             }
+            state.listedCoverage?.let { Text("Listings checked for ${it.checked} of ${it.total} theatre-dates, so some formats may be listed that we haven't seen.", color = t.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
             if (state.draft.theatres.any { state.formats[it.code] is TheatreFormats.Loading }) SkeletonCard(Modifier.padding(top = 8.dp).testTag("skeleton"))
         }
         SectionLabel("Dates")
@@ -99,8 +100,8 @@ private fun TheatreRow(theatre: Theatre, selected: Boolean, formats: TheatreForm
 }
 
 @Composable
-private fun FormatChipView(label: String, n: Int, m: Int, selected: Boolean, listed: Boolean, onClick: () -> Unit) =
-    SelectChip(label, selected, onClick, badge = if (listed) "Listed for this movie" else null, sub = "$n of $m ${if (m == 1) "theatre" else "theatres"}")
+private fun FormatChipView(label: String, n: Int, m: Int, selected: Boolean, listed: Boolean, coverage: Coverage?, onClick: () -> Unit) =
+    SelectChip(label, selected, onClick, badge = if (listed) "Listed for this movie" + (coverage?.let { " (checked ${it.checked} of ${it.total})" } ?: "") else null, sub = "$n of $m ${if (m == 1) "theatre" else "theatres"}")
 
 @Composable
 private fun CustomWindow(w: TimeWindow, onChange: (TimeWindow) -> Unit) {

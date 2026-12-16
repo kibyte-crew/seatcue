@@ -49,14 +49,17 @@ import kotlinx.coroutines.delay
 fun MovieStep(state: CreateState, vm: CreateViewModel) {
     val t = LocalSeatCueTokens.current
     var query by rememberSaveable { mutableStateOf("") }
+    var pickingCity by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(query) { delay(400); vm.search(query) }
     val city = state.draft.city
     Column(Modifier.fillMaxWidth()) {
         Text(
-            city?.let { "${it.name} ▾" } ?: "No city set", Modifier.clip(RoundedCornerShape(50)).background(t.pillSecondaryBg).padding(horizontal = 12.dp, vertical = 6.dp),
+            city?.let { "${it.name} ▾" } ?: "Choose city ▾",
+            Modifier.clip(RoundedCornerShape(50)).background(t.pillSecondaryBg).clickable { pickingCity = !pickingCity }.padding(horizontal = 12.dp, vertical = 8.dp).testTag("city-chip"),
             color = t.pillSecondaryText, fontSize = 12.sp,
         )
-        if (city == null && !state.listingsLoading) Notice("Choose your city in Setup first, then come back.")
+        if (pickingCity) CityPicker(state, vm) { pickingCity = false }
+        if (city == null && !state.listingsLoading && !pickingCity) Notice("Choose your city first.")
         OutlinedTextField(
             query, { query = it }, Modifier.fillMaxWidth().padding(top = 12.dp).testTag("movie-search"), singleLine = true,
             label = { Text("Search for a movie") }, isError = state.queryError != null, supportingText = state.queryError?.let { e -> { Text(e) } },
@@ -128,5 +131,22 @@ private fun MovieTile(title: String, posterUrl: String?, selected: Boolean, onCl
         } else {
             AsyncImage(posterUrl, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.size(width = 110.dp, height = 165.dp), onError = { failed = true })
         }
+    }
+}
+
+/** Type a city, look it up, make it the default. Changing it clears the theatre, format, date, show and seat choices. */
+@Composable
+private fun CityPicker(state: CreateState, vm: CreateViewModel, onClose: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    // Closes itself once the lookup succeeded: the chip then shows the new city name.
+    val before = remember { state.draft.city }
+    LaunchedEffect(state.draft.city) { if (state.draft.city != before) onClose() }
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        OutlinedTextField(
+            text, { text = it }, Modifier.fillMaxWidth().testTag("city-input"), singleLine = true, label = { Text("City") },
+            isError = state.cityError != null, supportingText = state.cityError?.let { e -> { Text(e) } },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { vm.changeCity(text) }),
+        )
+        PrimaryButton(if (state.cityChanging) "Looking up…" else "Use this city", { vm.changeCity(text) }, Modifier.padding(top = 8.dp).testTag("city-apply"), enabled = !state.cityChanging && text.isNotBlank())
     }
 }

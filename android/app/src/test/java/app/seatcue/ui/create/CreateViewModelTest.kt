@@ -49,6 +49,9 @@ internal class FakeBackend : CreateBackend {
     val days = mutableMapOf<Pair<String, String>, List<Show>>()
     var created = mutableListOf<AlertSpec>()
     var syncs = 0
+    val dayCalls = mutableListOf<Pair<String, String>>()
+    var savedCity: City? = null
+    var cityError: String? = null
     var searches = 0
 
     override suspend fun defaultCity() = city
@@ -57,11 +60,14 @@ internal class FakeBackend : CreateBackend {
     override suspend fun movieDetails(city: City, eventCode: String) = MovieDetails(null, LocalDate.of(2025, 12, 12))
     override suspend fun editions(city: City, eventCode: String) = listOf(Edition("ET00100", "2D", "Telugu"), Edition("ET00101", "2D", "Hindi"))
     override suspend fun theatres(city: City) = TheatreList(theatres, false)
+    override suspend fun resolveCity(name: String): City { cityError?.let { throw IllegalArgumentException(it) }; return City(name, name.lowercase(), "X") }
+    override suspend fun setDefaultCity(city: City) { savedCity = city }
     override suspend fun theatreFormats(theatre: Theatre): Set<String> {
         if (theatre.code in failFormatsFor) throw TransientBmsException("down")
         return screenFormats.getValue(theatre.code)
     }
     override suspend fun venueDay(venueCode: String, date: String): VenueDay {
+        dayCalls += venueCode to date
         if (failDays) throw TransientBmsException("down")
         return VenueDay(venueCode, "Venue $venueCode", date, days[venueCode to date].orEmpty(), 0)
     }
@@ -111,6 +117,8 @@ class CreateViewModelTest {
 
     @Test fun pickedSeatsClearChips() = runTest(UnconfinedTestDispatcher()) {
         val vm = vm(FakeBackend())
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A")
+        vm.chooseShow(show("A", "20251213", "S1"))
         vm.toggleCentre(); vm.setCategory("Recliner"); vm.setRowRange("F", "H")
         assertTrue(vm.draft.centre)
         vm.togglePicked("G10")
@@ -205,8 +213,9 @@ class CreateViewModelTest {
         assertTrue(vm.state.value.isListed("DOLBY CINEMA"))
         assertFalse(vm.state.value.isListed("LASER"))
         b.failDays = true
-        vm.toggleDate(SUN)   // probing fails: no badge, no crash
-        assertFalse(vm.state.value.isListed("DOLBY CINEMA"))
+        vm.toggleDate(SUN)   // probing fails: no crash; Saturday's answer is cached, so its badge stays
+        assertTrue(vm.state.value.isListed("DOLBY CINEMA"))
+        assertFalse(vm.state.value.isListed("LASER"))
     }
 
     @Test fun timeChipsMapToWindowsAndBack() = runTest(UnconfinedTestDispatcher()) {
@@ -234,5 +243,92 @@ class CreateViewModelTest {
         assertTrue(vm.next()); assertTrue(vm.next()); assertTrue(vm.next())
         assertEquals(Step.REVIEW, vm.state.value.step)
         assertTrue(vm.back()); assertEquals(Step.SEATS, vm.state.value.step)
+    }
+
+    @Test fun changingShowClearsPickedSeats() = runTest(UnconfinedTestDispatcher()) {
+        val vm = vm(FakeBackend())
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A")
+        vm.chooseShow(show("A", "20251213", "S1")); vm.togglePicked("G10")
+        assertEquals(setOf("G10"), vm.draft.pickedSeatIds)
+        vm.chooseShow(show("A", "20251213", "S2"))
+        assertTrue(vm.draft.pickedSeatIds.isEmpty())
+        assertNull(vm.state.value.layout)
+        assertNull(vm.draft.toSpec()!!.seats.pickedSeatIds)
+    }
+
+    @Test fun nullingShowClearsPickedSeats() = runTest(UnconfinedTestDispatcher()) {
+        val actions = listOf<(CreateViewModel) -> Unit>(
+            { it.chooseShow(null) }, { it.toggleTheatre("B") }, { it.toggleDate(SUN) }, { it.toggleLanguage("Telugu") },
+            { it.selectFormat("LASER") }, { it.toggleTimeChip(TimeChip.EVENING) }, { it.anyLanguage() },
+        )
+        for (act in actions) {
+            val vm = vm(FakeBackend())
+            vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+            vm.chooseShow(show("A", "20251213", "S1")); vm.togglePicked("G10")
+            act(vm)
+            assertNull(vm.draft.fixedShow); assertTrue(vm.draft.pickedSeatIds.isEmpty())
+            vm.togglePicked("G11")   // no fixed show: nothing to pick on
+            assertTrue(vm.draft.pickedSeatIds.isEmpty())
+        }
+    }
+
+    @Test fun specNeverHasPickedSeatsWithoutFixedShow() {
+        val d = Draft(
+            city = CITY, movie = MOVIE, movieQuery = MOVIE.title, theatres = listOf(Theatre("A", "A", "")), dates = setOf(SAT),
+            pickedSeatIds = setOf("G10"), fixedShow = null,
+        )
+        assertNull(d.toSpec()!!.seats.pickedSeatIds)
+        assertEquals(setOf("G10"), d.copy(fixedShow = show("A", "20251213", "S1")).toSpec()!!.seats.pickedSeatIds)
+    }
+
+    @Test fun changingCityResetsDependentChoices() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend()
+        val vm = vm(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT); vm.selectFormat("LASER")
+        vm.chooseShow(show("A", "20251213", "S1")); vm.togglePicked("G10")
+        b.cityError = "Unknown city \"Zzz\""
+        vm.changeCity("Zzz")
+        assertEquals("Unknown city \"Zzz\"", vm.state.value.cityError)
+        assertEquals(CITY, vm.draft.city); assertNull(b.savedCity)
+        b.cityError = null
+        vm.changeCity("Mumbai")
+        val d = vm.draft
+        assertEquals("Mumbai", d.city!!.name); assertEquals("Mumbai", b.savedCity!!.name)
+        assertNull(d.movie); assertTrue(d.theatres.isEmpty()); assertTrue(d.dates.isEmpty())
+        assertNull(d.format); assertNull(d.fixedShow); assertTrue(d.pickedSeatIds.isEmpty())
+        assertTrue(vm.state.value.formats.isEmpty()); assertTrue(vm.state.value.listedShows.isEmpty())
+        assertNull(vm.state.value.cityError)
+        assertFalse(vm.state.value.theatresLoading)   // the new city's theatres were fetched
+    }
+
+    @Test fun probesAreDateMajorAndCached() = runTest(UnconfinedTestDispatcher()) {
+        assertEquals(listOf("A" to "d1", "B" to "d1", "A" to "d2", "B" to "d2"), probePairs(listOf("A", "B"), listOf("d1", "d2")))
+        val b = FakeBackend()
+        val vm = vm(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        assertEquals(listOf("A" to "20251213"), b.dayCalls.takeLast(1))
+        b.dayCalls.clear()
+        vm.toggleDate(SUN); vm.toggleDate(SUN); vm.toggleDate(SUN)   // on, off, on: only the first Sunday fetch hits the network
+        assertEquals(listOf("A" to "20251214"), b.dayCalls)
+        b.dayCalls.clear()
+        vm.runReviewCheck()   // everything it needs is cached
+        assertTrue(b.dayCalls.isEmpty())
+        assertEquals(ReviewCheck.None, vm.state.value.review)
+    }
+
+    @Test fun partialProbeIsReported() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend()
+        val vm = vm(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleTheatre("B"); vm.toggleTheatre("C")
+        (0L..4L).forEach { vm.toggleDate(SAT.plusDays(it)) }   // 3 theatres x 5 dates = 15 theatre-dates
+        assertEquals(Coverage(12, 15), vm.state.value.listedCoverage)
+        vm.runReviewCheck()
+        assertEquals(ReviewCheck.None, vm.state.value.review)
+        assertEquals(Coverage(12, 15), vm.state.value.reviewCoverage)
+        // The cut falls on the last date: the first four dates are fully checked.
+        assertTrue(b.dayCalls.none { it.second == "20251217" } || b.dayCalls.count { it.second == "20251217" } < 3)
+        vm.toggleDate(SAT.plusDays(4)); vm.toggleDate(SAT.plusDays(3))   // 9 theatre-dates: complete
+        vm.runReviewCheck()
+        assertNull(vm.state.value.reviewCoverage); assertNull(vm.state.value.listedCoverage)
     }
 }

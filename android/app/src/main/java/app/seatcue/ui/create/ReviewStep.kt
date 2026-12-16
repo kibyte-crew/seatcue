@@ -33,8 +33,15 @@ fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
         SectionLabel("Right now")
         when (val r = state.review) {
             ReviewCheck.Idle, ReviewCheck.Checking -> SkeletonCard(Modifier.testTag("skeleton"))
-            is ReviewCheck.Live -> Text(if (r.shows == 1) "1 show live right now" else "${r.shows} shows live right now", color = t.accent, fontSize = 16.sp, modifier = Modifier.testTag("review-check"))
-            ReviewCheck.None -> Text("No shows yet, we'll keep checking", color = t.text, fontSize = 16.sp, modifier = Modifier.testTag("review-check"))
+            is ReviewCheck.Live -> Text(
+                (if (r.shows == 1) "1 show live right now" else "${r.shows} shows live right now") +
+                    (state.reviewCoverage?.let { " (${it.checked} of ${it.total} theatre-dates checked)" } ?: ""),
+                color = t.accent, fontSize = 16.sp, modifier = Modifier.testTag("review-check"),
+            )
+            ReviewCheck.None -> Text(
+                state.reviewCoverage?.let { "No shows yet in the ${it.checked} theatre-dates checked (of ${it.total}) — we'll keep checking" } ?: "No shows yet, we'll keep checking",
+                color = t.text, fontSize = 16.sp, modifier = Modifier.testTag("review-check"),
+            )
             ReviewCheck.Failed -> Text("Couldn't check now, we'll keep trying", color = t.warning, fontSize = 16.sp, modifier = Modifier.testTag("review-check"))
         }
         Text("If BookMyShow is down, the alert is saved and keeps checking", Modifier.padding(top = 8.dp), color = t.muted, fontSize = 13.sp)
