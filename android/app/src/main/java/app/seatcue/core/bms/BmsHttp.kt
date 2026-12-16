@@ -93,13 +93,16 @@ class BmsHttp(
      * it skips the family backoff wait but still respects the 1 s spacing. Only the final outcome is recorded for
      * backoff: success resets it, a 403 or a rejected body counts as one 403.
      */
-    suspend fun <T> fetchBms(url: String, family: Family, makeHeaders: (full: Boolean) -> Headers, parse: (String) -> T): T =
-        fetchBmsWith(family, makeHeaders, parse) { headers, skip -> execute(family, getRequest(url, headers), skip, record = false) }
+    suspend fun <T> fetchBms(
+        url: String, family: Family, makeHeaders: (full: Boolean) -> Headers, waitForBackoff: Boolean = true, parse: (String) -> T,
+    ): T = fetchBmsWith(family, makeHeaders, parse) { headers, skip -> execute(family, getRequest(url, headers), skip, record = false, waitForBackoff) }
 
     /** [fetchBms] for a form POST. */
     suspend fun <T> fetchBmsForm(
-        url: String, body: String, family: Family, makeHeaders: (full: Boolean) -> Headers, parse: (String) -> T,
-    ): T = fetchBmsWith(family, makeHeaders, parse) { headers, skip -> execute(family, postRequest(url, body, headers), skip, record = false) }
+        url: String, body: String, family: Family, makeHeaders: (full: Boolean) -> Headers, waitForBackoff: Boolean = true, parse: (String) -> T,
+    ): T = fetchBmsWith(family, makeHeaders, parse) { headers, skip ->
+        execute(family, postRequest(url, body, headers), skip, record = false, waitForBackoff)
+    }
 
     private suspend fun <T> fetchBmsWith(
         family: Family,
@@ -112,6 +115,8 @@ class BmsHttp(
         for (attempt in 0..1) {
             val body = try {
                 send(makeHeaders(attempt == 1), attempt == 1)
+            } catch (e: BackingOffException) {
+                throw e   // nothing was sent: no retry, and not another 403 for the backoff
             } catch (e: TransientBmsException) {
                 if (e.httpStatus != 403) {
                     queue.onResult(family, e.httpStatus)
@@ -141,8 +146,8 @@ class BmsHttp(
         Request.Builder().url(url).headers(headers)
             .post(body.toRequestBody("application/x-www-form-urlencoded".toMediaType())).build()
 
-    private suspend fun execute(family: Family, request: Request, skipBackoff: Boolean, record: Boolean): String =
-        queue.run(family, skipBackoff) {
+    private suspend fun execute(family: Family, request: Request, skipBackoff: Boolean, record: Boolean, waitForBackoff: Boolean = true): String =
+        queue.run(family, skipBackoff, waitForBackoff) {
             val response = try {
                 call(client.newCall(request))
             } catch (e: IOException) {

@@ -1,8 +1,12 @@
 package app.seatcue.core.bms
 
+import app.seatcue.core.model.TransientBmsException
 import kotlinx.coroutines.sync.Mutex
 
 enum class Family { SEAT_LAYOUT, BYVENUE, LOOKUP, PAGE }
+
+/** A request refused up front because its family is in a 403 backoff and the caller chose not to wait (httpStatus 403). */
+class BackingOffException : TransientBmsException("backing off", 403)
 
 /** Seat polling interval stretched so that `watchedShows` shows stay within 10 requests per minute. */
 fun seatIntervalMs(baseMs: Long, watchedShows: Int): Long = maxOf(baseMs, watchedShows * 6000L)
@@ -25,20 +29,26 @@ class RequestQueue(
 
     /**
      * Runs [block] serially. [skipBackoff] is for a retry that must not wait out the family's backoff (it still
-     * respects the spacing).
+     * respects the spacing). With [waitForBackoff] false a family that is backed off fails at once with
+     * [BackingOffException] instead of sleeping: the watch loop must not stall behind one blocked endpoint while
+     * another family's polls are due. A refusal never sleeps and leaves the request spacing alone.
      */
-    suspend fun <T> run(family: Family, skipBackoff: Boolean = false, block: suspend () -> T): T {
+    suspend fun <T> run(family: Family, skipBackoff: Boolean = false, waitForBackoff: Boolean = true, block: suspend () -> T): T {
         while (true) {
             // Wait out the family's backoff without holding the spacing lock (other families keep flowing).
             while (!skipBackoff) {
                 val wait = remainingBackoff(family)
                 if (wait <= 0) break
+                if (!waitForBackoff) throw BackingOffException()
                 sleeper(wait)
             }
             spacing.lock()
             try {
                 // A request that ran while we queued may have renewed the backoff: go back to waiting.
-                if (!skipBackoff && remainingBackoff(family) > 0) continue
+                if (!skipBackoff && remainingBackoff(family) > 0) {
+                    if (!waitForBackoff) throw BackingOffException()
+                    continue
+                }
                 lastStart?.let { last ->
                     val gap = last + MIN_SPACING_MS - clock()
                     if (gap > 0) sleeper(gap)

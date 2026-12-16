@@ -131,6 +131,31 @@ class BmsHttpTest {
         assertEquals(30_000L, queue.backoffMs(Family.SEAT_LAYOUT))
     }
 
+    @Test fun engineCallsFailFastDuringBackoff() {
+        queue.onResult(Family.BYVENUE, 403)
+        queue.onResult(Family.SEAT_LAYOUT, 403)
+        val http = BmsHttp(redirected(), queue)
+        val e1 = assertThrows(TransientBmsException::class.java) {
+            runBlocking { venueShowsApi(http, waitForBackoff = false).day("ALUC", "20261216") }
+        }
+        val e2 = assertThrows(TransientBmsException::class.java) {
+            runBlocking { seatLayoutApi(http, waitForBackoff = false).layout("ALUC", "8083") }
+        }
+        assertEquals(403, e1.httpStatus); assertEquals(403, e2.httpStatus)
+        assertEquals("no request, and no retry with full headers", 0, server.requestCount)
+        assertEquals("nothing slept", 0L, now)
+        assertEquals("a refusal is not another 403", 30_000L, queue.backoffMs(Family.BYVENUE))
+        assertEquals(30_000L, queue.backoffMs(Family.SEAT_LAYOUT))
+    }
+
+    @Test fun lookupStyleCallsStillWaitOutTheBackoff() {
+        queue.onResult(Family.BYVENUE, 403)
+        respond(200, """{"ShowDetails":[]}""")
+        runBlocking { venueShowsApi(BmsHttp(redirected(), queue)).day("ALUC", "20261216") }   // default: waits
+        assertEquals(30_000L, now)
+        assertEquals(1, server.requestCount)
+    }
+
     @Test fun headersMatchNodeValues() {
         val api = BmsHeaders.api("HYD", full = false, regionSlug = "hyderabad")
         assertEquals("HYD", api["x-region-code"]); assertEquals("hyderabad", api["x-region-slug"])

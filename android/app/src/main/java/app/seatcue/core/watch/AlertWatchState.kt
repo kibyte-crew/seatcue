@@ -21,4 +21,8 @@ import kotlinx.serialization.Serializable
     /** "<venue>:<session>" of every show whose first seat match has already rung, kept for the alert's lifetime (only the first match per show rings). */
     val alarmedShowKeys: Set<String> = emptySet(),
     /** "<venue>:<session>" -> consecutive successful Stage 1 polls that did not list a known show; at 3 the show is dropped. */
-    val absentPolls: Map<String, Int> = emptyMap())
+    val absentPolls: Map<String, Int> = emptyMap(),
+    /** When the last Stage 1 batch (every live S1 sub-watch, polled together) began; null before the first. Stage 1 is next due `stage1BatchAt + stage1 interval`. */
+    val stage1BatchAt: Long? = null,
+    /** Same for Stage 2 (every watched show's seats); null until a seat batch has run. */
+    val stage2BatchAt: Long? = null)

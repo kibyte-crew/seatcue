@@ -48,7 +48,7 @@ class WatchService : Service() {
             return START_NOT_STICKY
         }
         wake.passStarted()   // from now until the first pass takes over, e.g. after an alarm woke the phone
-        if (job == null) job = appGraph.appScope.launch { drive() } else pokes.trySend(Unit)
+        if (job?.isActive != true) job = appGraph.appScope.launch { drive() } else pokes.trySend(Unit)   // a dead driver is replaced
         return START_STICKY   // if the system kills the process it brings the service back
     }
 
@@ -89,6 +89,7 @@ class WatchService : Service() {
         val last = lastResult
         val notification = OngoingNotification.build(
             this, last?.activeCount?.takeIf { it > 0 } ?: startCount, last?.failingCount ?: 0, last?.lastCheckAtMs,
+            stoppedCount = last?.stoppedCount ?: 0,
         )
         ServiceCompat.startForeground(this, OngoingNotification.ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
     }

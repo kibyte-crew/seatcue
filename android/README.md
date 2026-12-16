@@ -43,19 +43,25 @@ watch the notification's "Last check HH:mm", which moves on every poll.
 How the watch stays awake (so you know what to expect):
 
 - Seat watching (any alert has watched shows): one partial wake lock `SeatCue:watch` is held the whole time (renewed each pass).
+  A watchdog alarm is armed a minute after the planned next wake and re-armed by every pass, so it only fires if the service's
+  loop or process died; it then restarts the service.
 - Stage 1 only: the wake lock is released between passes and an exact `RTC_WAKEUP` alarm (`AlarmReceiver`) brings the service
   back; the service's own timer is the normal path when the phone is not dozing. In Doze the alarm is rate-limited by Android
   (roughly one per 9 minutes), so a 5-minute Stage 1 poll can be late there. That is expected.
+- After a reboot the watch resumes only after the first unlock: the database lives in credential-encrypted storage, so
+  `BOOT_COMPLETED` (which Android delivers after unlock) is the earliest it can read the alerts. Until then nothing is watched.
+- The notification names alerts that need a look: "Watching 3 alerts · 1 failing · 1 stopped" (failing: a part failed 5 polls
+  in a row, even behind a match; stopped: every part gave up, see the alert card).
 
 | # | Check | How | Expect | Result |
 |---|-------|-----|--------|--------|
-| 1 | Foreground, ongoing notification | Create an alert, open the app | Ongoing "Watching 1 alert" notification, "Last check HH:mm" updates; not swipeable | |
+| 1 | Foreground, ongoing notification | Create an alert, open the app | Ongoing "Watching 1 alert" notification, "Last check HH:mm" updates. On Android 14+ the user can swipe it away; the next pass posts it again (check this) | |
 | 2 | Stage 1, screen off | Stage 1-only alert, screen off 30 min | "Last check" kept moving about every 5 min; `adb shell dumpsys alarm \| grep -B2 -A6 app.seatcue` shows an `RTC_WAKEUP` alarm; `adb shell dumpsys power \| grep SeatCue` shows no held lock between passes | |
 | 3 | Seat watching, screen off | Alert with a fixed future show, screen off 30 min | Polls about every 60 s the whole time; `dumpsys power \| grep SeatCue:watch` shows the lock held | |
 | 4 | Doze | `adb shell dumpsys battery unplug`, `adb shell dumpsys deviceidle force-idle`, wait 20 min, then `dumpsys deviceidle unforce` and `dumpsys battery reset` | Polls continue (may be delayed, Stage 1 by up to ~10 min); nothing missed once out of Doze | |
-| 5 | Reboot | `adb reboot`, unlock, do not open the app | Within ~1 min the ongoing notification is back and `adb shell dumpsys activity services app.seatcue` lists `WatchService` | |
+| 5 | Reboot | `adb reboot`, unlock (watching starts only after the first unlock), do not open the app | Within ~1 min of unlocking the ongoing notification is back and `adb shell dumpsys activity services app.seatcue` lists `WatchService` | |
 | 6 | App update | With the service running: `./gradlew installDebug` (don't open the app) | Service is back after the install (`MY_PACKAGE_REPLACED`); if Android refuses to start it from that broadcast, `ForegroundServiceStartNotAllowedException` is in logcat: note the Android version | |
-| 7 | Process killed | `adb shell pidof app.seatcue`, then `adb shell kill <pid>` | Service comes back by itself (sticky restart, or the alarm in Stage 1 mode) | |
+| 7 | Process killed | `adb shell pidof app.seatcue`, then `adb shell kill <pid>` | Service comes back by itself (sticky restart, or the alarm: at the due time in Stage 1 mode, within about 2 minutes via the watchdog while seat watching) | |
 | 8 | Force-stop | `adb shell am force-stop app.seatcue` | Watching stops and stays stopped (Android's rule); opening the app starts it again | |
 | 9 | No active alerts | Pause or delete the last alert | Notification disappears and `dumpsys activity services app.seatcue` shows no `WatchService` (paused and ended alerts count as inactive); resuming one brings it back | |
 | 10 | Failing label | Airplane mode for ~10 min with an alert active | Title becomes "Watching N alerts · 1 failing" after 5 failed polls, recovers when the network is back | |

@@ -8,6 +8,7 @@ import app.seatcue.core.model.SeatPreference
 import app.seatcue.core.model.Show
 import app.seatcue.core.model.TransientBmsException
 import app.seatcue.core.watch.AlertWatchState
+import app.seatcue.core.watch.SubWatchState
 import app.seatcue.core.watch.WatchEngine
 import app.seatcue.core.watch.WatchedShowState
 import app.seatcue.data.StoredAlert
@@ -59,8 +60,8 @@ private class FakeStore(private val journal: MutableList<String>) : AlertStore {
     }
 }
 
-private fun spec(venue: String, dates: List<String> = listOf("20261216"), fixed: Show? = null) =
-    AlertSpec("hyderabad", "HYD", "avengers", "Avengers", null, null, emptySet(), listOf(venue), dates, emptyList(), fixed,
+private fun spec(venue: String, dates: List<String> = listOf("20261216"), fixed: Show? = null, venues: List<String> = listOf(venue)) =
+    AlertSpec("hyderabad", "HYD", "avengers", "Avengers", null, null, emptySet(), venues, dates, emptyList(), fixed,
         SeatPreference(2, false, null, false, null, null, true), "ET1")
 
 private fun show(venue: String, session: String, startsAt: LocalDateTime = LocalDateTime.of(2026, 12, 16, 20, 30)) =
@@ -83,12 +84,18 @@ private class Rig(retryMs: Long = 5 * MIN) {
     val totalsSeen = ArrayList<Int>()
     val failDispatchFor = HashSet<Long>()
     var explodeOnTick = 0
+    /** How long each listing fetch takes on [clock]; the real queue spaces requests >= 1 s apart, so polls complete staggered. */
+    var venueCallTakes = 0L
     var explodeWith: Throwable = IllegalStateException("boom")
     private var ticks = 0
     private val loop: WatchLoop
 
     private val engine = WatchEngine(
-        VenueShowsApi { url -> venueCalls += url.substringAfter("venueCode="); """{"ShowDetails":[]}""" },
+        VenueShowsApi { url ->
+            venueCalls += url.substringAfter("venueCode=")
+            clock.at = clock.at.plusMillis(venueCallTakes)
+            """{"ShowDetails":[]}"""
+        },
         SeatLayoutApi { throw TransientBmsException("no layout in this test") },
         clock, { 60_000 }, { 5 * MIN },
         { if (++ticks == explodeOnTick) throw explodeWith; loop.totalWatchedShows.also { totalsSeen += it } },
@@ -274,14 +281,36 @@ class WatchLoopTest {
         assertEquals(Long.MAX_VALUE, never.nextWakeAtMs)
     }
 
+    /** What the engine leaves behind for an alert whose Stage 1 batch began [agoMs] before [NOW_MS] and lasted a few seconds. */
+    private fun midCycle(id: Long, venue: String, agoMs: Long) = AlertWatchState(
+        id, nextDueAtMs = NOW_MS - agoMs + 5 * MIN, stage1BatchAt = NOW_MS - agoMs,
+        subWatches = mapOf("S1:$venue:20261216" to SubWatchState("S1:$venue:20261216", lastCheckedAt = NOW_MS - agoMs + 1_000)),
+    )
+
     @Test fun coalescesDueWithin2s() = runTest {
         val r = Rig()
-        r.add(1, spec("V1"))                                                       // due now
-        r.add(2, spec("V2"), AlertWatchState(2, nextDueAtMs = NOW_MS + 2_000))      // due within 2 s: ticked in the same pass
-        r.add(3, spec("V3"), AlertWatchState(3, nextDueAtMs = NOW_MS + 2_001))      // just outside the window
+        r.add(1, spec("V1"))                                  // due now
+        r.add(2, spec("V2"), midCycle(2, "V2", 5 * MIN - 2_000))   // due in 2 s: ticked in the same pass
+        r.add(3, spec("V3"), midCycle(3, "V3", 5 * MIN - 2_001))   // just outside the window
         val result = r.runOnce()
-        assertEquals(listOf("V1", "V2"), r.venueCalls)
-        assertEquals(NOW_MS + 2_001, result.nextWakeAtMs)   // the next wake never lies in the past, nor is it padded
+        assertEquals("alerts 1 and 2 were ticked, 3 was not", 2, r.totalsSeen.size)
+        // The engine's own due check stays strict: alert 2 is looked at but its poll waits for its own due time.
+        assertEquals(listOf("V1"), r.venueCalls)
+        assertEquals(NOW_MS + 2_000, result.nextWakeAtMs)
+    }
+
+    @Test fun oneWakePerCycle() = runTest {
+        val r = Rig()
+        r.venueCallTakes = 1_000   // polls complete 1 s apart, as the request queue spaces them
+        r.add(1, spec("V1", venues = listOf("V1", "V2", "V3")))
+        var result = r.runOnce()
+        repeat(3) {
+            assertEquals("each pass polls all three theatres", 3 * (it + 1), r.venueCalls.size)
+            r.clock.at = Instant.ofEpochMilli(result.nextWakeAtMs)   // the very next wake, not a later one
+            result = r.runOnce()
+        }
+        assertEquals("exactly one pass per Stage 1 cycle: 4 passes, 3 polls each", 12, r.venueCalls.size)
+        assertEquals(NOW_MS + 4 * 5 * MIN, result.nextWakeAtMs)
     }
 
     @Test fun seatWatchingFlag() = runTest {
@@ -295,6 +324,24 @@ class WatchLoopTest {
         assertTrue(result.seatWatching)
         assertEquals(1, r.store.states.getValue(2).watchedShows.size)
         assertEquals(NOW_MS + 5 * MIN + 60_000, result.nextWakeAtMs)   // the seat interval is the sooner wake
+    }
+
+    @Test fun failingAndStoppedCounts() = runTest {
+        val r = Rig()
+        fun sub(venue: String, failures: Int, stopped: Boolean = false) =
+            mapOf("S1:$venue:20261216" to SubWatchState("S1:$venue:20261216", consecutiveFailures = failures, stopped = stopped))
+        fun add(id: Long, status: AlertStatus, subs: Map<String, SubWatchState> = emptyMap()) =
+            r.add(id, spec("V$id"), AlertWatchState(id, nextDueAtMs = NOW_MS + MIN, status = status, subWatches = subs))
+        add(1, AlertStatus.FAILING)
+        add(2, AlertStatus.STOPPED)
+        add(3, AlertStatus.MATCH_FOUND, sub("V3", failures = 5))                  // a match, and a part of it failing for 5 polls
+        add(4, AlertStatus.WATCHING_SEATS, sub("V4", failures = 4))               // not yet
+        add(5, AlertStatus.MATCH_FOUND, sub("V5", failures = 5, stopped = true))   // a part that stopped for good is not "failing"
+        add(6, AlertStatus.WAITING_FOR_SHOWS)
+        val result = r.runOnce()
+        assertEquals(6, result.activeCount)
+        assertEquals("FAILING, and a live sub-watch at 5 failures behind a match", 2, result.failingCount)
+        assertEquals("STOPPED", 1, result.stoppedCount)
     }
 
     @Test fun failingAndLastCheckComeFromStates() = runTest {

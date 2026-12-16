@@ -1,5 +1,6 @@
 package app.seatcue.core.bms
 
+import app.seatcue.core.model.TransientBmsException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -75,6 +76,47 @@ class RequestQueueTest {
         assertFalse(seatDone)
         advanceTimeBy(29_000); runCurrent()
         assertTrue(seatDone)
+    }
+
+    @Test fun noWaitFailsFastDuringBackoff() = runTest {
+        val q = queue()
+        q.onResult(Family.SEAT_LAYOUT, 403)
+        var ran = false
+        val e = try {
+            q.run(Family.SEAT_LAYOUT, waitForBackoff = false) { ran = true }
+            null
+        } catch (e: TransientBmsException) { e }
+        assertEquals("fails at once instead of sleeping out the 30 s", 0L, currentTime)
+        assertFalse(ran)
+        assertEquals(403, e!!.httpStatus)
+        assertEquals("backing off", e.message)
+        assertEquals("a refused call is not another 403", 30_000L, q.backoffMs(Family.SEAT_LAYOUT))
+
+        // The spacing lock is untouched: another family still goes straight through, at the same instant.
+        var other = -1L
+        q.run(Family.BYVENUE, waitForBackoff = false) { other = currentTime }
+        assertEquals(0L, other)
+        // And once the backoff is over the same call runs.
+        advanceTimeBy(30_000)
+        q.run(Family.SEAT_LAYOUT, waitForBackoff = false) { ran = true }
+        assertTrue(ran)
+    }
+
+    @Test fun noWaitCallQueuedBehindARenewedBackoffFailsToo() = runTest {
+        // It got past the first check, then waited for the spacing lock while someone else's 403 renewed the backoff.
+        val q = queue()
+        var failed: TransientBmsException? = null
+        launch { q.run(Family.LOOKUP) { q.onResult(Family.LOOKUP, 403) } }
+        launch {
+            try { q.run(Family.LOOKUP, waitForBackoff = false) { } } catch (e: TransientBmsException) { failed = e }
+        }
+        advanceTimeBy(5_000); runCurrent()
+        assertEquals(403, failed?.httpStatus)
+        // and the lock was released: a later request is not stuck behind it
+        var later = false
+        launch { q.run(Family.BYVENUE) { later = true } }
+        advanceTimeBy(1_000); runCurrent()
+        assertTrue(later)
     }
 
     @Test fun queuedWaitersRespectRenewedBackoff() = runTest {

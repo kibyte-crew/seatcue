@@ -32,10 +32,9 @@ class WatchDriver(
             } catch (e: Exception) {
                 // Most likely the database. Not being able to read the alerts is not "no alerts": keep going, try again soon.
                 log("Pass failed (${e.javaClass.simpleName}: ${e.message}); trying again in ${ERROR_RETRY_MS / 1000}s")
-                LoopResult(
-                    maxOf(1, last?.activeCount ?: 0), now() + ERROR_RETRY_MS, last?.seatWatching ?: false,
-                    maxOf(1, last?.failingCount ?: 0), last?.lastCheckAtMs,
-                )
+                (last ?: LoopResult(1, 0, false, 0, null)).let {
+                    it.copy(activeCount = maxOf(1, it.activeCount), nextWakeAtMs = now() + ERROR_RETRY_MS, failingCount = maxOf(1, it.failingCount))
+                }
             }
             last = result
             onPassEnd(result)

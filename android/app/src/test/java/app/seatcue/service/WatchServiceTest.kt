@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.seatcue.TestApp
 import app.seatcue.appGraph
 import app.seatcue.quietSpec
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,6 +62,17 @@ class WatchServiceTest {
         runBlocking { repo.create(quietSpec()) }   // the user added an alert; the UI syncs, which restarts the service
         controller.startCommand(0, 2)
         assertEquals("Watching 2 alerts", shadowOf(controller.get()).lastForegroundNotification.titleText)
+        controller.destroy()
+    }
+
+    @Test fun deadDriverRestartsOnStart() {
+        runBlocking { repo.create(quietSpec()) }
+        val controller = start(count = 1)
+        // The driver coroutine dies (cancelled here; any escaped Error would do the same). The service is still "running".
+        app.appGraph.appScope.coroutineContext[Job]!!.children.forEach { it.cancel() }
+        runBlocking { repo.create(quietSpec()) }
+        controller.startCommand(0, 2)   // what the alarm watchdog, the UI or boot does
+        assertEquals("a new driver looked again, not just poked the dead one", "Watching 2 alerts", shadowOf(controller.get()).lastForegroundNotification.titleText)
         controller.destroy()
     }
 

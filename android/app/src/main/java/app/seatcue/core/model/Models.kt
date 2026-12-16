@@ -43,6 +43,6 @@ object TimeChips {
                      val eventCode: String? = null)
 
 class FatalBmsException(message: String) : Exception(message)   // retrying won't help
-class TransientBmsException(message: String, val httpStatus: Int? = null) : Exception(message)
+open class TransientBmsException(message: String, val httpStatus: Int? = null) : Exception(message)
 
 @Serializable enum class AlertStatus { WAITING_FOR_SHOWS, WATCHING_SEATS, MATCH_FOUND, PAUSED, FAILING, STOPPED, ENDED }

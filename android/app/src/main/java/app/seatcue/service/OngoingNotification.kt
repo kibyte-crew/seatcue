@@ -17,27 +17,34 @@ object OngoingNotification {
     const val ID = 1
     private val HH_MM = DateTimeFormatter.ofPattern("HH:mm")
 
-    /** [activeCount] is null when it is not known yet (the system restarted the service). */
-    fun title(activeCount: Int?, failingCount: Int): String {
+    /**
+     * [activeCount] is null when it is not known yet (the system restarted the service). Alerts that need a look are named
+     * so that a healthy-looking "Watching 3 alerts" never hides one that has given up.
+     */
+    fun title(activeCount: Int?, failingCount: Int, stoppedCount: Int = 0): String {
         val watching = when (activeCount) {
             null -> "Watching alerts"
             1 -> "Watching 1 alert"
             else -> "Watching $activeCount alerts"
         }
-        return if (failingCount > 0) "$watching · $failingCount failing" else watching
+        return listOfNotNull(
+            watching, "$failingCount failing".takeIf { failingCount > 0 }, "$stoppedCount stopped".takeIf { stoppedCount > 0 },
+        ).joinToString(" · ")
     }
 
     fun text(lastCheckAtMs: Long?, zone: ZoneId): String =
         if (lastCheckAtMs == null) "Starting…" else "Last check ${HH_MM.format(Instant.ofEpochMilli(lastCheckAtMs).atZone(zone))}"
 
-    fun build(context: Context, activeCount: Int?, failingCount: Int, lastCheckAtMs: Long?, zone: ZoneId = ZoneId.systemDefault()): Notification {
+    fun build(
+        context: Context, activeCount: Int?, failingCount: Int, lastCheckAtMs: Long?, zone: ZoneId = ZoneId.systemDefault(), stoppedCount: Int = 0,
+    ): Notification {
         val openApp = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return NotificationCompat.Builder(context, Channels.WATCHING)
             .setSmallIcon(R.drawable.ic_stat_watch)
-            .setContentTitle(title(activeCount, failingCount))
+            .setContentTitle(title(activeCount, failingCount, stoppedCount))
             .setContentText(text(lastCheckAtMs, zone))
             .setContentIntent(openApp)
             .setOngoing(true)

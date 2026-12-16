@@ -62,7 +62,7 @@ class LookupApi(
         }) { parse(json(it)) }
 
     private suspend fun <T> page(url: String, parse: (String) -> T): T =
-        http.fetchBms(url, Family.PAGE, { BmsHeaders.page(it) }, parse)
+        http.fetchBms(url, Family.PAGE, { BmsHeaders.page(it) }, parse = parse)
 
     // ---- Cities ----
 

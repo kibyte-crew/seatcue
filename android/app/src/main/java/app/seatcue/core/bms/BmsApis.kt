@@ -16,9 +16,9 @@ private fun requireJsonObject(body: String): String {
     return body
 }
 
-fun seatLayoutApi(http: BmsHttp): SeatLayoutApi =
+fun seatLayoutApi(http: BmsHttp, waitForBackoff: Boolean = true): SeatLayoutApi =
     SeatLayoutApi { body ->
-        http.fetchBmsForm(BMS_URL, body, Family.SEAT_LAYOUT, { BmsHeaders.seatLayout() }, ::requireJsonObject)
+        http.fetchBmsForm(BMS_URL, body, Family.SEAT_LAYOUT, { BmsHeaders.seatLayout() }, waitForBackoff, ::requireJsonObject)
     }
 
 /** byvenue sends no headers at first, and the full api headers on the retry (venueHeaders in bmsapi.js). */
@@ -26,7 +26,7 @@ internal fun venueHeaders(full: Boolean): Headers =
     if (full) BmsHeaders.api(DEFAULT_REGION_CODE, true, DEFAULT_REGION_SLUG) else Headers.EMPTY
 
 /** [baseUrl] is the site root; tests and LookupApi point it at their own server. */
-fun venueShowsApi(http: BmsHttp, baseUrl: String = PROD_BASE_URL): VenueShowsApi =
+fun venueShowsApi(http: BmsHttp, baseUrl: String = PROD_BASE_URL, waitForBackoff: Boolean = true): VenueShowsApi =
     VenueShowsApi(baseUrl.trimEnd('/') + BYVENUE_PATH) { url ->
-        http.fetchBms(url, Family.BYVENUE, ::venueHeaders, ::requireJsonObject)
+        http.fetchBms(url, Family.BYVENUE, ::venueHeaders, waitForBackoff, ::requireJsonObject)
     }

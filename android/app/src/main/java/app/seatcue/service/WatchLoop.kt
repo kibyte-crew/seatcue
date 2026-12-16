@@ -2,6 +2,7 @@ package app.seatcue.service
 
 import app.seatcue.core.model.AlertStatus
 import app.seatcue.core.watch.AlertWatchState
+import app.seatcue.core.watch.FAILING_AFTER
 import app.seatcue.core.watch.WatchEngine
 import app.seatcue.core.watch.WatchEvent
 import app.seatcue.data.StoredAlert
@@ -24,9 +25,12 @@ fun interface EventSink { suspend fun dispatch(alert: StoredAlert, events: List<
 /**
  * What one pass left behind, for the service. [nextWakeAtMs] is [Long.MAX_VALUE] when nothing is scheduled; [activeCount]
  * does not include alerts that ended or were dropped during the pass; [seatWatching] means some alert has watched shows.
+ * The alerts that need a look: [failingCount] (status FAILING, a live part that failed 5 polls in a row even behind a
+ * match, or a tick that threw) and [stoppedCount] (status STOPPED: every part gave up).
  */
 data class LoopResult(
     val activeCount: Int, val nextWakeAtMs: Long, val seatWatching: Boolean, val failingCount: Int, val lastCheckAtMs: Long?,
+    val stoppedCount: Int = 0,
 )
 
 /**
@@ -66,13 +70,18 @@ class WatchLoop(
         var nextWake = Long.MAX_VALUE
         var seatWatching = false
         var failing = 0
+        var stopped = 0
         var lastCheck: Long? = null
         fun checked(state: AlertWatchState?) { state?.lastCheckedAt?.let { lastCheck = maxOf(lastCheck ?: it, it) } }
-        fun count(state: AlertWatchState?, dueAt: Long, isFailing: Boolean) {
+        fun count(state: AlertWatchState?, dueAt: Long, tickFailed: Boolean) {
             active++
             nextWake = minOf(nextWake, dueAt)
             if (state != null && state.watchedShows.isNotEmpty()) seatWatching = true
-            if (isFailing) failing++
+            when {
+                tickFailed -> failing++
+                state?.status == AlertStatus.STOPPED -> stopped++
+                state != null && (state.status == AlertStatus.FAILING || state.subWatches.values.any { !it.stopped && it.consecutiveFailures >= FAILING_AFTER }) -> failing++
+            }
             checked(state)
         }
 
@@ -84,21 +93,21 @@ class WatchLoop(
             val due = if (retry != null) retry <= now + COALESCE_MS
             else state == null || state.status == AlertStatus.ENDED || state.nextDueAtMs <= now + COALESCE_MS
             if (!due) {
-                count(state, retry ?: state!!.nextDueAtMs, retry != null || state?.status == AlertStatus.FAILING)
+                count(state, retry ?: state!!.nextDueAtMs, tickFailed = retry != null)
                 continue
             }
             when (val outcome = tickAndStore(alert, state)) {
                 is Outcome.Stored -> {
                     retryAt.remove(alert.id)
                     if (outcome.ended) checked(outcome.state)
-                    else count(outcome.state, outcome.state.nextDueAtMs, outcome.state.status == AlertStatus.FAILING)
+                    else count(outcome.state, outcome.state.nextDueAtMs, tickFailed = false)
                 }
                 Outcome.Dropped -> retryAt.remove(alert.id)
-                is Outcome.Failed -> { retryAt[alert.id] = outcome.retryAt; count(state, outcome.retryAt, true) }
+                is Outcome.Failed -> { retryAt[alert.id] = outcome.retryAt; count(state, outcome.retryAt, tickFailed = true) }
             }
         }
         // Never in the past: an alert that came due while the pass was running is picked up by an immediate next pass.
-        LoopResult(active, if (nextWake == Long.MAX_VALUE) nextWake else maxOf(clock.millis(), nextWake), seatWatching, failing, lastCheck)
+        LoopResult(active, if (nextWake == Long.MAX_VALUE) nextWake else maxOf(clock.millis(), nextWake), seatWatching, failing, lastCheck, stopped)
     }
 
     private sealed interface Outcome {

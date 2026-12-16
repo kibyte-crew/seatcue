@@ -65,7 +65,9 @@ class AppGraph(
     }
 
     private val engine = WatchEngine(
-        venueShowsApi(http), seatLayoutApi(http), clock,
+        // The engine never sleeps out a 403 backoff inside a pass (that would hold up the other endpoint's polls); a backed-off
+        // endpoint just fails that poll, and the next pass tries again. Lookups and the UI keep waiting.
+        venueShowsApi(http, waitForBackoff = false), seatLayoutApi(http, waitForBackoff = false), clock,
         seatBaseMs = { intervals.value.seatMs },
         stage1Ms = { intervals.value.stage1Ms },
         totalWatchedShows = { loop.totalWatchedShows },

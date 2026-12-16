@@ -18,6 +18,9 @@ fun exactAlarmsAllowed(context: Context): Boolean =
  * battery; the service's own timer remains the normal path when the phone is not dozing. Without exact-alarm permission the
  * alarm is an inexact one that still runs in Doze, only later.
  *
+ * Seat watching has an alarm too, a watchdog a minute behind the driver's own wake: every pass re-arms it, so it only
+ * fires when the driver or the whole process died in between, and then [AlarmReceiver] starts the service again.
+ *
  * Both locks are timed so a stuck pass cannot hold the CPU for ever. Calls are cheap and may come from any thread.
  */
 class WakeStrategy(private val context: Context, private val nowMs: () -> Long = System::currentTimeMillis) {
@@ -38,7 +41,7 @@ class WakeStrategy(private val context: Context, private val nowMs: () -> Long =
             result.activeCount == 0 -> close()
             result.seatWatching -> {
                 lock.acquire(SEAT_WATCH_TIMEOUT_MS)   // renewed every pass; the driver's wait is capped well below this
-                alarmManager.cancel(alarmIntent)
+                armWatchdog(result.nextWakeAtMs)
             }
             else -> {
                 release()
@@ -57,6 +60,11 @@ class WakeStrategy(private val context: Context, private val nowMs: () -> Long =
         if (lock.isHeld) lock.release()
     }
 
+    private fun armWatchdog(nextWakeAtMs: Long) {
+        if (nextWakeAtMs == Long.MAX_VALUE) alarmManager.cancel(alarmIntent)   // nothing scheduled, nothing to watch over
+        else scheduleAlarm(minOf(nextWakeAtMs, nowMs() + WatchDriver.MAX_WAIT_MS) + WATCHDOG_GRACE_MS)   // the cap keeps the sum from overflowing
+    }
+
     private fun scheduleAlarm(atMs: Long) {
         if (exactAlarmsAllowed(context)) {
             try {
@@ -72,5 +80,6 @@ class WakeStrategy(private val context: Context, private val nowMs: () -> Long =
     private companion object {
         const val PASS_TIMEOUT_MS = 10 * 60_000L
         const val SEAT_WATCH_TIMEOUT_MS = 15 * 60_000L
+        const val WATCHDOG_GRACE_MS = 60_000L
     }
 }

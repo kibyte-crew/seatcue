@@ -44,7 +44,6 @@ class WakeStrategyTest {
 
         wake.passFinished(result(seatWatching = true))
         assertTrue("and kept across the wait between passes", lock()!!.isHeld)
-        assertNull("the lock is the wake path, no alarm is needed", alarms.peekNextScheduledAlarm())
         assertFalse("one lock is re-acquired, not stacked", shadowOf(lock()).isReferenceCounted)
     }
 
@@ -79,10 +78,34 @@ class WakeStrategyTest {
         assertEquals(NOW + WatchDriver.MAX_WAIT_MS, alarms.peekNextScheduledAlarm()!!.triggerAtMs)
     }
 
-    @Test fun seatWatchingAfterStage1CancelsTheAlarm() {
-        wake.passFinished(result(seatWatching = false, nextWake = NOW + 5 * MIN))
-        wake.passFinished(result(seatWatching = true))
+    @Test fun seatModeArmsWatchdogAlarm() {
+        wake.passStarted()
+        wake.passFinished(result(seatWatching = true, nextWake = NOW + MIN))
+        val alarm = alarms.peekNextScheduledAlarm()
+        assertNotNull("a watchdog even though the lock is the normal wake path", alarm)
+        assertEquals("a minute after the driver is due to wake, so it only fires if the driver died", NOW + MIN + 60_000, alarm!!.triggerAtMs)
+        assertTrue(alarm.isAllowWhileIdle)
+        assertEquals(0L, alarm.windowLengthMs)
+        assertTrue(lock()!!.isHeld)
+
+        // Re-armed by every pass: the earlier one is replaced, not stacked.
+        wake.passFinished(result(seatWatching = true, nextWake = NOW + 2 * MIN))
+        assertEquals(1, alarms.scheduledAlarms.size)
+        assertEquals(NOW + 2 * MIN + 60_000, alarms.peekNextScheduledAlarm()!!.triggerAtMs)
+
+        // Never further out than the driver's own cap (it passes at least that often), and nothing scheduled: no alarm.
+        wake.passFinished(result(seatWatching = true, nextWake = NOW + 3 * WatchDriver.MAX_WAIT_MS))
+        assertEquals(NOW + WatchDriver.MAX_WAIT_MS + 60_000, alarms.peekNextScheduledAlarm()!!.triggerAtMs)
+        wake.passFinished(result(seatWatching = true, nextWake = Long.MAX_VALUE))
         assertNull(alarms.peekNextScheduledAlarm())
+        assertTrue(lock()!!.isHeld)
+    }
+
+    @Test fun switchingFromStage1ToSeatWatchingMovesTheAlarmToTheWatchdog() {
+        wake.passFinished(result(seatWatching = false, nextWake = NOW + 5 * MIN))
+        wake.passFinished(result(seatWatching = true, nextWake = NOW + MIN))
+        assertEquals(1, alarms.scheduledAlarms.size)
+        assertEquals(NOW + MIN + 60_000, alarms.peekNextScheduledAlarm()!!.triggerAtMs)
         assertTrue(lock()!!.isHeld)
     }
 

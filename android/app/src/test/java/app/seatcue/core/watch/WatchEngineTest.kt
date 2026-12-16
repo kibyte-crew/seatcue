@@ -383,6 +383,50 @@ class WatchEngineTest {
         assertEquals(2, h.bms.layoutCalls.size)
     }
 
+    // ---- per-stage batches ----------------------------------------------------------------------------------------
+
+    @Test fun stageBatchPollsAllSubWatchesTogether() = runTest {
+        val h = Harness()
+        val venues = listOf("V1", "V2", "V3")
+        // Each poll completes a second after the last one (the request spacing), so the completion stamps are staggered.
+        venues.forEach { v -> h.bms.days[v to "20261216"] = { h.advance(1_000); emptyList() } }
+        val s = spec(venues = venues)
+        val t0 = h.now
+        val first = h.tick(s)
+        assertEquals(3, h.bms.dayCalls.size)
+        assertEquals(
+            "completion stamps stay per poll",
+            listOf(t0 + 1_000, t0 + 2_000, t0 + 3_000), venues.map { first.state.subWatches.getValue("S1:$it:20261216").lastCheckedAt },
+        )
+        assertEquals("one due time for the whole stage: when its batch began, plus the interval", t0 + 5 * MIN, first.nextDueAtMs)
+
+        h.clock.at = Instant.ofEpochMilli(first.nextDueAtMs)
+        val second = h.tick(s)
+        assertEquals("all three sub-watches at the next due, in the one tick", 6, h.bms.dayCalls.size)
+        assertEquals(t0 + 10 * MIN, second.nextDueAtMs)
+    }
+
+    @Test fun noPollEarlierThanInterval() = runTest {
+        val h = Harness()
+        // Stage 1 takes 20 s and each seat poll 1 s, so a seat batch begins only after Stage 1 has finished.
+        h.bms.days["V1" to "20261216"] = { h.advance(20_000); listOf(show("1", at(18)), show("2", at(19)), show("3", at(20))) }
+        val starts = HashMap<String, MutableList<Long>>()
+        listOf("1", "2", "3").forEach { id ->
+            h.bms.layouts["V1" to id] = { starts.getOrPut(id) { ArrayList() } += h.now; h.advance(1_000); layoutText("A" to "xxx") }
+        }
+        val s = spec()
+        var r = h.tick(s)
+        repeat(15) {
+            h.clock.at = Instant.ofEpochMilli(maxOf(r.nextDueAtMs, h.now))   // the service wakes exactly when the engine says
+            r = h.tick(s)
+        }
+        assertEquals(setOf("1", "2", "3"), starts.keys)
+        starts.forEach { (id, times) ->
+            assertTrue("show $id was polled ${times.size} times", times.size >= 10)
+            times.zipWithNext().forEach { (a, b) -> assertTrue("show $id polled ${b - a} ms after its previous poll", b - a >= MIN) }
+        }
+    }
+
     // ---- seat matches ---------------------------------------------------------------------------------------------
 
     @Test fun seatsFoundOnlyOnce() = runTest {
@@ -688,7 +732,7 @@ class WatchEngineTest {
         assertEquals(t0 + 20_000, r.state.subWatches.getValue(s1Key).lastOkAt)
         assertEquals(t0 + 25_000, r.state.subWatches.getValue("S2:V1:1").lastCheckedAt)
         assertEquals(t0 + 25_000, r.state.subWatches.getValue("S2:V1:1").lastOkAt)
-        assertEquals(t0 + 25_000 + MIN, r.nextDueAtMs)   // the seat poll's own completion + the interval
+        assertEquals(t0 + 20_000 + MIN, r.nextDueAtMs)   // the seat batch began when Stage 1 was done (20 s in) + the interval
 
         h.bms.layouts["V1" to "1"] = { h.advance(5_000); throw TransientBmsException("slow and failing") }
         h.advance(MIN)
@@ -862,5 +906,7 @@ class WatchEngineTest {
         val old = json.decodeFromString(AlertWatchState.serializer(), """{"alertId":3}""")
         assertTrue(old.knownShows.isEmpty())
         assertTrue(old.alarmedShowKeys.isEmpty())
+        assertEquals(null, old.stage1BatchAt)
+        assertEquals(null, old.stage2BatchAt)
     }
 }

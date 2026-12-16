@@ -19,17 +19,23 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.coroutines.cancellation.CancellationException
 
+/** Consecutive failed polls of one sub-watch after which it counts as failing (one [WatchEvent.Failing], "failing" in the UI). */
+const val FAILING_AFTER = 5
+
 /**
  * Runs one alert (design §5.1, §6): Stage 1 polls each theatre x date for matching shows, the earliest [MAX_WATCHED]
  * not yet started become the watched set, Stage 2 polls each watched show's seats. State lives in [AlertWatchState];
  * the engine itself holds none, so a [tick] only needs the state the previous tick returned (null for a new alert,
  * which makes every sub-watch due at once).
  *
- * A tick runs every due sub-watch once, one after the other (the request queue paces the HTTP calls). A sub-watch is
- * `S1:<venue>:<date>`, `S2:<venue>:<session>`; its failures are counted per sub-watch (5 in a row: one [WatchEvent.Failing];
- * fatal: [WatchEvent.Stopped] once and never polled again). Cancellation is never swallowed; any other exception
- * counts as a transient failure. `lastCheckedAt` / `lastOkAt` are stamped when each poll completes, so a slow fetch
- * does not make the next sub-watch look older than it is.
+ * A stage is polled in batches: when it is due, a tick polls every live sub-watch of that stage once, one after the other
+ * (the request queue paces the HTTP calls), and notes when the batch began ([AlertWatchState.stage1BatchAt] /
+ * [AlertWatchState.stage2BatchAt]). Stage 1 is due again one stage 1 interval after its batch began, Stage 2 one seat
+ * interval after its batch began, so the sub-watches of a stage always come due together and the service wakes once per
+ * cycle, not once per sub-watch. A sub-watch is `S1:<venue>:<date>`, `S2:<venue>:<session>`; its failures are counted
+ * per sub-watch (5 in a row: one [WatchEvent.Failing]; fatal: [WatchEvent.Stopped] once and never polled again).
+ * Cancellation is never swallowed; any other exception counts as a transient failure. `lastCheckedAt` / `lastOkAt` are
+ * stamped when each poll completes (for display and failure bookkeeping only; they no longer decide what is due).
  *
  * A show stays in its Stage 1 sub-watch's known shows until it has been missing from [DROP_AFTER_ABSENCES] successful
  * polls in a row (a flapping listing must not drop a show and forget its seats) or until it starts. A fatally stopped
@@ -70,6 +76,12 @@ class WatchEngine(
         val absent = LinkedHashMap(prev.absentPolls)
         val dedupe = SeatDedupe(prev.dedupe)
         var watched: List<WatchedShowState> = prev.watchedShows
+        var stage1BatchAt = prev.stage1BatchAt
+        var stage2BatchAt = prev.stage2BatchAt
+        // Decided once, from the state the tick began with: a batch that starts in this tick is not due "again" in it.
+        val stage1Due = isDue(prev.stage1BatchAt, stage1Interval)
+        val stage2Due = isDue(prev.stage2BatchAt, seatInterval)
+        val seatPolled = HashSet<String>()   // S2 keys polled in this tick (a replacement show joins the batch already running)
 
         suspend fun run(): TickResult {
             val fixed = spec.fixedShow
@@ -91,8 +103,13 @@ class WatchEngine(
                 watched.isNotEmpty() -> AlertStatus.WATCHING_SEATS
                 else -> AlertStatus.WAITING_FOR_SHOWS
             }
-            // Never in the past; with nothing live to poll, look again later so the end of the dates is still noticed.
-            val nextDue = if (ended) NEVER else maxOf(now, live.minOfOrNull { (it.lastCheckedAt ?: now) + intervalOf(it) } ?: (now + stage1Interval))
+            // A stage that has live sub-watches is next due one interval after its batch began. Never in the past; with
+            // nothing live to poll, look again later so the end of the dates is still noticed.
+            val dues = listOfNotNull(
+                stage1BatchAt?.takeIf { live.any { it.key.startsWith("S1:") } }?.plus(stage1Interval),
+                stage2BatchAt?.takeIf { live.any { it.key.startsWith("S2:") } }?.plus(seatInterval),
+            )
+            val nextDue = if (ended) NEVER else maxOf(now, dues.minOrNull() ?: (now + stage1Interval))
             if (ended) events += WatchEvent.Ended(alertId)
 
             val watchedKeys = watched.map { showKey(it.show) }.toSet()
@@ -100,13 +117,12 @@ class WatchEngine(
                 subWatches = subs, watchedShows = watched, listedSessionIds = listed,
                 dedupe = dedupe.snapshot().filterKeys { it in watchedKeys }, nextDueAtMs = nextDue, status = status,
                 lastCheckedAt = now, knownShows = known, alarmedShowKeys = alarmed, absentPolls = absent,
+                stage1BatchAt = stage1BatchAt, stage2BatchAt = stage2BatchAt,
             )
             return TickResult(state, events, status, nextDue)
         }
 
-        private fun intervalOf(sub: SubWatchState) = if (sub.key.startsWith("S1:")) stage1Interval else seatInterval
-
-        private fun due(sub: SubWatchState, interval: Long) = sub.lastCheckedAt?.let { now - it >= interval } ?: true
+        private fun isDue(batchAt: Long?, interval: Long) = batchAt == null || now - batchAt >= interval
 
         private fun stoppedSeatWatches() = subs.values.count { it.stopped && it.key.startsWith("S2:") }
 
@@ -151,7 +167,8 @@ class WatchEngine(
                 val key = "S1:$venue:$date"
                 liveKeys += key
                 val sub = subs.getOrPut(key) { SubWatchState(key) }
-                if (sub.stopped || !due(sub, stage1Interval)) continue
+                if (sub.stopped || !stage1Due) continue
+                stage1BatchAt = now   // the batch began with this tick
                 val day = poll(key) { venueApi.day(venue, date) } ?: continue
                 refreshKnown(key, day.shows.filter { ShowMatcher.matches(it, spec) })
             }
@@ -213,10 +230,12 @@ class WatchEngine(
         // ---- Stage 2 -------------------------------------------------------------------------------------------
 
         private suspend fun pollStage2() {
+            if (!stage2Due) return
             watched = watched.map { ws ->
                 val key = s2Key(ws.show)
                 val sub = subs.getValue(key)
-                if (sub.stopped || !due(sub, seatInterval)) return@map ws
+                if (sub.stopped || !seatPolled.add(key)) return@map ws
+                if (seatPolled.size == 1) stage2BatchAt = completedAt()   // the batch begins with its first poll, after Stage 1 is done
                 val seats = poll(key) { pollSeats(ws.show) } ?: return@map ws
                 applySeats(ws, seats)
             }
@@ -250,7 +269,6 @@ class WatchEngine(
         val IST: ZoneId = ZoneId.of("Asia/Kolkata")
         val SHOW_ORDER = compareBy<Show>({ it.startsAt }, { it.venueCode }, { it.sessionId })
         const val MAX_WATCHED = 5
-        const val FAILING_AFTER = 5
         const val DROP_AFTER_ABSENCES = 3
         const val NEVER = Long.MAX_VALUE
 

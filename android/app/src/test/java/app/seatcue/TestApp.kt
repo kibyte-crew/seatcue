@@ -6,6 +6,7 @@ import app.seatcue.core.model.SeatPreference
 import app.seatcue.data.Db
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * The app for Robolectric tests that need the graph: an in-memory database whose queries run on the calling thread and a
@@ -15,7 +16,7 @@ import kotlinx.coroutines.Dispatchers
 class TestApp : SeatCueApp() {
     override fun createGraph() = AppGraph(
         this,
-        appScope = CoroutineScope(Dispatchers.Unconfined),
+        appScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
         db = Room.inMemoryDatabaseBuilder(this, Db::class.java)
             .allowMainThreadQueries().setQueryExecutor(Runnable::run).setTransactionExecutor(Runnable::run).build(),
     )
