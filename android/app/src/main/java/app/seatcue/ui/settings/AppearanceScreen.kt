@@ -41,11 +41,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.appGraph
 import app.seatcue.core.model.AlertStatus
+import app.seatcue.core.model.Seat
+import app.seatcue.core.model.SeatLayout
+import app.seatcue.core.model.SeatRow
 import app.seatcue.data.AlarmStyle
 import app.seatcue.data.Ambience
 import app.seatcue.data.AppIcon
@@ -57,6 +61,7 @@ import app.seatcue.data.SeatColours
 import app.seatcue.data.ThemeId
 import app.seatcue.data.TitleFont
 import app.seatcue.ui.components.PosterTile
+import app.seatcue.ui.components.SeatMap
 import app.seatcue.ui.components.StatusPill
 import app.seatcue.ui.motion.Haptics
 import app.seatcue.ui.theme.LocalSeatCueTokens
@@ -73,8 +78,8 @@ fun AppearanceScreen(onBack: () -> Unit) {
     AppearanceContent(appearance, onBack = onBack, onChange = { new ->
         scope.launch {
             graph.prefs.setAppearance(new)
-            // The icon follows the theme (or the explicit pick) as soon as the choice is saved.
-            AppIcons.apply(context, new)
+            // The icon follows the theme (or the explicit pick) as soon as the choice is saved; unrelated edits leave it alone.
+            AppIcons.applyIfChanged(context, appearance, new)
         }
     })
 }
@@ -126,11 +131,13 @@ fun AppearanceContent(appearance: Appearance, onChange: (Appearance) -> Unit, on
                 { onChange(appearance.copy(seatColours = it)) }, "seat-colours")
             ToggleRow("Colour-blind safe", "Adds shapes and patterns to every seat state", appearance.colourBlindSafe,
                 { onChange(appearance.copy(colourBlindSafe = it)) }, "colour-blind")
+            SeatPreview(appearance)
         }
         SectionLabel("Seat alarm screen")
         SettingsCard {
             ChoiceRow("Style", "High contrast is hardest to miss", listOf(AlarmStyle.THEME to "Theme", AlarmStyle.HIGH_CONTRAST to "High contrast"),
                 appearance.alarmStyle, { onChange(appearance.copy(alarmStyle = it)) }, "alarm-style")
+            AlarmPreview(appearance.alarmStyle)
         }
         SectionLabel("App icon")
         SettingsCard { IconPicker(appearance, onChange) }
@@ -205,7 +212,10 @@ private fun Swatch(fill: Brush, selected: Boolean, description: String, modifier
     ) { if (label != null) Text(label, color = t.text, fontSize = 18.sp) }
 }
 
-/** One slider for the hue: the app turns that single colour into the palette and keeps the text readable. */
+/**
+ * One slider for the hue: the app turns that single colour into the palette and keeps the text readable. The hue lives in local state
+ * while dragging (the strip below previews it); the appearance is written once, on release.
+ */
 @Composable
 private fun HueSlider(a: Appearance, onChange: (Appearance) -> Unit) {
     val t = LocalSeatCueTokens.current
@@ -219,7 +229,9 @@ private fun HueSlider(a: Appearance, onChange: (Appearance) -> Unit) {
             Modifier.padding(vertical = 8.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50))
                 .background(Brush.horizontalGradient((0..6).map { seedOf(it * 60f) })),
         )
-        Slider(hue, { hue = it; onChange(a.copy(customSeed = seedOf(it).toArgb())) }, Modifier.testTag("custom-hue"), valueRange = 0f..360f)
+        Box(Modifier.testTag("custom-hue-preview").fillMaxWidth().height(20.dp).clip(RoundedCornerShape(10.dp)).background(seedOf(hue)))
+        Slider(hue, { hue = it }, Modifier.testTag("custom-hue"), valueRange = 0f..360f,
+            onValueChangeFinished = { onChange(a.copy(customSeed = seedOf(hue).toArgb())) })
     }
 }
 
@@ -258,3 +270,32 @@ private val ICONS = listOf(
     IconTile(AppIcons.MATERIAL_YOU, AppIcon.MATERIAL_YOU, "Material You", Brush.linearGradient(listOf(Color(0xFF6750A4), Color(0xFF8B7BC8)))),
     IconTile(AppIcons.MONO, AppIcon.MONO, "Mono", SolidColor(Color(0xFF101010))),
 )
+
+private val PREVIEW_LAYOUT = SeatLayout(
+    mapOf("c" to "Preview"),
+    listOf(SeatRow("A", "A", "c", listOf(Seat("A", 1, 1, "c", '1'), Seat("A", 2, 2, "c", '2'), Seat("A", 3, 3, "c", '1'), Seat("A", 4, 4, "c", '1')))),
+)
+
+/** The four seat states (free, booked, wanted, match) drawn by the real seat map; the container's state description names the active options. */
+@Composable
+private fun SeatPreview(a: Appearance) {
+    val t = LocalSeatCueTokens.current
+    val description = (if (a.seatColours == SeatColours.HIGH_CONTRAST) "High contrast" else "Theme colours") +
+        if (a.colourBlindSafe) ", colour-blind shapes" else ""
+    Column(Modifier.testTag("seat-preview").semantics { stateDescription = description }) {
+        SeatMap(PREVIEW_LAYOUT, wanted = setOf("A3"), matched = setOf("A4"), reveal = false, rippleFrom = emptySet())
+        Text("free · booked · wanted · match", color = t.muted, fontSize = 11.sp)
+    }
+}
+
+/** A small stand-in for the alarm's seat-count badge in the chosen style. */
+@Composable
+private fun AlarmPreview(style: AlarmStyle) {
+    val t = LocalSeatCueTokens.current
+    val hc = style == AlarmStyle.HIGH_CONTRAST
+    Box(
+        Modifier.testTag("alarm-preview").semantics { stateDescription = if (hc) "High contrast" else "Theme" }
+            .clip(RoundedCornerShape(14.dp)).background(if (hc) Color.Black else t.bg.compositeOver(t.card))
+            .border(2.dp, if (hc) Color.White else t.hairline, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 10.dp),
+    ) { Text("2 seats open", color = if (hc) Color.White else t.accent, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+}

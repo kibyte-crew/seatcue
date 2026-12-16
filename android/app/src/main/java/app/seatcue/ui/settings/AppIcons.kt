@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import app.seatcue.data.AppIcon
 import app.seatcue.data.Appearance
 import app.seatcue.data.ThemeId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * One launcher `activity-alias` per icon (declared in the manifest). Exactly one is enabled at any time: the new one is enabled
@@ -33,5 +35,15 @@ object AppIcons {
         fun set(alias: String, state: Int) = pm.setComponentEnabledSetting(ComponentName(context, alias), state, PackageManager.DONT_KILL_APP)
         set(target, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
         ALIASES.filter { it != target }.forEach { set(it, PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
+    }
+
+    /**
+     * Switches the launcher entry only when the resolved alias differs between [old] and [new]; the PackageManager calls run on
+     * the IO dispatcher. Returns whether it switched.
+     */
+    suspend fun applyIfChanged(context: Context, old: Appearance, new: Appearance): Boolean {
+        if (aliasFor(old) == aliasFor(new)) return false
+        withContext(Dispatchers.IO) { apply(context, new) }
+        return true
     }
 }

@@ -14,6 +14,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.onNodeWithContentDescription
 import app.seatcue.data.Appearance
 import app.seatcue.data.Mode
 import app.seatcue.data.Motion
@@ -86,5 +89,33 @@ class AppearanceScreenTest {
         rule.onNodeWithTag("palette-2").performScrollTo().performClick()
         assertEquals(2, appearance.paletteIndex)
         assertEquals(null, appearance.customSeed)
+    }
+
+    @Test fun seatPreviewReflectsHighContrastAndColourBlind() {
+        show(Appearance())
+        val preview = { rule.onNodeWithTag("seat-preview").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription] }
+        assertEquals("Theme colours", preview())
+        rule.onNodeWithTag("seat-colours-High contrast").performScrollTo().performClick()
+        rule.onNodeWithTag("colour-blind").performScrollTo().performClick()
+        assertEquals("High contrast, colour-blind shapes", preview())
+        // the real seat map is what is drawn: all four states are on it
+        for (d in listOf("A1 free", "A2 booked", "A3 wanted", "A4 matched")) rule.onNodeWithContentDescription(d, useUnmergedTree = true).assertExists()
+        assertEquals(setOf(app.seatcue.ui.components.Decoration.DOT),
+            app.seatcue.ui.components.seatDecorations(app.seatcue.ui.components.SeatState.WANTED, colourBlind = false, highContrast = true).intersect(setOf(app.seatcue.ui.components.Decoration.DOT)))
+    }
+
+    @Test fun alarmPreviewFollowsStyle() {
+        show(Appearance())
+        rule.onNodeWithTag("alarm-style-High contrast").performScrollTo().performClick()
+        assertEquals("High contrast", rule.onNodeWithTag("alarm-preview").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription])
+    }
+
+    @Test fun hueSliderCommitsOnceOnRelease() {
+        val writes = mutableListOf<Appearance>()
+        rule.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AppearanceContent(Appearance(animations = Motion.REDUCED), { writes += it }, {}) } }
+        rule.onNodeWithTag("palette-custom").performScrollTo().performClick()
+        rule.onNodeWithTag("custom-hue").performScrollTo().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * 0.2f, centerY), androidx.compose.ui.geometry.Offset(width * 0.8f, centerY)) }
+        assertEquals(writes.toString(), 1, writes.size)
+        assertTrue(writes.single().customSeed != null)
     }
 }
