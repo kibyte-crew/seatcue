@@ -29,7 +29,7 @@ data class AlarmContent(
                 alert.id, message.title, message.body,
                 listOf(show.title, show.edition).filter { it.isNotBlank() }.joinToString(" · "),
                 "${DAY.format(show.startsAt)} · ${TIME.format(show.startsAt)} · ${show.venueName}",
-                event.seats.map { it.id }, message.url ?: bookingUrl(alert.spec.city, show),
+                event.seats.inReadingOrder().map { it.id }, message.url ?: bookingUrl(alert.spec.city, show),
             )
         }
 

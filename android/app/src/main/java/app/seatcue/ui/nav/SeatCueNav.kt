@@ -7,6 +7,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.core.util.Consumer
 import android.content.Intent
+import android.net.Uri
+import androidx.navigation.NavController
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import app.seatcue.appGraph
@@ -29,6 +36,23 @@ object Routes {
     fun match(alertId: Long) = "match/$alertId"
 }
 
+/** The alert id of a `seatcue://match/<alertId>` link, or null for anything else. */
+internal fun matchAlertId(uri: Uri?): Long? =
+    uri?.takeIf { it.scheme == "seatcue" && it.host == "match" }?.pathSegments?.singleOrNull()?.toLongOrNull()
+
+/**
+ * Shows the match screen with Home underneath (so Back goes Home, not out of the app), whatever is on the stack now. Idempotent:
+ * already there means nothing to do, and the match is single-top.
+ */
+internal fun NavController.openMatch(alertId: Long) {
+    val here = currentBackStackEntry
+    if (here?.destination?.route == Routes.MATCH && here.arguments?.getLong(Routes.MATCH_ARG) == alertId &&
+        previousBackStackEntry?.destination?.route == Routes.HOME
+    ) return
+    if (!popBackStack(Routes.HOME, false)) navigate(Routes.HOME) { popUpTo(graph.id) { inclusive = true } }
+    navigate(Routes.match(alertId)) { launchSingleTop = true }
+}
+
 /**
  * The app's graph. Each feature contributes its destinations through one `NavGraphBuilder.xxxScreen(nav, graph)` extension in its
  * own package (`ui/<feature>/<Feature>Nav.kt`), so features are built independently. `seatcue://match/<alertId>` is handled on
@@ -39,9 +63,14 @@ fun SeatCueNav(activity: ComponentActivity) {
     val nav = rememberNavController()
     val graph = activity.appGraph
     DisposableEffect(nav, activity) {
-        val listener = Consumer<Intent> { nav.handleDeepLink(it) }
+        val listener = Consumer<Intent> { intent -> matchAlertId(intent.data)?.let(nav::openMatch) ?: nav.handleDeepLink(intent) }
         activity.addOnNewIntentListener(listener)
         onDispose { activity.removeOnNewIntentListener(listener) }
+    }
+    // Launched straight onto a match link the NavHost has already opened the match; give it its Home.
+    var linkHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(nav) {
+        if (!linkHandled) { linkHandled = true; matchAlertId(activity.intent?.data)?.let(nav::openMatch) }
     }
     SeatCueSharedLayout(Modifier.fillMaxSize()) {
         NavHost(nav, startDestination = Routes.HOME) {

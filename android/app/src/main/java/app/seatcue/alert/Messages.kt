@@ -16,12 +16,19 @@ private fun plural(n: Int, one: String, many: String = "${one}s") = if (n == 1) 
 private fun Show.day() = DAY.format(startsAt)
 private fun Show.time() = TIME.format(startsAt)
 
+/**
+ * Rows in the order the seats arrive (layout order), seat numbers ascending within a row: BookMyShow numbers right to left,
+ * so layout order alone would read "H19, H18".
+ */
+fun List<Seat>.inReadingOrder(): List<Seat> =
+    groupBy { it.row }.values.flatMap { row -> row.sortedBy { it.number } }
+
 /** The text of the seat alarm (first match of a show). */
 object AlarmText {
     fun title(count: Int): String = "Seats are open"
 
     fun body(show: Show, seats: List<Seat>, zone: RowZone): String =
-        "${plural(seats.size, "seat")} · ${zone.word()} rows · ${show.day()} · ${show.time()} · ${show.venueName} · ${seats.joinToString(", ") { it.id }}"
+        "${plural(seats.size, "seat")} · ${zone.word()} rows · ${show.day()} · ${show.time()} · ${show.venueName} · ${seats.inReadingOrder().joinToString(", ") { it.id }}"
 }
 
 fun bookingUrl(citySlug: String, show: Show): String =
