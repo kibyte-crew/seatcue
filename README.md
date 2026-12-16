@@ -314,5 +314,6 @@ Same scheme as `bms.js`, with `bms format watcher` in the ntfy messages:
 ## Notes
 
 - In `bms.js`, seats with status codes `1`, `4`, `7` or `8` count as available.
+- `bms.js` reads two seat-layout formats: `A201+22` (category, status, slot, number; ALLU and single-screen theatres) and `B101` (category, status, number; PVR and INOX). PVR/INOX layouts also contain spacer rows (empty row name, only gaps), which are skipped.
 - `parseRow` and `parseSeatLayout` in `bms.js` document the decrypted data format.
 - These are unofficial personal tools built on BookMyShow's undocumented web APIs. They may break without warning. Use them responsibly and keep the poll interval reasonable.

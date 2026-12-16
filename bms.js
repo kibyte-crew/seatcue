@@ -178,6 +178,11 @@ function alertSeatsAvailable(seatKeys) {
  *     slotIndex       "06"  physical column position in the row, including aisle gaps
  *     seatNumber      "05"  seat number shown in the UI; "00" (with status 0) is a gap
  *
+ * PVR/INOX layouts use a second seat format without "+": "B101" is category B,
+ * status 1, seat number 01 (gap: "B000"); the slot index is then the column
+ * (1-based). Their spacer rows have an empty rowcode and rowname and only gaps
+ * ("::A000:A000:..."); parseRows skips them.
+ *
  * Returns { rowcode, rowname, categoryLetter, seats: [{ categoryLetter,
  * statusCode, slotIndex, seatNumber, available }] }.
  */
@@ -188,15 +193,15 @@ function parseRow(rowBlock) {
     }
     var seats = [];
     for (var i = 2; i < fields.length; i++) {
-        var match = fields[i].match(/^([A-Za-z])(\d)(\d+)\+(\d+)$/);
+        var match = fields[i].match(/^([A-Za-z])(\d)(\d+)(?:\+(\d+))?$/);
         if (!match) {
             throw fatalError('malformed seat "' + fields[i] + '" in row "' + fields[1] + '"');
         }
         seats.push({
             categoryLetter: match[1],
             statusCode: match[2],
-            slotIndex: match[3],
-            seatNumber: match[4],
+            slotIndex: match[4] === undefined ? String(i - 1) : match[3],
+            seatNumber: match[4] === undefined ? match[3] : match[4],
             available: AVAILABLE_STATUS_CODES.indexOf(match[2]) !== -1
         });
     }
@@ -206,6 +211,28 @@ function parseRow(rowBlock) {
         categoryLetter: seats[0].categoryLetter,
         seats: seats
     };
+}
+
+// A spacer row (PVR/INOX) has an empty rowname and nothing but gaps.
+function isSpacerRow(row) {
+    return row.rowname === '' && row.seats.every(function (seat) {
+        return parseInt(seat.seatNumber, 10) === 0;
+    });
+}
+
+// Parses the row blocks and drops spacer rows; a nameless row with seats is fatal.
+function parseRows(rowBlocks) {
+    var rows = [];
+    rowBlocks.forEach(function (rowBlock) {
+        var row = parseRow(rowBlock);
+        if (row.rowname === '' && !isSpacerRow(row)) {
+            throw fatalError('row without a name has seats: "' + rowBlock + '"');
+        }
+        if (row.rowname !== '') {
+            rows.push(row);
+        }
+    });
+    return rows;
 }
 
 function processRow(row, seenSeatKeys, newSeatKeys, stats, categoryNames) {
@@ -299,9 +326,9 @@ function parseSeatLayout(decrypted) {
     return {
         legend: sections[0],
         categoryNames: parseCategoryNames(sections[0]),
-        rows: sections[1].split('|').filter(function (rowBlock) {
+        rows: parseRows(sections[1].split('|').filter(function (rowBlock) {
             return rowBlock !== '';
-        }).map(parseRow)
+        }))
     };
 }
 
