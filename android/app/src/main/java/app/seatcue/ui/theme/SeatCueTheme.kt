@@ -15,6 +15,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
@@ -27,6 +28,9 @@ import app.seatcue.data.Appearance
 import app.seatcue.data.Corners
 import app.seatcue.data.Mode
 import app.seatcue.data.ThemeId
+
+/** The appearance the enclosing [SeatCueTheme] was built from, for components that need a setting (motion, glass, seat colours). */
+val LocalAppearance = staticCompositionLocalOf { Appearance() }
 
 /** The tokens for [a]: dark from Mode (System follows [systemDark]); true black only when dark; corners, grain and title font applied. */
 internal fun resolveTokens(a: Appearance, systemDark: Boolean, wallpaper: ColorScheme?): SeatCueTokens {
@@ -55,7 +59,7 @@ fun SeatCueTheme(appearance: Appearance, content: @Composable () -> Unit) {
     val wallpaper = if (appearance.theme == ThemeId.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) wallpaperScheme(context, dark) else null
     val tokens = remember(appearance, dark, wallpaper) { resolveTokens(appearance, dark, wallpaper) }
     val body = Fonts.body(appearance.theme)
-    CompositionLocalProvider(LocalSeatCueTokens provides tokens) {
+    CompositionLocalProvider(LocalSeatCueTokens provides tokens, LocalAppearance provides appearance) {
         MaterialTheme(
             colorScheme = remember(tokens) { tokens.toColorScheme() },
             typography = remember(tokens, body) { typography(body, tokens.titleFamily, appearance.theme) },

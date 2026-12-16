@@ -1,0 +1,90 @@
+package app.seatcue.ui.components
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.lerp
+import androidx.palette.graphics.Palette
+import app.seatcue.data.Ambience
+import app.seatcue.ui.theme.GlowBlob
+import app.seatcue.ui.theme.LocalAppearance
+import app.seatcue.ui.theme.LocalSeatCueTokens
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
+import dev.chrisbanes.haze.hazeSource
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Each blob's colour moved toward the poster colour (blobs take the colours in turn): OFF 0%, SUBTLE 35%, VIVID 70%. Alpha stays the theme's. */
+internal fun tintGlow(glow: List<GlowBlob>, posterColors: List<Color>, ambience: Ambience): List<GlowBlob> {
+    val mix = when (ambience) { Ambience.OFF -> 0f; Ambience.SUBTLE -> 0.35f; Ambience.VIVID -> 0.7f }
+    if (mix == 0f || posterColors.isEmpty()) return glow
+    return glow.mapIndexed { i, b ->
+        b.copy(color = lerp(b.color.copy(alpha = 1f), posterColors[i % posterColors.size], mix).copy(alpha = b.color.alpha))
+    }
+}
+
+/**
+ * The theme's glow blobs, tinted by [posterColors] per Appearance.posterAmbience, drifting slowly when [movingEnabled] and
+ * motion is allowed. Also the Haze source for [GlassSurface] when a [LocalHazeState] is provided.
+ */
+@Composable
+fun AmbientBackground(glow: List<GlowBlob>, posterColors: List<Color>, movingEnabled: Boolean, modifier: Modifier = Modifier) {
+    val ambience = LocalAppearance.current.posterAmbience
+    val blobs = remember(glow, posterColors, ambience) { tintGlow(glow, posterColors, ambience) }
+    val bg = LocalSeatCueTokens.current.bg
+    val drift: State<Float> = if (movingEnabled && rememberMotionAllowed()) {
+        rememberInfiniteTransition(label = "drift").animateFloat(0f, 1f, infiniteRepeatable(tween(36_000, easing = LinearEasing), RepeatMode.Restart), label = "drift")
+    } else remember { mutableFloatStateOf(0f) }
+    val hazeState = LocalHazeState.current
+    val base = if (hazeState != null) modifier.hazeSource(hazeState) else modifier
+    Canvas(base.fillMaxSize()) {
+        drawRect(bg)
+        val angle = drift.value * 2f * Math.PI.toFloat()
+        blobs.forEachIndexed { i, b ->
+            val r = b.radius * size.width
+            val dx = sin(angle + i) * 0.04f * size.width
+            val dy = cos(angle + i * 1.7f) * 0.03f * size.height
+            val c = Offset(b.x * size.width + dx, b.y * size.height + dy)
+            drawCircle(Brush.radialGradient(listOf(b.color, Color.Transparent), center = c, radius = r), radius = r, center = c)
+        }
+    }
+}
+
+/** Up to four dominant colours of the poster at [url] (vibrant first); empty until loaded, or when there is no url or it fails. */
+@Composable
+fun rememberPosterColors(url: String?): List<Color> {
+    val context = LocalContext.current
+    return produceState(emptyList(), url) {
+        value = emptyList()
+        if (url == null) return@produceState
+        value = runCatching {
+            val result = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(128).allowHardware(false).build())
+            val bitmap = (result as? SuccessResult)?.image?.toBitmap() ?: return@runCatching emptyList()
+            withContext(Dispatchers.Default) {
+                val p = Palette.from(bitmap).maximumColorCount(12).generate()
+                listOfNotNull(p.vibrantSwatch, p.darkVibrantSwatch, p.mutedSwatch, p.lightVibrantSwatch).map { Color(it.rgb) }
+            }
+        }.getOrDefault(emptyList())
+    }.value
+}
