@@ -229,4 +229,45 @@ class LookupApiTest {
         serve("/api/v3/mobile/showtimes/byvenue", "", 500)
         assertEquals(FormatHint.UNKNOWN, api().theatreFormatHint("ALUC", "IMAX"))
     }
+
+    @Test fun cinemasPageGivesOpenDatesAndEditionFormats() = runBlocking {
+        serveFixtures()
+        val aluc = api().theatres(hyd).theatres.first { it.code == "ALUC" }
+        assertTrue(aluc.openDates.toString(), "20261216" in aluc.openDates)
+        assertTrue(aluc.editionFormats.toString(), "DOLBY CINEMA 2D" in aluc.editionFormats)
+    }
+
+    @Test fun theatreFormatsUnionAcrossDates() = runBlocking {
+        serveFixtures()
+        val aluc = api().theatres(hyd).theatres.first { it.code == "ALUC" }
+        val formats = api().theatreFormats(aluc)
+        assertTrue(formats.toString(), "DOLBY CINEMA" in formats && "LASER 4K ATMOS" in formats)
+        assertTrue("MS INFVSN" in formats) // edition formats, 2D/3D removed
+        assertFalse("2D" in formats)
+    }
+
+    @Test fun theatreFormatsCapsAt10Requests() = runBlocking {
+        serveFixtures()
+        val dates = (1..15).map { "202612%02d".format(it + 10) }
+        api().theatreFormats(Theatre("ALUC", "x", "", dates))
+        assertEquals(10, hits.count { it.contains("byvenue") })
+    }
+
+    @Test fun theatreFormatsWithoutOpenDatesUsesFirstDayOpenDates() = runBlocking {
+        serveFixtures()
+        val formats = api().theatreFormats(Theatre("ALUC", "x", ""))
+        assertTrue("DOLBY CINEMA" in formats)
+        assertTrue(hits.count { it.contains("byvenue") } in 2..10)
+    }
+
+    @Test fun theatreFormatsCachedFor24Hours() = runBlocking {
+        serveFixtures()
+        val t = Theatre("ALUC", "x", "", listOf("20261216"))
+        val a = api(tmp.newFolder())
+        a.theatreFormats(t); a.theatreFormats(t)
+        assertEquals(1, hits.count { it.contains("byvenue") })
+        now += 25 * 60 * 60 * 1000L
+        a.theatreFormats(t)
+        assertEquals(2, hits.count { it.contains("byvenue") })
+    }
 }

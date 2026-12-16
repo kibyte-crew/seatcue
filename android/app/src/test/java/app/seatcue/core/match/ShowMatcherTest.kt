@@ -73,4 +73,9 @@ class ShowMatcherTest {
         assertFalse(ShowMatcher.matches(show(h = 14), s))
         assertTrue(ShowMatcher.matches(show(h = 21), s))
     }
+
+    @Test fun formatMatchesEditionToo() {
+        val sh = show(attrs = "LASER 4K ATMOS").copy(edition = "DOLBY CINEMA 2D")
+        assertTrue(ShowMatcher.matches(sh, spec(format = "dolby cinema")))
+    }
 }

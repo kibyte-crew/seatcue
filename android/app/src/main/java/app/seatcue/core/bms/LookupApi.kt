@@ -111,7 +111,10 @@ class LookupApi(
             val o = v.obj() ?: return@mapNotNull null
             val code = o["VenueCode"].str()?.takeIf { it.isNotEmpty() }
             val n = o["VenueName"].str()?.takeIf { it.isNotEmpty() }
-            if (code == null || n == null) null else Theatre(code, n, o["VenueAddress"].str().orEmpty())
+            if (code == null || n == null) return@mapNotNull null
+            val dates = o["arrDates"].arr().orEmpty().mapNotNull { it.obj()?.get("ShowDateCode").str() }
+            val formats = o["availableEventFormats"].str().orEmpty().split("|").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            Theatre(code, n, o["VenueAddress"].str().orEmpty(), dates, formats)
         }
     }
 
@@ -267,6 +270,68 @@ class LookupApi(
         if (now == null && soon == null) return null
         return Listings(now.orEmpty(), soon.orEmpty())
     }
+
+    // ---- Theatre formats ----
+
+    private class FormatsEntry(val fetchedAt: Long, val formats: Set<String>)
+    private val formatsCache = ConcurrentHashMap<String, FormatsEntry>()
+    private fun formatsFile(code: String) = cacheDir?.let { File(it, "venue-${code.uppercase()}.json") }
+
+    private fun cachedFormats(code: String): Set<String>? {
+        val entry = formatsCache[code] ?: formatsFile(code)?.let { f ->
+            try {
+                val o = Json.parseToJsonElement(f.readText()).obj()!!
+                FormatsEntry((o["fetchedAt"] as JsonPrimitive).content.toLong(), o["formats"].arr()!!.map { it.str()!! }.toSet())
+                    .also { formatsCache[code] = it }
+            } catch (_: Exception) { null }
+        }
+        return entry?.takeIf { clock() - it.fetchedAt in 0 until DETAILS_TTL_MS }?.formats
+    }
+
+    private fun storeFormats(code: String, formats: Set<String>) {
+        val entry = FormatsEntry(clock(), formats)
+        formatsCache[code] = entry
+        val f = formatsFile(code) ?: return
+        try {
+            f.parentFile?.mkdirs()
+            f.writeText(buildJsonObject {
+                put("fetchedAt", entry.fetchedAt)
+                put("formats", JsonArray(formats.map { JsonPrimitive(it) }))
+            }.toString())
+        } catch (_: Exception) { /* the cache is best effort */ }
+    }
+
+    /** Distinct non-empty screen attributes over the venue's open dates, any movie: at most 10 byvenue requests. */
+    private suspend fun screenFormats(theatre: Theatre): Set<String> {
+        cachedFormats(theatre.code)?.let { return it }
+        val formats = LinkedHashSet<String>()
+        val seen = HashSet<String>()
+        var requests = 0
+        var queue: List<String> = theatre.openDates
+        if (queue.isEmpty()) {
+            // No cinemas-page dates (search fallback): today's byvenue answer names the open dates.
+            val day = venueApi.day(theatre.code, today())
+            requests++; seen += day.date
+            day.shows.mapTo(formats) { it.attributes.trim() }
+            queue = day.openDates
+        }
+        for (date in queue) {
+            if (requests >= MAX_VENUE_REQUESTS) break
+            if (!seen.add(date)) continue
+            venueApi.day(theatre.code, date).shows.mapTo(formats) { it.attributes.trim() }
+            requests++
+        }
+        formats.remove("")
+        return formats.also { storeFormats(theatre.code, it) }
+    }
+
+    /**
+     * What the theatre offers (spec 5.7): its screen formats (show attributes over its open dates, cached 24 h)
+     * plus its edition formats reduced with [app.seatcue.core.match.FormatChips.editionBase].
+     * Errors from byvenue propagate to the caller and nothing is cached.
+     */
+    suspend fun theatreFormats(theatre: Theatre): Set<String> =
+        screenFormats(theatre) + theatre.editionFormats.mapNotNull(app.seatcue.core.match.FormatChips::editionBase)
 
     // ---- Theatre format hint ----
 

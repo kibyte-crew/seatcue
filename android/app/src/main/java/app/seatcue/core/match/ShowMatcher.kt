@@ -15,7 +15,10 @@ object ShowMatcher {
 
     fun matches(show: Show, spec: AlertSpec): Boolean {
         if (!normalizeTitle(show.title).contains(normalizeTitle(spec.movieQuery))) return false
-        if (spec.format != null && !normalizeSpaces(show.attributes).contains(normalizeSpaces(spec.format))) return false
+        if (spec.format != null) {
+            val wanted = normalizeSpaces(spec.format)
+            if (!normalizeSpaces(show.attributes).contains(wanted) && !normalizeSpaces(show.edition).contains(wanted)) return false
+        }
         if (spec.languages.isNotEmpty() && spec.languages.none { it.equals(show.language, ignoreCase = true) }) return false
         val t = show.startsAt.toLocalTime()
         return spec.windows.isEmpty() || spec.windows.any { (it.from == null || t >= it.from) && (it.to == null || t < it.to) }
