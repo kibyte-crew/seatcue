@@ -1,0 +1,55 @@
+package app.seatcue.core.bms
+
+import app.seatcue.core.model.TransientBmsException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** What one fetch of a movie page `movies/<city>/x/<ET>` yields. [posters] holds every movie poster on the page, by upper-case ET code. */
+data class MoviePage(val details: MovieDetails, val posters: Map<String, String>)
+
+object MoviePageParser {
+    private val POSTER = Regex("""https://[^"'\s\\<>]*/iedb/movies/images/([^"'\s\\<>]*?)-(et\d+)-\d+\.jpg""", RegexOption.IGNORE_CASE)
+    private val META_EVENT = Regex(""""meta":\{"event":(\{[^{}]*\})""")
+    private val DATE_FIELD = Regex(""""(?:releaseDate|eventReleaseDate|startDate)":"([^"]+)"""")
+    private val DATE_FORMATS = listOf("yyyy-MM-dd", "MMM d, yyyy", "d MMM, yyyy", "d MMM yyyy", "MMMM d, yyyy")
+        .map { DateTimeFormatter.ofPattern(it, Locale.ENGLISH) }
+
+    /** Images the page lists for a movie, best first: portrait thumbnail, then website poster, then anything else. */
+    private fun rank(url: String) = when {
+        "/thumbnail/xlarge/" in url -> 0
+        "/website/poster/" in url -> 1
+        else -> 2
+    }
+
+    fun parseDate(text: String): LocalDate? {
+        val s = text.trim()
+        val head = if (s.length > 10 && s[10] == 'T') s.substring(0, 10) else s
+        for (f in DATE_FORMATS) try { return LocalDate.parse(head, f) } catch (_: Exception) {}
+        return null
+    }
+
+    fun parse(html: String, eventCode: String): MoviePage {
+        val et = eventCode.uppercase()
+        if (!html.contains(et, ignoreCase = true)) throw TransientBmsException("movie page does not mention $et")
+        val text = html.replace("\\/", "/")
+        val posters = HashMap<String, String>()
+        for (m in POSTER.findAll(text)) {
+            val code = m.groupValues[2].uppercase()
+            val url = m.value
+            val best = posters[code]
+            if (best == null || rank(url) < rank(best)) posters[code] = url
+        }
+        val meta = META_EVENT.find(text)?.let {
+            try { Json.parseToJsonElement(it.groupValues[1]) as? JsonObject } catch (_: Exception) { null }
+        }
+        // The event's own metadata first (its dates belong to this movie), then any date field on the page.
+        val date = listOf("releaseDate", "eventReleaseDate")
+            .firstNotNullOfOrNull { k -> ((meta?.get(k)) as? JsonPrimitive)?.content?.let(::parseDate) }
+            ?: DATE_FIELD.findAll(text).firstNotNullOfOrNull { parseDate(it.groupValues[1]) }
+        return MoviePage(MovieDetails(posters[et], date), posters)
+    }
+}

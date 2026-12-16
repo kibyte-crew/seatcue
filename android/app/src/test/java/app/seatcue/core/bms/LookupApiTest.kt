@@ -1,0 +1,217 @@
+package app.seatcue.core.bms
+
+import app.seatcue.core.model.FatalBmsException
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.time.LocalDate
+
+class LookupApiTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private fun fx(name: String) = javaClass.getResource("/fixtures/$name")!!.readText()
+
+    /** path (without query) -> status/body; anything else 404. Each hit is recorded. */
+    private val routes = HashMap<String, () -> MockResponse>()
+    private val hits = ArrayList<String>()
+    private val server = MockWebServer().apply {
+        dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.url.encodedPath
+                synchronized(hits) { hits += request.url.toString().substringAfter(request.url.host + ":" + request.url.port) }
+                return routes[path]?.invoke() ?: MockResponse.Builder().code(404).build()
+            }
+        }
+        start()
+    }
+    private var now = 1_800_000_000_000L // virtual clock: sleeping advances it
+    private val queue = RequestQueue(clock = { now }, sleeper = { now += it })
+    private fun api(cacheDir: java.io.File? = null) =
+        LookupApi(BmsHttp(OkHttpClient(), queue), server.url("/"), cacheDir, { now })
+    private val hyd = City("Hyderabad", "hyderabad", "HYD")
+
+    @After fun stop() = server.close()
+
+    private fun serve(path: String, body: String, code: Int = 200) {
+        routes[path] = { MockResponse.Builder().code(code).body(body).build() }
+    }
+    private fun serveFixtures() {
+        serve("/api/explore/v1/discover/regions", fx("regions.json"))
+        serve("/hyderabad/cinemas", fx("cinemas-hyderabad.html"))
+        serve("/api/v1/search/dynamic", fx("search-hyderabad-idupu-kayitham.json"))
+        serve("/api/movies-data/v5/showtimes-by-event/primary-dynamic", fx("movieday-hyderabad-ET00526528-20261216.json"))
+        serve("/movies/hyderabad/x/ET00526528", fx("movie-page-hyderabad-ET00526528.html"))
+        serve("/explore/movies-hyderabad", fx("movies-hyderabad.html"))
+        serve("/explore/upcoming-movies-hyderabad", fx("upcoming-movies-hyderabad.html"))
+        serve("/api/v3/mobile/showtimes/byvenue", fx("byvenue-ALUC-20261216.json"))
+    }
+
+    @Test fun resolveCityByNameSlugAndAlias() = runBlocking {
+        serveFixtures()
+        assertEquals(hyd, api().resolveCity("  HYDERABAD "))
+        assertEquals(City("Mumbai", "mumbai", "MUMBAI"), api().resolveCity("bombay"))
+    }
+
+    @Test fun bangaloreAliasResolves() = runBlocking {
+        serveFixtures()
+        assertEquals(City("Bengaluru", "bengaluru", "BANG"), api().resolveCity("Bangalore"))
+    }
+
+    @Test fun unknownCitySuggestsClose() {
+        serveFixtures()
+        val e = assertThrows(FatalBmsException::class.java) { runBlocking { api().resolveCity("Hyderab") } }
+        assertTrue(e.message!!, e.message!!.contains("Did you mean: Hyderabad"))
+    }
+
+    @Test fun theatresFromCinemasPage() = runBlocking {
+        serveFixtures()
+        val list = api().theatres(hyd)
+        assertFalse(list.fromSearchFallback)
+        assertTrue(list.theatres.size > 10)
+        val aluc = list.theatres.first { it.code == "ALUC" }
+        assertTrue(aluc.name, aluc.name.contains("ALLU"))
+        assertTrue(list.theatres.all { it.code.isNotEmpty() && it.name.isNotEmpty() })
+    }
+
+    @Test fun cinemasPage403FallsBackToSearch() = runBlocking {
+        serveFixtures()
+        serve("/hyderabad/cinemas", "", 403)
+        serve("/api/v1/search/dynamic", """{"data":{"widgets":{"search-vi-v2-results":{"data":{"cards":{"data":[
+            {"data":{"identifier":"ALUC","result-title":"ALLU Cinemas: Kokapet","result-location":"Hyderabad","analytics":{"type":"venues"}}},
+            {"data":{"identifier":"XXXX","result-title":"Elsewhere","result-location":"Pune","analytics":{"type":"venues"}}},
+            {"data":{"identifier":"ET1","result-title":"A movie","analytics":{"type":"movies"}}}]}}}}}}""")
+        val list = api().theatres(hyd)
+        assertTrue(list.fromSearchFallback)
+        assertEquals(listOf(Theatre("ALUC", "ALLU Cinemas: Kokapet", "Hyderabad")), list.theatres)
+        assertEquals(2, hits.count { it.startsWith("/hyderabad/cinemas") })
+    }
+
+    @Test fun searchMoviesFiltersByTitleWords() = runBlocking {
+        serveFixtures()
+        val movies = api().searchMovies(hyd, "Idupu Kayitham")
+        assertEquals(1, movies.size)
+        val m = movies[0]
+        assertEquals("ET00526528", m.eventCode); assertEquals("EG00527627", m.eventGroup)
+        assertEquals("Idupu Kayitham", m.title)
+        assertTrue(m.posterUrl!!.contains("et00526528"))
+        assertTrue(api().searchMovies(hyd, "no such film").isEmpty())
+        assertTrue(hits.any { it.contains("q=Idupu%20Kayitham".lowercase()) || it.contains("q=idupu%20kayitham") })
+    }
+
+    @Test fun editionsFromMovieDay() = runBlocking {
+        serveFixtures()
+        val eds = api().editions(hyd, "ET00526528", "20261216")
+        assertTrue(eds.isNotEmpty())
+        assertTrue(eds.contains(Edition("ET00526528", "2D", "Telugu")))
+        assertTrue(eds.any { it.format == "EPIQ" })
+        val hit = hits.single { it.contains("primary-dynamic") }
+        assertTrue(hit, hit.contains("etCodes=ET00526528") && hit.contains("dateCode=20261216") && hit.contains("regionCode=HYD"))
+    }
+
+    @Test fun editionsDefaultDateIsTodayInIst() = runBlocking {
+        serveFixtures()
+        api().editions(hyd, "ET00526528", null)
+        // 1_800_000_000_000 ms = 2027-01-15 08:00 UTC = 13:30 IST
+        assertTrue(hits.single { it.contains("primary-dynamic") }.contains("dateCode=20270115"))
+    }
+
+    @Test fun plannedFormatsFromMoviePage() = runBlocking {
+        serveFixtures()
+        assertEquals(listOf("2D", "EPIQ"), api().plannedFormats(hyd, "ET00526528"))
+    }
+
+    @Test fun movieDetailsFromFixture() = runBlocking {
+        serveFixtures()
+        val d = api().movieDetails(hyd, "ET00526528")
+        assertEquals(LocalDate.of(2026, 12, 11), d.releaseDate)
+        assertTrue(d.posterUrl!!.contains("et00526528"))
+        assertTrue(d.posterUrl!!.contains("/thumbnail/xlarge/"))
+    }
+
+    @Test fun movieDetailsCachedFor24HoursAndHarvestsOtherPosters() = runBlocking {
+        serveFixtures()
+        val a = api()
+        a.movieDetails(hyd, "et00526528")
+        a.movieDetails(hyd, "ET00526528")
+        assertEquals(1, hits.count { it.startsWith("/movies/hyderabad/x/") })
+        // posters of other movies on the page now fill the listing
+        serve("/explore/movies-hyderabad", """<script type="application/ld+json">{"@type":"ItemList","itemListElement":[
+            {"@type":"ListItem","url":"https://in.bookmyshow.com/hyderabad/movies/oo-torture-prema/ET00526583","name":"Oo Torture Prema"},
+            {"@type":"ListItem","url":"https://in.bookmyshow.com/hyderabad/movies/other/ET00000001","name":"Other"}]}</script>""")
+        val movies = a.listings(hyd)!!.nowShowing
+        assertTrue(movies[0].posterUrl!!.contains("oo-torture-prema-et00526583"))
+        assertNull(movies[1].posterUrl)
+        now += 24 * 60 * 60 * 1000L + 1
+        a.movieDetails(hyd, "ET00526528")
+        assertEquals(2, hits.count { it.startsWith("/movies/hyderabad/x/") })
+    }
+
+    @Test fun movieDetailsDiskCacheSurvivesNewInstance() = runBlocking {
+        serveFixtures()
+        val dir = tmp.newFolder()
+        val first = api(dir).movieDetails(hyd, "ET00526528")
+        assertEquals(first, api(dir).movieDetails(hyd, "ET00526528"))
+        assertEquals(1, hits.count { it.startsWith("/movies/hyderabad/x/") })
+        assertTrue(dir.resolve("ET00526528.json").exists())
+    }
+
+    @Test fun releaseDateFormats() {
+        assertEquals(LocalDate.of(2026, 12, 11), MoviePageParser.parseDate("2026-12-11T00:00:00"))
+        assertEquals(LocalDate.of(2026, 12, 11), MoviePageParser.parseDate("Dec 11, 2026"))
+        assertEquals(LocalDate.of(2026, 12, 11), MoviePageParser.parseDate("11 Dec, 2026"))
+        assertEquals(LocalDate.of(2026, 12, 11), MoviePageParser.parseDate("2026-12-11"))
+        assertNull(MoviePageParser.parseDate("soon"))
+    }
+
+    @Test fun listingsFromExplorePages() = runBlocking {
+        serveFixtures()
+        val l = api().listings(hyd)!!
+        assertTrue(l.nowShowing.any { it.eventCode == "ET00439706" && it.title == "Avengers: Doomsday" })
+        assertTrue(l.nowShowing.any { it.eventCode == "ET00526528" })
+        assertTrue(l.comingSoon.any { it.eventCode == "ET00526502" && it.title == "Ruby" })
+        assertTrue(l.nowShowing.all { it.posterUrl == null && it.eventGroup == null })
+    }
+
+    @Test fun listingsOneFailingPageIsEmptyList() = runBlocking {
+        serveFixtures()
+        serve("/explore/upcoming-movies-hyderabad", "", 500)
+        val l = api().listings(hyd)!!
+        assertTrue(l.nowShowing.isNotEmpty()); assertTrue(l.comingSoon.isEmpty())
+    }
+
+    @Test fun listingsNullWhenUnavailable() = runBlocking {
+        serve("/explore/movies-hyderabad", "<html>Just a moment</html>")
+        serve("/explore/upcoming-movies-hyderabad", "", 403)
+        assertNull(api().listings(hyd))
+    }
+
+    @Test fun formatHintListsFormat() = runBlocking {
+        serveFixtures()
+        assertEquals(FormatHint.LISTS_FORMAT, api().theatreFormatHint("ALUC", "dolby  cinema"))
+    }
+
+    @Test fun formatHintNeverListedWhenAllOpenDatesChecked() = runBlocking {
+        serveFixtures()
+        // The server answers every date with the 20261216 body, so only that date has shows; today (20270115) is not open.
+        assertEquals(FormatHint.NEVER_LISTED, api().theatreFormatHint("ALUC", "IMAX LASER"))
+        assertEquals(9, hits.count { it.contains("byvenue") }) // today + the 8 open dates
+    }
+
+    @Test fun formatHintUnknownOnFailure() = runBlocking {
+        serveFixtures()
+        serve("/api/v3/mobile/showtimes/byvenue", "", 500)
+        assertEquals(FormatHint.UNKNOWN, api().theatreFormatHint("ALUC", "IMAX"))
+    }
+}

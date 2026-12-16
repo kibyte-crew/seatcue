@@ -1,0 +1,319 @@
+package app.seatcue.core.bms
+
+import app.seatcue.core.model.FatalBmsException
+import app.seatcue.core.model.TransientBmsException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import okhttp3.Headers
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.ConcurrentHashMap
+
+private const val DEFAULT_REGION_CODE = "HYD"
+private const val DEFAULT_REGION_SLUG = "hyderabad"
+private val CITY_ALIASES = mapOf("bangalore" to "bengaluru", "calcutta" to "kolkata")
+private const val DETAILS_TTL_MS = 24 * 60 * 60 * 1000L
+private const val MAX_VENUE_REQUESTS = 10
+private val IST = ZoneId.of("Asia/Kolkata")
+
+internal fun normalize(text: String) = text.lowercase().replace(Regex("\\s+"), " ").trim()
+internal fun words(text: String) = normalize(text).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+private fun containsWords(text: String, query: String): Boolean {
+    val haystack = normalize(text)
+    return words(query).all { haystack.contains(it) }
+}
+
+private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
+private fun JsonElement?.obj() = this as? JsonObject
+private fun JsonElement?.arr() = this as? JsonArray
+
+/** Port of the lookups in bmsapi.js (cities, theatres, movies, editions, planned formats) plus posters, release dates and listings. */
+class LookupApi(
+    private val http: BmsHttp,
+    private val baseUrl: HttpUrl = "https://in.bookmyshow.com".toHttpUrl(),
+    private val cacheDir: File? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private class CacheEntry(val fetchedAt: Long, val posterUrl: String?, val releaseDate: LocalDate?, val full: Boolean)
+
+    private val cache = ConcurrentHashMap<String, CacheEntry>()
+    private var regions: List<JsonObject>? = null
+
+    private fun url(path: String, vararg query: Pair<String, String>): String =
+        baseUrl.newBuilder().addPathSegments(path).apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build().toString()
+
+    private fun today(): String =
+        LocalDate.ofInstant(Instant.ofEpochMilli(clock()), IST).format(DateTimeFormatter.BASIC_ISO_DATE)
+
+    private fun json(body: String): JsonObject =
+        (try { Json.parseToJsonElement(body) } catch (e: Exception) { null }) as? JsonObject
+            ?: throw TransientBmsException("response is not a JSON object")
+
+    private suspend fun <T> api(url: String, city: City?, parse: (JsonObject) -> T): T =
+        http.fetchBms(url, Family.LOOKUP, { full ->
+            BmsHeaders.api(city?.regionCode ?: DEFAULT_REGION_CODE, full, city?.slug ?: DEFAULT_REGION_SLUG)
+        }) { parse(json(it)) }
+
+    private suspend fun <T> page(url: String, parse: (String) -> T): T =
+        http.fetchBms(url, Family.PAGE, { BmsHeaders.page(it) }, parse)
+
+    // ---- Cities ----
+
+    private suspend fun regions(): List<JsonObject> = regions ?: api(url("api/explore/v1/discover/regions"), null) { data ->
+        val bms = data["BookMyShow"].obj()
+        val top = bms?.get("TopCities").arr() ?: throw FatalBmsException("unexpected response from the BookMyShow regions API")
+        (top + (bms?.get("OtherCities").arr() ?: JsonArray(emptyList()))).mapNotNull { it.obj() }
+            .filter { it["RegionCode"].str() != null && it["RegionName"].str() != null && it["RegionSlug"].str() != null }
+    }.also { regions = it }
+
+    private fun cityNames(c: JsonObject): List<String> =
+        (listOfNotNull(c["RegionName"].str(), c["RegionSlug"].str()) + (c["Alias"].arr()?.mapNotNull { it.str() } ?: emptyList())).map(::normalize)
+
+    suspend fun resolveCity(name: String): City {
+        val wanted = normalize(name).let { CITY_ALIASES[it] ?: it }
+        val cities = regions()
+        val found = cities.firstOrNull { wanted in cityNames(it) }
+        if (found != null) return City(found["RegionName"].str()!!, found["RegionSlug"].str()!!, found["RegionCode"].str()!!)
+        val close = cities.filter { c -> cityNames(c).any { it.contains(wanted) || wanted.contains(it) } }.map { it["RegionName"].str()!! }
+        throw FatalBmsException("Unknown city \"$name\"" + if (close.isNotEmpty()) ". Did you mean: ${close.take(10).joinToString(", ")}?" else "")
+    }
+
+    // ---- Theatres ----
+
+    private fun extractObject(text: String, start: Int): String {
+        var depth = 0; var inString = false; var escaped = false
+        for (i in start until text.length) {
+            val ch = text[i]
+            if (inString) {
+                if (escaped) escaped = false else if (ch == '\\') escaped = true else if (ch == '"') inString = false
+            } else if (ch == '"') inString = true
+            else if (ch == '{') depth++
+            else if (ch == '}' && --depth == 0) return text.substring(start, i + 1)
+        }
+        throw TransientBmsException("page has no complete __INITIAL_STATE__")
+    }
+
+    private fun parseVenuesPage(html: String): List<Theatre> {
+        val marker = Regex("""window\.__INITIAL_STATE__\s*=\s*""").find(html) ?: throw TransientBmsException("page has no __INITIAL_STATE__")
+        val state = try { Json.parseToJsonElement(extractObject(html, marker.range.last + 1)).obj() } catch (e: TransientBmsException) { throw e } catch (e: Exception) { null }
+            ?: throw TransientBmsException("cannot parse __INITIAL_STATE__")
+        val queries = state["fetchVenuesListingApi"].obj()?.get("queries").obj()
+        val venues = queries?.values.orEmpty().flatMap { it.obj()?.get("data").obj()?.get("venues").arr() ?: emptyList() }
+        if (venues.isEmpty()) throw FatalBmsException("no theatres in the cinemas page")
+        return venues.mapNotNull { v ->
+            val o = v.obj() ?: return@mapNotNull null
+            val code = o["VenueCode"].str()?.takeIf { it.isNotEmpty() }
+            val n = o["VenueName"].str()?.takeIf { it.isNotEmpty() }
+            if (code == null || n == null) null else Theatre(code, n, o["VenueAddress"].str().orEmpty())
+        }
+    }
+
+    /** The city's cinemas page; if it is unreadable, venue cards from search that are located in the city. */
+    suspend fun theatres(city: City): TheatreList = try {
+        TheatreList(page(url("${city.slug}/cinemas"), ::parseVenuesPage), false)
+    } catch (e: TransientBmsException) {
+        fallbackTheatres(city)
+    } catch (e: FatalBmsException) {
+        fallbackTheatres(city)
+    }
+
+    private suspend fun fallbackTheatres(city: City): TheatreList {
+        val cards = searchCards(city, "${city.name} cinemas", "venues")
+        val list = cards.filter { normalize(it["result-location"].str().orEmpty()).contains(normalize(city.name)) }
+            .map { Theatre(it["identifier"].str()!!, it["result-title"].str()!!, it["result-location"].str().orEmpty()) }
+        return TheatreList(list, true)
+    }
+
+    // ---- Movies ----
+
+    private suspend fun searchCards(city: City, text: String, type: String): List<JsonObject> =
+        api(url("api/v1/search/dynamic", "q" to words(text).joinToString(" "), "instant" to "true", "firstLoad" to "false"), city) { data ->
+            val cards = data["data"].obj()?.get("widgets").obj()?.get("search-vi-v2-results").obj()
+                ?.get("data").obj()?.get("cards").obj()?.get("data").arr()
+                ?: throw FatalBmsException("unexpected response from the BookMyShow search API")
+            cards.mapNotNull { it.obj()?.get("data").obj() }.filter {
+                it["identifier"].str() != null && it["result-title"].str() != null &&
+                    it["analytics"].obj()?.get("type").str() == type
+            }
+        }
+
+    suspend fun searchMovies(city: City, text: String): List<Movie> =
+        searchCards(city, text, "movies").filter { containsWords(it["result-title"].str()!!, text) }.map {
+            Movie(
+                it["identifier"].str()!!,
+                it["analytics"].obj()?.get("entity_group").str()?.takeIf { g -> g.isNotEmpty() },
+                it["result-title"].str()!!,
+                it["result-icon"].str()?.takeIf { u -> u.isNotEmpty() },
+            )
+        }
+
+    private fun collectChips(node: JsonElement?, out: MutableList<Edition>) {
+        when (node) {
+            is JsonArray -> node.forEach { collectChips(it, out) }
+            is JsonObject -> {
+                val cta = node["cta"].obj()
+                val extra = cta?.get("additionalData").obj()
+                val code = extra?.get("eventCode").str()
+                if (cta?.get("type").str() == "formatSelector" && code != null && Regex("ET\\d+").matches(code)) {
+                    out += Edition(code, node["title"].str().orEmpty(), extra?.get("language").str().orEmpty())
+                }
+                node.values.forEach { collectChips(it, out) }
+            }
+            else -> {}
+        }
+    }
+
+    /** The format and language chips BookMyShow lists for the movie on [date] (YYYYMMDD; null = today). */
+    suspend fun editions(city: City, eventCode: String, date: String?): List<Edition> =
+        api(
+            url(
+                "api/movies-data/v5/showtimes-by-event/primary-dynamic",
+                "etCodes" to eventCode, "dateCode" to (date ?: today()), "isDesktop" to "true",
+                "regionCode" to city.regionCode, "xLocationShared" to "false", "memberId" to "", "lsId" to "",
+                "subCode" to "", "appCode" to "WEB", "language" to "", "refEventCode" to "",
+            ),
+            city,
+        ) { data ->
+            val body = data["data"].obj()
+            if (body?.get("showtimeWidgets").arr() == null) throw FatalBmsException("unexpected response from the BookMyShow movie API for $eventCode")
+            ArrayList<Edition>().also { collectChips(body?.get("bottomSheetData"), it) }
+        }
+
+    /** The event dimensions BookMyShow lists for the movie (e.g. "2D", "DOLBY CINEMA 2D"), from its page. */
+    suspend fun plannedFormats(city: City, eventCode: String): List<String> =
+        page(url("movies/${city.slug}/x/$eventCode")) { html ->
+            val m = Regex(""""meta":\{"event":(\{[^{}]*\})""").find(html)
+            val event = m?.let { try { Json.parseToJsonElement(it.groupValues[1]).obj() } catch (_: Exception) { null } }
+                ?: throw TransientBmsException("movie page has no event metadata")
+            val dims = event["eventDimension"].str() ?: throw FatalBmsException("movie page lists no event dimensions")
+            dims.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        }
+
+    // ---- Posters and release dates ----
+
+    private fun cacheFile(et: String) = cacheDir?.let { File(it, "$et.json") }
+
+    private fun cached(et: String): CacheEntry? {
+        val now = clock()
+        val entry = cache[et] ?: cacheFile(et)?.let { f ->
+            try {
+                val o = Json.parseToJsonElement(f.readText()).obj()!!
+                CacheEntry(
+                    (o["fetchedAt"] as JsonPrimitive).content.toLong(), o["posterUrl"].str(),
+                    o["releaseDate"].str()?.let(LocalDate::parse), (o["full"] as JsonPrimitive).content.toBoolean(),
+                ).also { cache[et] = it }
+            } catch (_: Exception) { null }
+        }
+        return entry?.takeIf { now - it.fetchedAt in 0 until DETAILS_TTL_MS }
+    }
+
+    private fun store(et: String, entry: CacheEntry) {
+        cache[et] = entry
+        val f = cacheFile(et) ?: return
+        try {
+            f.parentFile?.mkdirs()
+            f.writeText(buildJsonObject {
+                put("fetchedAt", entry.fetchedAt); put("posterUrl", entry.posterUrl)
+                put("releaseDate", entry.releaseDate?.toString()); put("full", entry.full)
+            }.toString())
+        } catch (_: Exception) { /* the cache is best effort */ }
+    }
+
+    /** Poster and release date from the movie's page, cached 24 h per ET code. Posters of other movies on the page are cached too. */
+    suspend fun movieDetails(city: City, eventCode: String): MovieDetails {
+        val et = eventCode.uppercase()
+        cached(et)?.takeIf { it.full }?.let { return MovieDetails(it.posterUrl, it.releaseDate) }
+        val parsed = page(url("movies/${city.slug}/x/$et")) { MoviePageParser.parse(it, et) }
+        val now = clock()
+        for ((code, poster) in parsed.posters) {
+            if (code != et && cached(code) == null) store(code, CacheEntry(now, poster, null, false))
+        }
+        store(et, CacheEntry(now, parsed.details.posterUrl, parsed.details.releaseDate, true))
+        return parsed.details
+    }
+
+    // ---- Listings ----
+
+    private fun parseItemList(html: String): List<Pair<String, String>> {
+        for (m in Regex("""<script[^>]*application/ld\+json[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL).findAll(html)) {
+            val root = try { Json.parseToJsonElement(m.groupValues[1]).obj() } catch (_: Exception) { null } ?: continue
+            if (root["@type"].str() != "ItemList") continue
+            return root["itemListElement"].arr().orEmpty().mapNotNull { item ->
+                val o = item.obj() ?: return@mapNotNull null
+                val name = o["name"].str() ?: return@mapNotNull null
+                val code = Regex("""/(ET\d+)""", RegexOption.IGNORE_CASE).find(o["url"].str().orEmpty())?.groupValues?.get(1)
+                    ?: return@mapNotNull null
+                name.replace("&amp;", "&").replace("&#39;", "'").replace("&quot;", "\"") to code.uppercase()
+            }
+        }
+        throw TransientBmsException("page has no ItemList")
+    }
+
+    private suspend fun listing(path: String): List<Movie>? = try {
+        page(url(path), ::parseItemList).map { (title, code) -> Movie(code, null, title, cached(code)?.posterUrl) }
+    } catch (e: TransientBmsException) { null } catch (e: FatalBmsException) { null }
+
+    /** Now showing and coming soon from the explore pages' JSON-LD; null when neither page is usable. Posters are null unless already cached. */
+    suspend fun listings(city: City): Listings? {
+        val now = listing("explore/movies-${city.slug}")
+        val soon = listing("explore/upcoming-movies-${city.slug}")
+        if (now == null && soon == null) return null
+        return Listings(now.orEmpty(), soon.orEmpty())
+    }
+
+    // ---- Theatre format hint ----
+
+    private class VenueSample(val day: app.seatcue.core.model.VenueDay, val openDates: List<String>)
+
+    private suspend fun venueSample(venueCode: String, date: String): VenueSample =
+        http.fetchBms(
+            url("api/v3/mobile/showtimes/byvenue", "dateCode" to date, "venueCode" to venueCode), Family.BYVENUE,
+            { full -> if (full) BmsHeaders.api(DEFAULT_REGION_CODE, true, DEFAULT_REGION_SLUG) else Headers.EMPTY },
+        ) { body ->
+            val day = VenueShowsParser.parse(body, venueCode, date)
+            val dates = json(body)["ShowDatesArray"].arr().orEmpty().mapNotNull { it.obj() }
+                .filter { it["isDisabled"].let { d -> d == null || (d as? JsonPrimitive)?.content != "true" } }
+                .mapNotNull { it["DateCode"].str() }
+            VenueSample(day, dates)
+        }
+
+    /**
+     * Port of checkTheatre in formats.js: does the theatre list a show whose screen attribute contains [format]
+     * over its open dates (at most 10 requests)? NEVER_LISTED only if every open date was looked at.
+     */
+    suspend fun theatreFormatHint(venueCode: String, format: String): FormatHint {
+        val wanted = normalize(format)
+        var requests = 0
+        val seen = HashSet<String>()
+        var anyShows = false
+        var openDates: List<String> = emptyList()
+        var next: String? = today()
+        try {
+            while (next != null && requests < MAX_VENUE_REQUESTS) {
+                val date: String = next
+                val sample = venueSample(venueCode, date)
+                requests++
+                seen += date
+                if (requests == 1) openDates = sample.openDates
+                if (sample.day.shows.isNotEmpty()) anyShows = true
+                if (sample.day.shows.any { normalize(it.attributes).contains(wanted) }) return FormatHint.LISTS_FORMAT
+                next = openDates.firstOrNull { it !in seen }
+            }
+        } catch (e: TransientBmsException) {
+            return FormatHint.UNKNOWN
+        } catch (e: FatalBmsException) {
+            return FormatHint.UNKNOWN
+        }
+        return if (anyShows && openDates.all { it in seen }) FormatHint.NEVER_LISTED else FormatHint.UNKNOWN
+    }
+}
