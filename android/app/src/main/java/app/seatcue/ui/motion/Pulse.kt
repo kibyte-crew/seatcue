@@ -30,7 +30,7 @@ import kotlin.math.roundToInt
 /** A 0..1 phase that loops forever while motion is enabled; a constant [staticValue] otherwise (no infinite transition exists). */
 @Composable
 internal fun rememberLoopPhase(periodMs: Int, staticValue: Float = 0f, reverse: Boolean = false): State<Float> {
-    if (!rememberMotionEnabled()) return remember { mutableFloatStateOf(staticValue) }
+    if (!rememberMotionRunning()) return remember { mutableFloatStateOf(staticValue) }
     return rememberInfiniteTransition(label = "loop").animateFloat(
         0f, 1f, infiniteRepeatable(tween(periodMs, easing = if (reverse) MotionSpec.Easing else LinearEasing), if (reverse) RepeatMode.Reverse else RepeatMode.Restart), label = "loop",
     )
@@ -55,7 +55,7 @@ fun BreathingDot(color: Color, modifier: Modifier = Modifier, diameter: Dp = 7.d
  */
 @Composable
 fun PulseRings(count: Int, color: Color, modifier: Modifier = Modifier, maxScale: Float = 2.6f) {
-    val enabled = rememberMotionEnabled()
+    val enabled = rememberMotionRunning()
     val phase = rememberLoopPhase(2400)
     Canvas(modifier) {
         val base = size.minDimension / 2f

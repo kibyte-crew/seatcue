@@ -22,7 +22,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.palette.graphics.Palette
 import app.seatcue.data.Ambience
 import app.seatcue.ui.motion.AuroraBackground
-import app.seatcue.ui.motion.rememberMotionEnabled
+import app.seatcue.ui.motion.rememberMotionRunning
 import app.seatcue.ui.theme.GlowBlob
 import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
@@ -59,7 +59,7 @@ fun AmbientBackground(glow: List<GlowBlob>, posterColors: List<Color>, movingEna
 internal fun DriftBackground(glow: List<GlowBlob>, posterColors: List<Color>, ambience: Ambience, movingEnabled: Boolean, modifier: Modifier = Modifier) {
     val blobs = remember(glow, posterColors, ambience) { tintGlow(glow, posterColors, ambience) }
     val bg = LocalSeatCueTokens.current.bg
-    val drift: State<Float> = if (movingEnabled && rememberMotionEnabled()) {
+    val drift: State<Float> = if (movingEnabled && rememberMotionRunning()) {
         rememberInfiniteTransition(label = "drift").animateFloat(0f, 1f, infiniteRepeatable(tween(36_000, easing = LinearEasing), RepeatMode.Restart), label = "drift")
     } else remember { mutableFloatStateOf(0f) }
     val hazeState = LocalHazeState.current

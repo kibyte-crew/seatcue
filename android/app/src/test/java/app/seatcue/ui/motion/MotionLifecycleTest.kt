@@ -5,8 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -37,17 +37,17 @@ class MotionLifecycleTest {
     private fun frame(): Bitmap = rule.onRoot().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)
     private fun at(ms: Long): Bitmap { rule.mainClock.advanceTimeBy(ms); return frame() }
 
-    private val frames = java.util.concurrent.atomic.AtomicInteger()          // withInfiniteAnimationFrame* ticks (aurora time, particles)
-    private val transition = java.util.concurrent.atomic.AtomicReference(0f)  // rememberInfiniteTransition value (rings, breathing, shimmer)
+    private val clock = java.util.concurrent.atomic.AtomicReference(0f)      // the REAL aurora time loop (rememberAuroraClock)
+    private val transition = java.util.concurrent.atomic.AtomicReference(0f)  // rememberLoopPhase: rings, breathing dot, shimmer
 
     @Test fun loopsFreezeWhenStoppedAndResumeOnStart() {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             SeatCueTheme(Appearance(animations = Motion.FULL)) {
-                val on = rememberMotionEnabled()
-                if (on) androidx.compose.runtime.LaunchedEffect(Unit) { while (true) androidx.compose.animation.core.withInfiniteAnimationFrameNanos { frames.incrementAndGet() } }
-                val v by rememberLoopPhase(1000)
-                val cur = v; androidx.compose.runtime.SideEffect { transition.set(cur) }
+                val time by rememberAuroraClock(moving = true)
+                val phase by rememberLoopPhase(1000)
+                val c = time; val p = phase
+                androidx.compose.runtime.SideEffect { clock.set(c); transition.set(p) }
                 Box(Modifier.size(200.dp).background(Color.Black)) {
                     PulseRings(3, Color.White, Modifier.size(60.dp))
                     ParticleField(40, Color.White)
@@ -57,24 +57,52 @@ class MotionLifecycleTest {
         }
         val running = frame()
         rule.mainClock.advanceTimeBy(300)
-        val f0 = frames.get(); val t0 = transition.get()
-        assertTrue("clock ticks while resumed", f0 > 0)
+        val c0 = clock.get(); val t0 = transition.get()
         assertFalse("running while resumed", running.sameAs(at(400)))
-        assertTrue("f $f0->${frames.get()} t $t0->${transition.get()}", frames.get() > f0 && transition.get() != t0)
+        assertTrue("aurora clock ticks: $c0 -> ${clock.get()}", clock.get() > c0 && transition.get() != t0)
 
         rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)      // stopped: not visible
         rule.mainClock.advanceTimeBy(100)
-        val f1 = frames.get(); val t1 = transition.get()
+        val c1 = clock.get(); val t1 = transition.get()
         rule.mainClock.advanceTimeBy(2000)
-        assertTrue("no frames while stopped: $f1 -> ${frames.get()}", frames.get() == f1)
+        assertTrue("aurora clock frozen while stopped: $c1 -> ${clock.get()}", clock.get() == c1)
         assertTrue("transition frozen while stopped", transition.get() == t1)
 
         rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         rule.mainClock.advanceTimeBy(300)
-        val f2 = frames.get(); val t2 = transition.get()
+        val c2 = clock.get(); val t2 = transition.get()
         rule.mainClock.advanceTimeBy(300)
-        assertTrue("frames resume on start", frames.get() > f2)
+        assertTrue("aurora clock resumes on start", clock.get() > c2)
         assertTrue("transition resumes on start", transition.get() != t2)
         assertFalse("pixels move again", frame().sameAs(at(250)))
+    }
+
+    @Test fun oneShotsDoNotReplayAfterStopStart() {
+        var trigger by androidx.compose.runtime.mutableIntStateOf(0)
+        var matched by androidx.compose.runtime.mutableStateOf(emptySet<String>())
+        val layout = app.seatcue.core.model.SeatLayout(mapOf("A" to "Gold"), List(3) { r ->
+            app.seatcue.core.model.SeatRow("R$r", "R$r", "A", List(6) { app.seatcue.core.model.Seat("R$r", it + 1, it + 1, "A", '1') }, false)
+        })
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            SeatCueTheme(Appearance(animations = Motion.FULL)) {
+                Box(Modifier.background(Color.Black)) {
+                    app.seatcue.ui.components.SeatMap(layout, emptySet(), matched, reveal = false, rippleFrom = matched)
+                    Box(Modifier.size(60.dp).springDropIn(1).background(Color.White))
+                    app.seatcue.ui.components.LightSweep(trigger, Modifier.size(100.dp))
+                }
+            }
+        }
+        rule.runOnUiThread { trigger = 1; matched = setOf("R11"); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications() }
+        rule.mainClock.advanceTimeBy(3500)                                       // sweep, drop, glow pulse and ripple all done
+        val settled = frame()
+        assertTrue("settled before stopping", settled.sameAs(at(300)))
+
+        rule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        rule.mainClock.advanceTimeBy(500)
+        rule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        rule.mainClock.advanceTimeBy(60)
+        assertTrue("nothing replayed just after start", settled.sameAs(frame()))
+        assertTrue("nor shortly after", settled.sameAs(at(400)))
     }
 }

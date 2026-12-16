@@ -20,7 +20,7 @@ import kotlin.random.Random
  */
 @Composable
 fun ParticleField(density: Int, color: Color, modifier: Modifier = Modifier) {
-    if (!rememberMotionEnabled() || density <= 0) return
+    if (!rememberMotionRunning() || density <= 0) return
     val p = remember(density) { Particles(density) }
     val nanos = remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {

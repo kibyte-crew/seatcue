@@ -34,7 +34,7 @@ import app.seatcue.ui.theme.LocalSeatCueTokens
  */
 @Composable
 fun Modifier.shimmer(active: Boolean, sheen: Color = Color.White.copy(alpha = 0.45f)): Modifier {
-    if (!active || !rememberMotionEnabled()) return this
+    if (!active || !rememberMotionRunning()) return this
     val sweep = rememberInfiniteTransition(label = "shimmer").animateFloat(
         0f, 1f, infiniteRepeatable(keyframes { durationMillis = 2600; 0f at 0; 1f at 1000; 1f at 2600 }, RepeatMode.Restart), label = "shimmer",
     )

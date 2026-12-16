@@ -24,10 +24,13 @@ import app.seatcue.data.Motion
  * system animator scale is 0. When it is not allowed every primitive renders its static end state: no infinite transition, no
  * shader time, no one-shot flourish.
  *
- * "Animations run only while the UI is visible": [rememberMotionPolicy] also turns motion off while the host lifecycle is below
- * STARTED, so every infinite loop leaves composition when the app is stopped and restarts on start. This does not depend on the
- * framework pausing its frame clock (the window recomposer does that on a real device, but test compose rules use their own clock,
- * so only this gate is verifiable; `MotionLifecycleTest` pins it).
+ * [LocalMotion] is the user/system policy ONLY. One-shot animations (light sweep, drop-in, shake, seat cascade, glow pulse,
+ * ripple, shared transitions) key on it, so they run once and never replay when the app returns from the background.
+ *
+ * "Animations run only while the UI is visible": [LocalMotionRunning] = policy AND host lifecycle >= STARTED. Only continuous loops
+ * (aurora time, particles, pulse rings, breathing dot, shimmer, drift) read it, so they leave composition when the app is stopped
+ * and restart on start. This does not rely on the framework pausing its frame clock (the window recomposer does on a real device,
+ * but test compose rules use their own clock); `MotionLifecycleTest` pins both halves.
  */
 internal fun motionAllowed(motion: Motion, animatorScale: Float) = when (motion) {
     Motion.FULL -> true
@@ -37,6 +40,13 @@ internal fun motionAllowed(motion: Motion, animatorScale: Float) = when (motion)
 
 /** Resolved by [SeatCueTheme][app.seatcue.ui.theme.SeatCueTheme]; outside a theme there is no motion (the safe default). */
 val LocalMotion = compositionLocalOf { false }
+
+/** Policy AND visible (lifecycle >= STARTED): for infinite/continuous loops only. */
+val LocalMotionRunning = compositionLocalOf { false }
+
+/** True when continuous loops may run right now. One-shots must use [rememberMotionEnabled] instead. */
+@Composable
+fun rememberMotionRunning(): Boolean = LocalMotionRunning.current
 
 /** True when animations may run. Read it from composition only; never re-read the system setting on the hot path. */
 @Composable
@@ -73,6 +83,12 @@ internal fun rememberMotionPolicy(motion: Motion): Boolean {
             onDispose { context.contentResolver.unregisterContentObserver(observer) }
         }
     }
-    val visible by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    return visible.isAtLeast(Lifecycle.State.STARTED) && motionAllowed(motion, scale.floatValue)
+    return motionAllowed(motion, scale.floatValue)
+}
+
+/** [policy] while the host is at least STARTED; false while stopped. */
+@Composable
+internal fun rememberMotionRunningPolicy(policy: Boolean): Boolean {
+    val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    return policy && state.isAtLeast(Lifecycle.State.STARTED)
 }

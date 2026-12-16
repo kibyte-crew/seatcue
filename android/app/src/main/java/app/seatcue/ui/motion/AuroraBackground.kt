@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -43,12 +44,13 @@ fun AuroraBackground(glow: List<GlowBlob>, posterColors: List<Color>, ambience: 
 private const val StaticTime = 14f
 private const val FrameStepMs = 33L
 
-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+/**
+ * The aurora's time in seconds: advances (capped at ~30 fps) only while continuous motion is running and [moving]; otherwise it
+ * rests on one static frame.
+ */
 @Composable
-private fun AuroraShader(glow: List<GlowBlob>, posterColors: List<Color>, ambience: Ambience, moving: Boolean, modifier: Modifier) {
-    val running = rememberMotionEnabled() && moving
-    val blobs = remember(glow, posterColors, ambience) { tintGlow(glow, posterColors, ambience) }
-    val bg = LocalSeatCueTokens.current.bg
+internal fun rememberAuroraClock(moving: Boolean): State<Float> {
+    val running = rememberMotionRunning() && moving
     val time = remember { mutableFloatStateOf(StaticTime) }
     LaunchedEffect(running) {
         if (!running) { time.floatValue = StaticTime; return@LaunchedEffect }
@@ -60,6 +62,15 @@ private fun AuroraShader(glow: List<GlowBlob>, posterColors: List<Color>, ambien
             if (last < 0 || now - last >= FrameStepMs) { last = now; time.floatValue = origin + (now - start) / 1000f }
         }
     }
+    return time
+}
+
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+@Composable
+private fun AuroraShader(glow: List<GlowBlob>, posterColors: List<Color>, ambience: Ambience, moving: Boolean, modifier: Modifier) {
+    val blobs = remember(glow, posterColors, ambience) { tintGlow(glow, posterColors, ambience) }
+    val bg = LocalSeatCueTokens.current.bg
+    val time = rememberAuroraClock(moving)
     val hazeState = LocalHazeState.current
     // Rebuilt only when the colours change; the per-frame work is one uniform write and one drawRect.
     val draw = remember(blobs, bg) {
@@ -81,7 +92,7 @@ private fun AuroraShader(glow: List<GlowBlob>, posterColors: List<Color>, ambien
             val brush = shader?.let { ShaderBrush(it) }
             onDrawBehind {
                 if (shader != null && brush != null) {
-                    shader.setFloatUniform("uTime", time.floatValue)
+                    shader.setFloatUniform("uTime", time.value)
                     drawRect(brush)
                 } else drawRect(bg)
             }
