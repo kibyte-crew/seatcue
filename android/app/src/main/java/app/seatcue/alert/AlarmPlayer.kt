@@ -34,6 +34,7 @@ class AlarmPlayer(
     private val scope: CoroutineScope,
     private val onAutoStop: () -> Unit,
     private val maxRingMs: Long = 5 * 60_000L,
+    private val log: (String) -> Unit = { System.err.println(it) },
 ) {
     private var timer: Job? = null
     @Volatile var ringing = false
@@ -60,15 +61,24 @@ class AlarmPlayer(
     @Synchronized fun stop() {
         timer?.cancel(); timer = null
         if (!ringing) return
-        ringing = false
-        ringer.stop()
+        ringing = false   // before the ringer: whatever it does, the player is no longer ringing
+        try {
+            ringer.stop()
+        } catch (e: Exception) {
+            log("AlarmPlayer: the ringer failed to stop (${e.javaClass.simpleName}: ${e.message})")
+        }
     }
 }
 
 /** The real thing: the default alarm ringtone looped on the alarm stream (so silent mode and DND let it through) plus a repeating buzz. */
-class SystemRinger(private val context: Context) : Ringer {
+class SystemRinger(
+    private val context: Context,
+    private val vibrator: Vibrator? = context.getSystemService(Vibrator::class.java),
+    /** The platform calls that can throw on stop, replaceable so a test can make them fail. */
+    private val cancelVibration: () -> Unit = { vibrator?.cancel() },
+    private val stopPlayer: (MediaPlayer) -> Unit = { it.stop() },
+) : Ringer {
     private var player: MediaPlayer? = null
-    private val vibrator = context.getSystemService(Vibrator::class.java)
     private val audio = context.getSystemService(AudioManager::class.java)
     private var volumeBefore: Int? = null
 
@@ -136,9 +146,21 @@ class SystemRinger(private val context: Context) : Ringer {
     }
 
     override fun stop() {
-        player?.let { runCatching { it.stop() }; it.release() }
+        // Each step on its own: one failing (e.g. a missing permission) must not skip the others or escape into the caller.
+        player?.let { p ->
+            guarded("stop the sound") { stopPlayer(p) }
+            guarded("release the sound") { p.release() }
+        }
         player = null
-        vibrator?.cancel()
-        restoreVolume()
+        guarded("cancel the vibration") { cancelVibration() }
+        guarded("restore the volume") { restoreVolume() }
+    }
+
+    private inline fun guarded(what: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            Log.w(TAG, "AlarmPlayer: cannot $what", e)
+        }
     }
 }

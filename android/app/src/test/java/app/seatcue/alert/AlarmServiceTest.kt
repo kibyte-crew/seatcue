@@ -76,4 +76,35 @@ class AlarmServiceTest {
         Robolectric.buildActivity(MainActivity::class.java, Intent(link).putExtra(MainActivity.EXTRA_FROM_ALARM, true)).setup()
         assertFalse("the alarm's own tap stops it", graph.alarmPlayer.ringing)
     }
+
+    private fun volumeAfterStopWith(ringer: SystemRinger): Int {
+        val audio = app.getSystemService(android.media.AudioManager::class.java)
+        audio.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 1, 0)
+        ringer.start(AlarmStyle.SOUND_AND_VIBRATE)
+        ringer.stop()   // must not throw
+        return audio.getStreamVolume(android.media.AudioManager.STREAM_ALARM)
+    }
+
+    @Test fun stopCompletesWhenVibratorThrows() {
+        val ringer = SystemRinger(app, cancelVibration = { throw SecurityException("cancelVibrate: no VIBRATE") })
+        assertEquals("volume restored", 1, volumeAfterStopWith(ringer))
+    }
+
+    @Test fun stopCompletesWhenMediaPlayerThrows() {
+        var cancelled = false
+        val ringer = SystemRinger(app, cancelVibration = { cancelled = true }, stopPlayer = { throw IllegalStateException("bad state") })
+        assertEquals("volume restored", 1, volumeAfterStopWith(ringer))
+        assertTrue("vibration still cancelled", cancelled)
+    }
+
+    @Test fun vibratePermissionIsDeclared() {
+        val info = app.packageManager.getPackageInfo(app.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+        assertTrue(info.requestedPermissions!!.contains(android.Manifest.permission.VIBRATE))
+    }
+
+    @Test fun dismissNeverThrows() {
+        app.appGraph.alarmPlayer.start()
+        AlarmService.dismiss(app)
+        assertFalse(app.appGraph.alarmPlayer.ringing)
+    }
 }

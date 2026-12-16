@@ -20,7 +20,21 @@ class AlarmPlayerTest {
     private val ringer = FakeRinger()
     private val scope = TestScope()
     private var autoStops = 0
-    private val player = AlarmPlayer(ringer, scope, onAutoStop = { autoStops++ })
+    private val player = AlarmPlayer(ringer, scope, onAutoStop = { autoStops++ }, log = {})
+
+    @Test fun stopCompletesWhenRingerThrows() {
+        val throwing = object : Ringer {
+            override fun start(style: AlarmStyle) {}
+            override fun stop() { throw SecurityException("cancelVibrate: no VIBRATE") }
+        }
+        val p = AlarmPlayer(throwing, scope, onAutoStop = { autoStops++ }, log = {})
+        p.start()
+        p.stop()
+        assertFalse(p.ringing)
+        scope.advanceTimeBy(10 * 60_000L); scope.runCurrent()
+        assertEquals("timeout cancelled", 0, autoStops)
+        assertTrue("can ring again", p.start())
+    }
 
     @Test fun secondAlarmUpdatesNotPlays() {
         assertTrue(player.start())

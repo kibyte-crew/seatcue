@@ -27,9 +27,9 @@ class AlarmService : Service() {
         if (intent?.action == ACTION_AUTO_STOP) {
             // The ring timed out. Detach first: stopping a foreground service would take its notification with it, and the
             // quiet re-post below has to survive. Same notification id, so it replaces the loud one.
-            appGraph.alarmPlayer.stop()
-            stopForeground(STOP_FOREGROUND_DETACH)
-            appGraph.notifier.repostSilently()
+            step("stop the ring") { appGraph.alarmPlayer.stop() }
+            step("detach the notification") { stopForeground(STOP_FOREGROUND_DETACH) }
+            step("re-post quietly") { appGraph.notifier.repostSilently() }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -53,22 +53,33 @@ class AlarmService : Service() {
     }
 
     override fun onDestroy() {
-        appGraph.alarmPlayer.stop()
+        step("stop the ring") { appGraph.alarmPlayer.stop() }
         // Keep the notification: after the 5-minute auto-stop it is re-posted quietly and has to stay; a dismiss cancels it itself.
-        stopForeground(STOP_FOREGROUND_DETACH)
+        step("detach the notification") { stopForeground(STOP_FOREGROUND_DETACH) }
         super.onDestroy()
     }
 
+    private inline fun step(what: String, block: () -> Unit) = guardedStep(what, block)
+
     companion object {
+        private inline fun guardedStep(what: String, block: () -> Unit) {
+            try {
+                block()
+            } catch (e: Exception) {
+                Log.e(TAG, "AlarmService: cannot $what", e)
+            }
+        }
+
         const val ACTION_STOP = "app.seatcue.alarm.STOP"
         const val ACTION_AUTO_STOP = "app.seatcue.alarm.AUTO_STOP"
 
         /** Stops the sound and vibration, ends the service and removes the alarm notification. */
         fun dismiss(context: Context) {
-            context.appGraph.alarmPlayer.stop()
-            context.appGraph.notifier.alarmEnded()
-            context.stopService(Intent(context, AlarmService::class.java))
-            context.getSystemService(NotificationManager::class.java).cancel(Notifier.ALARM_ID)
+            // Every step on its own: a failure in one (a platform call refusing) must not skip the rest or crash the caller.
+            guardedStep("stop the ring") { context.appGraph.alarmPlayer.stop() }
+            guardedStep("end the alarm") { context.appGraph.notifier.alarmEnded() }
+            guardedStep("stop the service") { context.stopService(Intent(context, AlarmService::class.java)) }
+            guardedStep("cancel the notification") { context.getSystemService(NotificationManager::class.java).cancel(Notifier.ALARM_ID) }
         }
     }
 }
