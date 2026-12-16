@@ -29,6 +29,23 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".alert.AlarmActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+
+        <service
+            android:name=".alert.AlarmService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Rings the seat alarm until the user dismisses it" />
+        </service>
+
         <service
             android:name=".service.WatchService"
             android:exported="false"

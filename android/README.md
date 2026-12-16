@@ -69,3 +69,40 @@ How the watch stays awake (so you know what to expect):
 | 12 | OEM battery killers | Repeat 2 and 3 overnight with the phone's own battery manager at its strictest setting | Note per brand what it takes to keep the service alive | |
 
 Record phone model, Android version and date next to the results.
+
+## Seat alarm, notifications and ntfy
+
+- First seat match of a show: `seat_alarm` channel (high, alarm sound, bypasses DND), full-screen `AlarmActivity` over the lock
+  screen, and `AlarmService` (foreground, `specialUse`) looping the default alarm ringtone on the alarm stream with vibration
+  until Stop / Dismiss / slide-to-open, or for 5 minutes; then the notification stays, silent. Why its own service: the watch
+  service stops itself when no alert is active, and an alarm can be an alert's last act.
+- Later matches in the same show: normal `matches` notification ("4 more seats opened . middle rows H, J"). Listed shows: `matches`.
+  Failing / stopped: `health`. Every one has a Book action (BookMyShow seat page).
+- ntfy (Settings, off by default): the same texts are POSTed to `<server>/<topic>` (`Priority: urgent` for alarms, `Click` = booking URL).
+- The alarm rings on the alarm volume: if that is at zero, silent mode will not help.
+- Samsung / Android 14+: Settings > Apps > SeatCue > Notifications must allow "Full screen notifications" (Special app access >
+  Full screen intents), and the `seat_alarm` channel's "Override Do Not Disturb" must stay on.
+
+### Debug-only tools (debug builds, not in release)
+
+`DebugReceiver` lives in `src/debug`. Sample spec (fixed show; set `startsAt`, `date`, `sessionId` to a future real show; `eventCode` in the spec is the movie):
+
+```sh
+SPEC='{"city":"hyderabad","regionCode":"HYD","movieQuery":"idupu kayitham","movieTitle":"Idupu Kayitham","eventGroup":null,"format":null,"languages":[],"venueCodes":["ALUC"],"dates":["20261217"],"windows":[],"fixedShow":{"venueCode":"ALUC","venueName":"ALLU Cinemas: Kokapet","date":"20261217","sessionId":"8083","eventCode":"ET00526528","title":"Idupu Kayitham","edition":"2D","language":"Telugu","attributes":"DOLBY CINEMA","screen":"SCREEN 1","startsAt":"2026-12-17T20:00"},"seats":{"count":2,"together":true,"rows":null,"centre":false,"category":null,"pickedSeatIds":null,"watchSeats":true},"eventCode":"ET00526528"}'
+adb shell am broadcast -n app.seatcue/.debug.DebugReceiver -a app.seatcue.DEBUG_SEED --es spec "'$SPEC'"
+adb shell am broadcast -n app.seatcue/.debug.DebugReceiver -a app.seatcue.DEBUG_ALARM    # rings through the real alarm path
+adb shell am broadcast -n app.seatcue/.debug.DebugReceiver -a app.seatcue.DEBUG_CLEAR    # deletes every alert
+```
+
+Release check (no debug receiver in the shipped manifest):
+`./gradlew assembleRelease && grep -c DebugReceiver app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml` prints `0`.
+
+### Alarm on-device checklist
+
+| # | Check | How | Expect | Result |
+|---|-------|-----|--------|--------|
+| A1 | Locked + silent + DND | Lock the phone, ringer silent, DND on, then `DEBUG_ALARM` | Screen wakes with the alarm screen over the lock screen, alarm rings and vibrates | |
+| A2 | Slide to open | Slide the knob right | Ringing stops, unlock prompt, app opens | |
+| A3 | Auto-stop | Leave it ringing 5 min | Ringing stops by itself, notification stays, no sound | |
+| A4 | Dismiss / Stop | Tap "Dismiss" on the screen, or "Stop" in the notification | Ringing stops, notification gone | |
+| A5 | Second alarm while ringing | `DEBUG_ALARM` twice | One ring, text updates | |

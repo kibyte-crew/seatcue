@@ -12,7 +12,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** The notification that keeps the watch service in the foreground: quiet, not dismissible, tap opens the app. */
+/** The notification that keeps the watch service in the foreground: quiet, ongoing (on 14+ the user can still swipe it away; the next pass posts it again), tap opens the app. */
 object OngoingNotification {
     const val ID = 1
     private val HH_MM = DateTimeFormatter.ofPattern("HH:mm")

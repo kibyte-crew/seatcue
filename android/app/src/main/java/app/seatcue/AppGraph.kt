@@ -1,12 +1,19 @@
 package app.seatcue
 
 import android.content.Context
+import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
+import app.seatcue.alert.AlarmPlayer
+import app.seatcue.alert.AlarmService
+import app.seatcue.alert.NotifyingSink
+import app.seatcue.alert.Notifier
+import app.seatcue.alert.NtfyForwarder
+import app.seatcue.alert.SystemRinger
 import app.seatcue.core.bms.BmsHttp
 import app.seatcue.core.bms.LookupApi
 import app.seatcue.core.bms.RequestQueue
@@ -26,6 +33,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import okhttp3.OkHttpClient
 import java.time.Clock
@@ -59,10 +67,16 @@ class AppGraph(
 
     val clock: Clock = Clock.systemUTC()
 
-    /** Task 10 replaces this with the notifier; until then events only show up in logcat. */
-    private val sink = EventSink { alert, events ->
-        Log.i(TAG, "alert ${alert.id}: ${events.joinToString { it::class.java.simpleName }}")
-    }
+    val notifier = Notifier(app)
+
+    /** Rings the seat alarm; [AlarmService] starts it and the 5-minute timeout leaves a quiet notification behind. */
+    val alarmPlayer = AlarmPlayer(SystemRinger(app), appScope, onAutoStop = {
+        notifier.repostSilently()
+        app.stopService(Intent(app, AlarmService::class.java))
+    })
+
+    /** Where the watch loop's events go: notifications and, when enabled, ntfy. */
+    val sink: EventSink = NotifyingSink(notifier, NtfyForwarder(OkHttpClient()), { prefs.ntfy.first() })
 
     private val engine = WatchEngine(
         // The engine never sleeps out a 403 backoff inside a pass (that would hold up the other endpoint's polls); a backed-off
