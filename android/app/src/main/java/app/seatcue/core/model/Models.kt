@@ -1,0 +1,26 @@
+package app.seatcue.core.model
+
+data class Seat(val row: String, val slot: Int, val number: Int, val category: String, val status: Char) {
+    val isGap get() = number == 0
+    val available get() = !isGap && status in "1478"
+    val id get() = "$row$number"
+}
+data class SeatRow(val code: String, val name: String, val category: String, val seats: List<Seat>)
+data class SeatLayout(val categoryNames: Map<String, String>, val rows: List<SeatRow>)
+
+data class Show(val venueCode: String, val venueName: String, val date: String /*YYYYMMDD*/,
+                val sessionId: String, val eventCode: String, val title: String, val edition: String,
+                val language: String, val attributes: String, val screen: String,
+                val startsAt: java.time.LocalDateTime)
+data class VenueDay(val venueCode: String, val venueName: String, val date: String, val shows: List<Show>, val skippedMalformed: Int)
+
+data class RowRange(val from: String, val to: String)   // row names; resolved by layout order (ruling R2)
+data class TimeWindow(val from: java.time.LocalTime?, val to: java.time.LocalTime?)
+data class SeatPreference(val count: Int /*1..6*/, val together: Boolean, val rows: RowRange?,
+                          val centre: Boolean, val category: String?, val pickedSeatIds: Set<String>?, val watchSeats: Boolean)
+data class AlertSpec(val city: String /*City slug, ruling R3*/, val regionCode: String, val movieQuery: String, val eventGroup: String?,
+                     val format: String?, val languages: Set<String>, val venueCodes: List<String>,
+                     val dates: List<String>, val window: TimeWindow, val fixedShow: Show?, val seats: SeatPreference)
+
+class FatalBmsException(message: String) : Exception(message)   // retrying won't help
+class TransientBmsException(message: String, val httpStatus: Int? = null) : Exception(message)

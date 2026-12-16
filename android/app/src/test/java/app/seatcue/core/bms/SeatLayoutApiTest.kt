@@ -1,0 +1,73 @@
+package app.seatcue.core.bms
+
+import app.seatcue.core.model.FatalBmsException
+import app.seatcue.core.model.TransientBmsException
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SeatLayoutApiTest {
+    private fun resource(name: String) =
+        javaClass.getResource("/fixtures/$name")!!.readText()
+
+    private fun fixtureCipher() = Json.parseToJsonElement(resource("seatlayout-ALUC-8083.json"))
+        .jsonObject["BookMyShow"]!!.jsonObject["strData"]!!.jsonPrimitive.content
+
+    @Test fun parsesLegendAndRows() {
+        val l = SeatLayoutCodec.parse("MAJESTIC:A:0000000002:1:N:0|GRAND:B:0000000003:2:N:0||1:R:A101+01:A000+00:A206+05|2:M:B101+01:B406+06")
+        assertEquals(mapOf("A" to "MAJESTIC", "B" to "GRAND"), l.categoryNames)
+        assertEquals(listOf("R", "M"), l.rows.map { it.name })
+        val r = l.rows[0].seats
+        assertEquals(listOf(true, false, false), r.map { it.available })
+        assertTrue(r[1].isGap); assertEquals("R5", r[2].id); assertEquals(6, r[2].slot)
+    }
+
+    @Test fun malformedSeatIsFatal() {
+        assertThrows(FatalBmsException::class.java) { SeatLayoutCodec.parse("A:A:0:1:N:0||1:R:XYZ") }
+    }
+
+    @Test fun missingSeparatorIsFatal() {
+        assertThrows(FatalBmsException::class.java) { SeatLayoutCodec.parse("no separator") }
+    }
+
+    @Test fun decryptsCapturedFixture() {
+        val expected = resource("seatlayout-ALUC-8083.decrypted.txt")
+        assertEquals(expected.trimEnd('\n', '\r'), SeatLayoutCodec.decrypt(fixtureCipher()).trimEnd('\n', '\r'))
+    }
+
+    @Test fun parsesDecryptedFixture() {
+        val l = SeatLayoutCodec.parse(resource("seatlayout-ALUC-8083.decrypted.txt").trimEnd('\n', '\r'))
+        assertTrue(l.rows.isNotEmpty())
+    }
+
+    @Test fun emptyDecryptIsFatal() {
+        assertThrows(FatalBmsException::class.java) { SeatLayoutCodec.decrypt("") }
+    }
+
+    @Test fun formBodyMatchesJs() {
+        assertEquals(
+            "strCommand=GETSEATLAYOUT&strAppCode=WEB&strVenueCode=ALUC&lngTransactionIdentifier=0&strParam1=8083&strParam2=WEB&strParam3=&strParam4=&strParam5=Y&strParam6=&strParam7=&strParam8=&strParam9=&strParam10=&strFormat=json",
+            formBody("ALUC", "8083"),
+        )
+    }
+
+    @Test fun fetchesAndParsesFixture() = runTest {
+        val l = SeatLayoutApi { resource("seatlayout-ALUC-8083.json") }.layout("ALUC", "8083")
+        assertTrue(l.rows.isNotEmpty())
+    }
+
+    @Test fun blnSuccessFalseIsTransient() = runTest {
+        val api = SeatLayoutApi { """{"BookMyShow":{"blnSuccess":"false","strException":"x"}}""" }
+        assertThrows(TransientBmsException::class.java) { kotlinx.coroutines.runBlocking { api.layout("V", "1") } }
+    }
+
+    @Test fun nonJsonIsTransient() = runTest {
+        val api = SeatLayoutApi { "<html>" }
+        assertThrows(TransientBmsException::class.java) { kotlinx.coroutines.runBlocking { api.layout("V", "1") } }
+    }
+}
