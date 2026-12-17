@@ -30,11 +30,16 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.core.model.Seat
@@ -81,45 +86,100 @@ internal fun ScreenArc(accent: Color, muted: Color) {
 }
 
 /**
- * "free / booked / wanted" under the map (mock: swatches 13.7 x 12.2 dp, 11.4 sp muted text, 12 dp apart). No "matched" item. When the map can be cleared
- * ([onClear]) and [markedCount] seats are marked, "<N> marked · Clear" follows at the end of the row, an accent text button with a 48 dp touch target; the
- * row is 48 dp tall whether or not it shows, so the page below does not move when the first seat is marked.
+ * "free / booked / wanted" under the map (mock: swatches 13.7 x 12.2 dp, 11.4 sp muted text, 12 dp apart). No "matched" item, centred.
+ *
+ * When the map can be cleared ([onClear]) the row is [ClearableLegend]: the legend at the start, and while [markedCount] seats are marked
+ * "<N> marked · Clear" pinned to the end, an accent text button with a 48 dp touch target.
  */
 @Composable
 internal fun SeatLegend(p: SeatPalette, markedCount: Int = 0, onClear: (() -> Unit)? = null) {
+    if (onClear != null) { ClearableLegend(p, markedCount, onClear); return }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+    ) { LegendItems(p) }
+}
+
+@Composable
+private fun LegendItems(p: SeatPalette) {
     val t = LocalSeatCueTokens.current
     val freeEdge = if (p.highContrast) p.outline else t.accent
     val wantedFill = if (p.highContrast) p.wantedFill else t.accent.copy(alpha = 0.30f)
-    Row(
-        Modifier.fillMaxWidth().then(if (onClear != null) Modifier.heightIn(min = 48.dp) else Modifier.padding(top = 9.dp, bottom = 12.dp)),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        listOf("free", "booked", "wanted").forEach { label ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.size(13.7.dp, 12.2.dp)) {
-                    val r = CornerRadius(3.dp.toPx())
-                    // The mock's legend swatches: free = a full-colour border (the seats' own is dimmer), wanted = a .30 fill (the seats' is .25).
-                    when (label) {
-                        "free" -> drawRoundRect(freeEdge, cornerRadius = r, style = Stroke(1.5.dp.toPx()))
-                        "booked" -> drawRoundRect(p.bookedFill, cornerRadius = r)
-                        else -> { drawRoundRect(wantedFill, cornerRadius = r); drawRoundRect(p.wantedEdge, cornerRadius = r, style = Stroke(1.5.dp.toPx())) }
-                    }
+    listOf("free", "booked", "wanted").forEach { label ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(13.7.dp, 12.2.dp)) {
+                val r = CornerRadius(3.dp.toPx())
+                // The mock's legend swatches: free = a full-colour border (the seats' own is dimmer), wanted = a .30 fill (the seats' is .25).
+                when (label) {
+                    "free" -> drawRoundRect(freeEdge, cornerRadius = r, style = Stroke(1.5.dp.toPx()))
+                    "booked" -> drawRoundRect(p.bookedFill, cornerRadius = r)
+                    else -> { drawRoundRect(wantedFill, cornerRadius = r); drawRoundRect(p.wantedEdge, cornerRadius = r, style = Stroke(1.5.dp.toPx())) }
                 }
-                Spacer(Modifier.width(4.6.dp))
-                Text(label, color = t.muted, fontSize = 11.4.sp)
             }
+            Spacer(Modifier.width(4.6.dp))
+            Text(label, color = t.muted, fontSize = 11.4.sp)
         }
-        if (onClear != null && markedCount > 0) {
-            Row(
-                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClear).padding(horizontal = 6.dp).testTag("clear-marks")
-                    .semantics(mergeDescendants = true) { contentDescription = "Clear $markedCount marked seats" },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("$markedCount marked · ", color = t.muted, fontSize = 11.4.sp, maxLines = 1)
-                Text("Clear", color = Contrast.ensure(t.accent, t.bg), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+private enum class LegendPart { Legend, Button, Widest }
+
+/**
+ * The legend row of a map that can be cleared. The legend stays where it is whether or not seats are marked, and "Clear" is pinned to the end of the
+ * row. Whether the button fits beside the legend is worked out for the widest label it can have (a 3-digit count) and never from the real count, so
+ * the row is as tall with 1 mark as with 999 and the page below does not move as marks come and go. Beside the legend it is 48 dp tall; when it does
+ * not fit (large text, a narrow screen) it goes on a line of its own under the legend, still at the end, and that line is kept (empty) while nothing is marked.
+ */
+@Composable
+private fun ClearableLegend(p: SeatPalette, markedCount: Int, onClear: () -> Unit) {
+    val widest = "9".repeat(maxOf(3, markedCount.toString().length))
+    Layout(
+        content = {
+            Row(Modifier.layoutId(LegendPart.Legend), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { LegendItems(p) }
+            // measured, never placed: only how wide the button can get
+            Row(Modifier.layoutId(LegendPart.Widest).clearAndSetSemantics { }.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                MarkedPrefix(widest); ClearWord()
+            }
+            if (markedCount > 0) {
+                Row(
+                    Modifier.layoutId(LegendPart.Button).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClear).padding(start = 6.dp).testTag("clear-marks")
+                        .semantics(mergeDescendants = true) { contentDescription = "Clear $markedCount marked ${if (markedCount == 1) "seat" else "seats"}" },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // "Clear" is measured first and whole; if the row were ever too narrow for all of it, the count is what gives
+                    MarkedPrefix("$markedCount", Modifier.weight(1f, fill = false)); ClearWord()
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { measurables, c ->
+        val w = c.maxWidth
+        val gap = 8.dp.roundToPx(); val buttonH = 48.dp.roundToPx(); val top = 9.dp.roundToPx()
+        val legend = measurables.first { it.layoutId == LegendPart.Legend }.measure(Constraints(maxWidth = w))
+        val widest = measurables.first { it.layoutId == LegendPart.Widest }.measure(Constraints())
+        val button = measurables.firstOrNull { it.layoutId == LegendPart.Button }?.measure(Constraints(maxWidth = w))
+        val beside = legend.width + gap + widest.width <= w
+        val height = if (beside) maxOf(buttonH, legend.height) else top + legend.height + buttonH
+        layout(w, height) {
+            if (beside) {
+                legend.placeRelative(0, (height - legend.height) / 2)
+                button?.placeRelative(w - button.width, (height - button.height) / 2)
+            } else {
+                legend.placeRelative(0, top)
+                button?.placeRelative(w - button.width, top + legend.height + (buttonH - button.height) / 2)
             }
         }
     }
+}
+
+@Composable
+private fun MarkedPrefix(count: String, modifier: Modifier = Modifier) =
+    Text("$count marked · ", modifier, color = LocalSeatCueTokens.current.muted, fontSize = 11.4.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+@Composable
+private fun ClearWord() {
+    val t = LocalSeatCueTokens.current
+    Text("Clear", color = Contrast.ensure(t.accent, t.bg), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
 }
 
 /** The live rectangle while a block is dragged: tinted and solid to mark, outlined and dashed to erase. Read at draw time, so it follows the finger without recomposing. */

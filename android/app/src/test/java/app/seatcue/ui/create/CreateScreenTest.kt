@@ -1,6 +1,24 @@
 package app.seatcue.ui.create
 
+import android.content.Context
+import android.view.accessibility.AccessibilityManager as PlatformAccessibilityManager
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ApplicationProvider
+import org.robolectric.Shadows
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -75,14 +93,22 @@ class CreateScreenTest {
     private var exited = 0
     private var themeTokens: app.seatcue.ui.theme.SeatCueTokens? = null
 
-    private fun setScreen(backend: FakeBackend, motion: Motion = Motion.REDUCED): CreateViewModel {
+    /** The system font scale the screen is drawn at (a state, so a test can change it between checks). */
+    private var fontScale by mutableStateOf(1f)
+
+    private fun setScreen(backend: FakeBackend, motion: Motion = Motion.REDUCED, accessibility: AccessibilityManager? = null): CreateViewModel {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = CreateViewModel(backend, scope, { TODAY }, probeDebounceMs = 0)
         compose.setContent {
             backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
-            SeatCueTheme(Appearance(animations = motion, movingBackground = false)) {
-                themeTokens = app.seatcue.ui.theme.LocalSeatCueTokens.current
-                CreateContent(vm, Intervals(), null, onDone = {}, onExit = { exited++ }, today = TODAY)
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                LocalAccessibilityManager provides (accessibility ?: LocalAccessibilityManager.current),
+            ) {
+                SeatCueTheme(Appearance(animations = motion, movingBackground = false)) {
+                    themeTokens = app.seatcue.ui.theme.LocalSeatCueTokens.current
+                    CreateContent(vm, Intervals(), null, onDone = {}, onExit = { exited++ }, today = TODAY)
+                }
             }
         }
         compose.waitForIdle()
@@ -680,8 +706,8 @@ class CreateScreenTest {
     )
 
     /** The Seats step, with the ALUC map when [fixedShow]; set up through the view model, then drawn by the real screen. */
-    private fun seatsScreen(fixedShow: Boolean): CreateViewModel {
-        val vm = setScreen(FakeBackend().apply { layout = alucLayout() })
+    private fun seatsScreen(fixedShow: Boolean, accessibility: AccessibilityManager? = null): CreateViewModel {
+        val vm = setScreen(FakeBackend().apply { layout = alucLayout() }, accessibility = accessibility)
         vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
         if (fixedShow) vm.chooseShow(show("A", "20251213", "S1"))
         vm.next(); vm.next(); vm.next()
@@ -771,7 +797,7 @@ class CreateScreenTest {
         compose.onAllNodesWithTag("clear-marks").assertCountEquals(0)
         vm.toggleSeat("G10"); compose.waitForIdle()
         compose.onNodeWithTag("clear-marks").performScrollTo().assertExists()
-        compose.onNodeWithTag("clear-marks").assertContentDescriptionEquals("Clear 1 marked seats")
+        compose.onNodeWithTag("clear-marks").assertContentDescriptionEquals("Clear 1 marked seat")
         compose.onNodeWithText("1 marked · ", substring = true).assertExists(); compose.onNodeWithText("Clear").assertExists()
         vm.paint(setOf("G11", "G12"), true); compose.waitForIdle()
         compose.onNodeWithTag("clear-marks").assertContentDescriptionEquals("Clear 3 marked seats")
@@ -782,7 +808,8 @@ class CreateScreenTest {
         compose.onAllNodesWithTag("clear-marks").assertCountEquals(0)
     }
 
-    @Test fun clearSitsAtTheEndOfTheLegendRowWithA48dpTarget() {
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun clearSitsAtTheEndOfTheLegendRowWithA48dpTarget() {
         val vm = seatsScreen(fixedShow = true)
         vm.paint((1..5).map { "G$it" }.toSet(), true); compose.waitForIdle()
         val clear = compose.onNodeWithTag("clear-marks").performScrollTo()
@@ -834,7 +861,7 @@ class CreateScreenTest {
         val vm = seatsScreen(fixedShow = true)
         vm.paint(setOf("G10", "G11", "G12"), true); compose.waitForIdle()
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("clear-marks").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag("clear-marks").performSemanticsAction(SemanticsActions.OnClick)
         compose.mainClock.advanceTimeByFrame()
         compose.onNodeWithTag("undo-pill").assertExists()
         compose.mainClock.advanceTimeBy(UNDO_MS - 100)
@@ -852,10 +879,10 @@ class CreateScreenTest {
         val vm = seatsScreen(fixedShow = true)
         vm.paint(setOf("G10", "G11", "G12"), true); compose.waitForIdle()
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("clear-marks").performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("clear-marks").performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(3_000)
         compose.onNodeWithTag("undo-clear").performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeByFrame()      // undo, then clear again
-        compose.onNodeWithTag("clear-marks").performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("clear-marks").performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(3_000)
         compose.onNodeWithTag("undo-pill").assertExists()   // 6 s after the first clear, 3 s after the second
         compose.mainClock.advanceTimeBy(2_100)
@@ -883,6 +910,153 @@ class CreateScreenTest {
         click("next"); compose.waitForIdle()
         compose.onNodeWithTag("step-title").assertTextEquals("Review")
         compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+    }
+
+    // ---- Round 5: Clear at large text, undo for TalkBack ----
+
+    /** [n] marks, whatever was marked before; the ids beyond the hall's own seats only matter as a count (what the legend says). */
+    private fun markExactly(vm: CreateViewModel, n: Int) {
+        vm.paint(vm.state.value.draft.pickedSeatIds, false)
+        vm.paint((1..n).map { "X$it" }.toSet(), true); compose.waitForIdle()
+    }
+
+    private fun top(tag: String) = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot().top.value
+    private fun textLayout(matcher: SemanticsMatcher): TextLayoutResult {
+        val out = mutableListOf<TextLayoutResult>()
+        compose.onNode(matcher, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(out)
+        return out.single()
+    }
+
+    /** The text got all the width it wants and is on one line (`hasVisualOverflow` is not used: it read true on a whole word). */
+    private fun assertWhole(l: TextLayoutResult, what: String) {
+        assertTrue("$what is cut: ${l.size.width} px of ${l.multiParagraph.maxIntrinsicWidth}", l.size.width >= kotlin.math.ceil(l.multiParagraph.maxIntrinsicWidth).toInt())
+        assertEquals("$what is on one line", 1, l.lineCount)
+        assertFalse("$what exceeds its lines", l.multiParagraph.didExceedMaxLines)
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun clearAlwaysVisibleAtLargeFontScale() {
+        val vm = seatsScreen(fixedShow = true)
+        val d = compose.density.density
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        for (scale in listOf(1.0f, 1.3f, 1.5f)) {
+            fontScale = scale; compose.waitForIdle()
+            val tops = mutableSetOf<Float>()
+            for (n in listOf(1, 14, 999)) {
+                markExactly(vm, n)
+                val why = "at ${scale}x with $n marked"
+                val word = hasText("Clear") and hasAnyAncestor(hasTestTag("clear-marks"))
+                val wb = compose.onNode(word, useUnmergedTree = true).getUnclippedBoundsInRoot()
+                assertTrue("Clear has a width $why: ${wb.width}", wb.width > 4.dp)
+                val layout = textLayout(word)
+                assertWhole(layout, "Clear $why")
+                assertTrue("Clear is on the screen $why: ${wb.left}..${wb.right}", wb.left >= 0.dp && wb.right <= root.right)
+                val touch = compose.onNodeWithTag("clear-marks").fetchSemanticsNode().touchBoundsInRoot
+                assertTrue("hit area $why: ${touch.width / d} x ${touch.height / d} dp", touch.width / d >= 47.9f && touch.height / d >= 47.9f)
+                // pinned to the end of the map, whichever line it is on
+                val map = compose.onNodeWithTag("seat-map").getUnclippedBoundsInRoot()
+                val b = compose.onNodeWithTag("clear-marks").getUnclippedBoundsInRoot()
+                assertEquals("Clear ends the row $why", map.right.value, b.right.value, 1f)
+                assertTrue("the label sits inside the map $why", b.left >= map.left)
+                tops += top("seats-needed") - top("seat-map")
+            }
+            assertEquals("the page below does not move as the count grows (at ${scale}x): $tops", 1, tops.size)
+        }
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun legendDoesNotShiftWhenFirstSeatMarked() {
+        val vm = seatsScreen(fixedShow = true)
+        for (scale in listOf(1.0f, 1.3f, 1.5f)) {
+            fontScale = scale; compose.waitForIdle()
+            markExactly(vm, 0)
+            fun legend() = listOf("free", "booked", "wanted").map { compose.onNodeWithText(it).getUnclippedBoundsInRoot() }.map { it.left.value to (it.top.value - top("seat-map")) } +
+                (0f to top("seats-needed") - top("seat-map"))
+            val before = legend()
+            for (n in listOf(1, 14, 999)) {
+                markExactly(vm, n)
+                assertEquals("legend and page at ${scale}x with $n marked", before, legend())
+            }
+            markExactly(vm, 0)
+            assertEquals("and back to nothing marked at ${scale}x", before, legend())
+        }
+    }
+
+    @Test fun undoPillIsLiveRegion() {
+        val vm = seatsScreen(fixedShow = true)
+        vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
+        tap("clear-marks")
+        compose.onNodeWithTag("undo-pill").assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
+    @Test fun undoTimeoutUsesAccessibilityRecommendation() {
+        val asked = mutableListOf<Long>()
+        val am = object : AccessibilityManager {
+            override fun calculateRecommendedTimeoutMillis(originalTimeoutMillis: Long, containsIcons: Boolean, containsText: Boolean, containsControls: Boolean): Long {
+                asked += originalTimeoutMillis
+                return if (originalTimeoutMillis == 5_000L && !containsIcons && containsText && containsControls) 20_000L else originalTimeoutMillis
+            }
+        }
+        val vm = seatsScreen(fixedShow = true, accessibility = am)
+        vm.paint(setOf("G10", "G11", "G12"), true); compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("clear-marks").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.onNodeWithTag("undo-pill").assertExists()
+        compose.mainClock.advanceTimeBy(13_800)   // 19.8 s
+        compose.onNodeWithTag("undo-pill").assertExists()
+        compose.mainClock.advanceTimeBy(400)      // 20.2 s
+        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+        assertTrue("asked the accessibility manager: $asked", asked.isNotEmpty())
+        assertEquals("the clear stays", null, vm.state.value.cleared)
+    }
+
+    @Test fun undoReachableAfterClear() {
+        val platform = ApplicationProvider.getApplicationContext<android.app.Application>().getSystemService(Context.ACCESSIBILITY_SERVICE) as PlatformAccessibilityManager
+        val shadow = Shadows.shadowOf(platform)
+        try {
+            // an accessibility service is on: the Clear button has just gone, so the focus lands on the pill's Undo
+            shadow.setEnabled(true)
+            val vm = seatsScreen(fixedShow = true)
+            vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
+            tap("clear-marks")
+            compose.onNodeWithTag("undo-clear").assertIsFocused()
+            // a second time: Undo, then Clear again, takes the focus again
+            compose.onNodeWithTag("undo-clear").performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
+            tap("clear-marks")
+            compose.onNodeWithTag("undo-clear").assertIsFocused()
+        } finally { shadow.setEnabled(false) }
+    }
+
+    @Test fun undoDoesNotTakeTheFocusWithoutAnAccessibilityService() {
+        val vm = seatsScreen(fixedShow = true)
+        vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
+        tap("clear-marks")
+        compose.onNodeWithTag("undo-clear").assertIsNotFocused()
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun undoStaysWholeAtLargeText() {
+        val vm = seatsScreen(fixedShow = true)
+        for (scale in listOf(1.0f, 1.3f, 1.5f)) {
+            fontScale = scale; compose.waitForIdle()
+            for (n in listOf(1, 14, 999)) {
+                markExactly(vm, n)
+                tap("clear-marks")
+                val why = "at ${scale}x with $n cleared"
+                val undo = hasText("Undo") and hasAnyAncestor(hasTestTag("undo-pill"))
+                val layout = textLayout(undo)
+                assertWhole(layout, "Undo $why")
+                val pill = compose.onNodeWithTag("undo-pill").getUnclippedBoundsInRoot()
+                val orb = compose.onNodeWithTag("next").getUnclippedBoundsInRoot()
+                val ub = compose.onNode(undo, useUnmergedTree = true).getUnclippedBoundsInRoot()
+                assertTrue("Undo sits inside the pill $why: ${ub.left}..${ub.right} vs ${pill.left}..${pill.right}", ub.left >= pill.left && ub.right <= pill.right)
+                assertTrue("the pill stays left of the orb $why: ${pill.right} vs ${orb.left}", pill.right <= orb.left)
+                assertTrue("the whole sentence is still there $why", compose.onAllNodes(hasText("Cleared", substring = true) and hasAnyAncestor(hasTestTag("undo-pill")), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+                vm.undoClear(); compose.waitForIdle()
+            }
+        }
     }
 
     @Test fun segmentsAndChipsHaveATouchTargetOf48dp() {
