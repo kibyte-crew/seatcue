@@ -187,4 +187,17 @@ class SeatLayoutApiTest {
         assertEquals("Box A", titleCaseArea("BOX A"))
         assertEquals("First Class", titleCaseArea("First Class"))
     }
+
+    @Test fun mixedCategoryRowGetsUniqueSeatIds() {
+        val l = layoutOf("seatlayout-CPHY-82466.decrypted.txt")
+        val ids = l.rows.flatMap { it.seats }.filter { !it.isGap }.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+        val first = l.rows[0]
+        assertEquals("Box A · A", first.name)
+        assertEquals("Box A · A7", first.seats.first { !it.isGap && it.category == "A" && it.number == 7 }.id)
+        val b7 = first.seats.first { !it.isGap && it.category == "B" && it.number == 7 }
+        assertEquals("Box B · A7", b7.id)
+        assertEquals("Box A · A", first.name)   // the row itself keeps its name and label
+        assertEquals("A", first.label)
+    }
 }

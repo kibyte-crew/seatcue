@@ -29,14 +29,18 @@ object SeatSelection {
 
     /** Non-gap seats whose row is between those of [a] and [b] (layout order) and whose slot is between theirs, inclusive. */
     fun rect(layout: SeatLayout, a: Seat, b: Seat): Set<String> {
-        val ra = layout.rows.indexOfFirst { it.name == a.row }
-        val rb = layout.rows.indexOfFirst { it.name == b.row }
+        val ra = rowIndexOf(layout, a)
+        val rb = rowIndexOf(layout, b)
         if (ra < 0 || rb < 0) return emptySet()
         val slots = minOf(a.slot, b.slot)..maxOf(a.slot, b.slot)
         val ids = LinkedHashSet<String>()
         for (r in minOf(ra, rb)..maxOf(ra, rb)) for (s in layout.rows[r].seats) if (!s.isGap && s.slot in slots) ids += s.id
         return ids
     }
+
+    /** The row holding [seat]: by its row name, or by membership when the seat's row is a class-qualified one (a row mixing two classes). */
+    private fun rowIndexOf(layout: SeatLayout, seat: Seat): Int =
+        layout.rows.indexOfFirst { it.name == seat.row }.takeIf { it >= 0 } ?: layout.rows.indexOfFirst { seat in it.seats }
 
     /** Every non-gap seat of row [rowIndex] (a position in layout order); nothing for an index outside the layout. */
     fun row(layout: SeatLayout, rowIndex: Int): Set<String> =

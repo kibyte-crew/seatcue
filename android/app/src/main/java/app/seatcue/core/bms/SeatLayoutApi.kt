@@ -43,7 +43,7 @@ object SeatLayoutCodec {
         val sections = decrypted.split("||")
         if (sections.size < 2) throw FatalBmsException("decrypted data has no \"||\" separator between legend and rows")
         val categoryNames = parseCategoryNames(sections[0])
-        return SeatLayout(categoryNames = categoryNames, rows = uniqueRowNames(parseRows(sections[1]), categoryNames))
+        return SeatLayout(categoryNames = categoryNames, rows = uniqueSeatIds(uniqueRowNames(parseRows(sections[1]), categoryNames), categoryNames))
     }
 
     private fun parseCategoryNames(legend: String): Map<String, String> {
@@ -90,6 +90,32 @@ object SeatLayoutCodec {
             val n = used.merge(base, 1, Int::plus)!!
             val name = if (n == 1) base else "$base $n"
             row.copy(name = name, label = row.name, seats = row.seats.map { it.copy(row = name) })
+        }
+    }
+
+    /**
+     * One physical row may mix two classes whose seat numbers overlap. Seat identity there is class + number: a seat whose id an earlier
+     * seat of another class already has gets `row = "<its Area> · <row label>"` (then " 2", " 3" if that still repeats). The
+     * [SeatRow] keeps its own name, so [Seat.row] is then not always the name of the row holding the seat.
+     */
+    private fun uniqueSeatIds(rows: List<SeatRow>, categoryNames: Map<String, String>): List<SeatRow> {
+        val taken = HashMap<String, String>()   // seat id -> category
+        return rows.map { row ->
+            var changed = false
+            val seats = row.seats.map { seat ->
+                if (seat.isGap) return@map seat
+                var out = seat
+                val owner = taken[seat.id]
+                if (owner != null && owner != seat.category) {
+                    val base = titleCaseArea(categoryNames[seat.category] ?: seat.category) + " · " + row.label
+                    var n = 1
+                    do { out = seat.copy(row = if (n == 1) base else "$base $n"); n++ } while (out.id in taken)
+                    changed = true
+                }
+                taken[out.id] = out.category
+                out
+            }
+            if (changed) row.copy(seats = seats) else row
         }
     }
 

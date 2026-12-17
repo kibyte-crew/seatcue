@@ -307,4 +307,15 @@ class SeatSelectionTest {
         val range = SeatSelection.presetRows(l, dress.name, dress.name, includeAccessible = true)
         assertEquals(dress.seats.filter { !it.isGap }.map { it.id }.toSet(), range)
     }
+
+    @Test fun dragAcrossMixedCategoryRowsSelectsTheirBoxBSeats() {
+        val l = layoutOf("seatlayout-CPHY-82466.decrypted.txt")
+        val r1 = l.rows[0]; val r2 = l.rows[1]
+        val a = r1.seats.first { !it.isGap && it.category == "B" }
+        val z = r2.seats.last { !it.isGap && it.category == "B" }
+        val expected = (r1.seats + r2.seats).filter { !it.isGap && it.slot in minOf(a.slot, z.slot)..maxOf(a.slot, z.slot) }.map { it.id }.toSet()
+        val got = SeatSelection.rect(l, a, z)
+        assertEquals(expected, got)
+        assertTrue("Box B · A7" in got)
+    }
 }
