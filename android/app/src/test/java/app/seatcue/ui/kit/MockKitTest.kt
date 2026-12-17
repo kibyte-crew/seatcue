@@ -4,6 +4,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -49,6 +50,37 @@ class MockKitTest {
         }
         assertEquals(true, rule.onNodeWithText("On").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
         assertEquals(false, rule.onNodeWithText("Off").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+    }
+
+    @Test fun searchFieldHasALabelForScreenReaders() {
+        rule.setContent { SeatCueTheme(Appearance()) { SearchField("", "Search movies", {}); SearchField("mon", "Search theatres", {}) } }
+        val labels = rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.ContentDescription) }
+        assertEquals("empty or typed, the field is named by its placeholder", listOf(listOf("Search movies"), listOf("Search theatres")), labels)
+    }
+
+    /** What a screen reader gets for a node: the platform node info Compose builds from its semantics. */
+    private fun nodeInfo(text: String): android.view.accessibility.AccessibilityNodeInfo {
+        val n = rule.onNodeWithText(text).fetchSemanticsNode()
+        return (n.root as android.view.View).accessibilityNodeProvider.createAccessibilityNodeInfo(n.id)!!
+    }
+
+    @Test fun chipAndCheckRowStateReachesScreenReaders() {
+        rule.setContent { SeatCueTheme(Appearance()) { MockChip("ChipOn", true, {}); MockChip("ChipOff", false, {}); CheckRow("RowOn", null, true, {}); CheckRow("RowOff", null, false, {}) } }
+        for ((text, on) in listOf("ChipOn" to true, "ChipOff" to false, "RowOn" to true, "RowOff" to false)) {
+            val info = nodeInfo(text)
+            assertTrue("$text is checkable: the state is announced", info.isCheckable)
+            assertEquals("$text checked = selected", on, info.isChecked)
+            assertEquals("$text says its state", if (on) "Selected" else "Not selected", info.stateDescription)
+            assertTrue("$text is clickable", info.isClickable)
+        }
+    }
+
+    @Test fun actionChipIsAButtonNotAToggle() {
+        rule.setContent { SeatCueTheme(Appearance()) { MockChip("More dates", false, {}, action = true); MockChip("Dec 13", false, {}) } }
+        val more = rule.onNodeWithText("More dates").fetchSemanticsNode().config
+        assertEquals(androidx.compose.ui.semantics.Role.Button, more.getOrNull(SemanticsProperties.Role))
+        assertEquals("no 'not selected' for a button", null, more.getOrNull(SemanticsProperties.Selected))
+        assertEquals(androidx.compose.ui.semantics.Role.Checkbox, rule.onNodeWithText("Dec 13").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Role))
     }
 
     @Test fun chipStaysOneLine() {

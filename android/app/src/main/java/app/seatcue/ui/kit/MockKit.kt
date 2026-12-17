@@ -76,19 +76,19 @@ private fun SeatCueTokens.soft(bg: Color) = Contrast.ensure(if (isDark) Color(0x
 internal fun chipTextColor(t: SeatCueTokens, selected: Boolean): Color =
     if (selected) t.primaryStops.fold(t.onPrimary) { c, stop -> Contrast.ensure(c, stop.compositeOver(t.bg)) } else t.soft(t.bg)
 
-/** Pill chip: one line, fixed 39 dp height, ellipsis. An empty [text] (logo-only chip) keeps the same padding; [accessibleName] is what screen readers say; [trailing] sits after the text (a count). Selected = primary gradient with bold on-accent text. */
+/** Pill chip: one line, fixed 39 dp height, ellipsis. An empty [text] (logo-only chip) keeps the same padding; [accessibleName] is what screen readers say; [trailing] sits after the text (a count). Selected = primary gradient with bold on-accent text. An [action] chip ("More dates", "+") does something instead of being an option: a button with no selected state. */
 @Composable
 fun MockChip(
     text: String, selected: Boolean, onClick: () -> Unit, leading: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, accessibleName: String? = null,
-    trailing: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null, action: Boolean = false,
 ) {
     val t = LocalSeatCueTokens.current
     val color = chipTextColor(t, selected)
     Row(
         modifier.height(39.dp).clip(CircleShape)
             .then(if (selected) Modifier.background(t.primaryBrush) else Modifier.border(1.5.dp, t.accentLine(0.2f), CircleShape))
-            .clickable(role = Role.Checkbox, onClick = onClick)
-            .semantics { this.selected = selected; if (accessibleName != null) contentDescription = accessibleName }
+            .clickable(role = if (action) Role.Button else Role.Checkbox, onClick = onClick)
+            .semantics { if (!action) this.selected = selected; if (accessibleName != null) contentDescription = accessibleName }
             .padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -147,7 +147,8 @@ fun SearchField(value: String, placeholder: String, onValueChange: (String) -> U
             if (value.isEmpty()) Text(placeholder, color = muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value, onValueChange, singleLine = true, textStyle = TextStyle(color = t.text, fontSize = 16.sp), cursorBrush = SolidColor(t.accent),
-                modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) },
+                // The placeholder disappears once there is text, so the field is named by it explicitly (as Material's TextField does with its label).
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder }.onFocusChanged { onFocusChange(it.isFocused) },
             )
         }
     }

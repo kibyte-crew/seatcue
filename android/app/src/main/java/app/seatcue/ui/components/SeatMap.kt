@@ -222,12 +222,14 @@ private fun SeatRowView(
     val t = LocalSeatCueTokens.current
     val row = box.row
     val label = SeatSelection.rowLabel(row)
+    // The row is marked as a whole when every seat of it is (the view model's toggleRow then unmarks it).
+    val wholeRowMarked = row.seats.any { !it.isGap } && row.seats.all { it.isGap || it.id in marked }
     @Composable fun letter() = Box(
         Modifier.size(dims.labelW, dims.cellH).let {
             if (label == null) it
             else it.semantics(mergeDescendants = true) {
                 contentDescription = "row $label"
-                if (onRowTap != null) onClick(label = "Mark row $label") { onRowTap(box.layoutIndex); true }
+                if (onRowTap != null) onClick(label = if (wholeRowMarked) "Unmark row $label" else "Mark row $label") { onRowTap(box.layoutIndex); true }
             }
         },
         contentAlignment = Alignment.Center,

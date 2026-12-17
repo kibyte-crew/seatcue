@@ -58,7 +58,7 @@ internal const val UNDO_FADE_MS = 150
  * on it: the pill gets only the space left of the button). It fades in and out in 150 ms (not at all under Reduced motion) and calls [onTimeout] after
  * 5 s, or the longer time the user's accessibility settings ask for; [cleared] changing (a new Clear) restarts the time, null hides it.
  *
- * For TalkBack, as Home's Material snackbar: the pill is a polite live region, and when an accessibility service is on the focus moves to Undo as
+ * For TalkBack, as Home's Material snackbar: the pill is a polite live region, and when touch exploration is on the focus moves to Undo as
  * the pill appears (the Clear button it was on has just gone, and the pill comes last in the reading order).
  */
 @Composable
@@ -87,7 +87,7 @@ internal fun UndoPill(cleared: ClearedMarks?, onUndo: () -> Unit, onTimeout: () 
             val n = cleared?.marks?.size ?: lastCount
             val seats = "$n ${if (n == 1) "seat" else "seats"}"
             val undoFocus = remember { FocusRequester() }
-            LaunchedEffect(cleared) { if (cleared != null && context.accessibilityServiceOn()) undoFocus.requestFocus() }
+            LaunchedEffect(cleared) { if (cleared != null && context.touchExplorationOn()) undoFocus.requestFocus() }
             val shape = RoundedCornerShape(24.dp)
             Row(
                 Modifier.testTag("undo-pill").semantics { liveRegion = LiveRegionMode.Polite }
@@ -107,4 +107,5 @@ internal fun UndoPill(cleared: ClearedMarks?, onUndo: () -> Unit, onTimeout: () 
     }
 }
 
-private fun Context.accessibilityServiceOn() = (getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager)?.isEnabled == true
+/** TalkBack, not just any accessibility service (a password manager or keyboard helper is "enabled" too and must not have the focus moved). */
+private fun Context.touchExplorationOn() = (getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager)?.isTouchExplorationEnabled == true

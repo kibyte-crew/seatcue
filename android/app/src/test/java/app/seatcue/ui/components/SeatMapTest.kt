@@ -2,6 +2,7 @@ package app.seatcue.ui.components
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.moveTo
 import androidx.compose.ui.test.onAllNodesWithText
@@ -86,6 +87,15 @@ class SeatMapTest {
         tapped = null
         rule.onAllNodesWithContentDescription("row B")[1].performClick()   // the label on the other side does the same
         assertEquals(1, tapped)
+    }
+
+    @Test fun rowLetterSaysUnmarkWhenTheWholeRowIsMarked() {
+        rule.setContent { Themed(Appearance(animations = Motion.REDUCED)) { SeatMap(layout, setOf("B1", "B2", "B3", "B4", "A1"), emptySet(), null, {}, null, true, legend = true) } }
+        val on = { row: String -> rule.onAllNodesWithContentDescription("row $row")[0].fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.label }
+        assertEquals("Unmark row B", on("B"))
+        assertEquals("both letters of the row say so", "Unmark row B", rule.onAllNodesWithContentDescription("row B")[1].fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.label)
+        assertEquals("one seat of four is not the row", "Mark row A", on("A"))
+        assertEquals("Mark row C", on("C"))
     }
 
     @Test fun tapBookedSeatMarksIt() {

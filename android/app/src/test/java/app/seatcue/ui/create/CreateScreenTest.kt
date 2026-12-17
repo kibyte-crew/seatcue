@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
@@ -21,6 +22,8 @@ import androidx.test.core.app.ApplicationProvider
 import org.robolectric.Shadows
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -484,7 +487,7 @@ class CreateScreenTest {
         toFitStep(fitBackend())   // 4DX is listed by one of two ticked theatres
         compose.onNode(hasContentDescription("4DX")).performScrollTo().assertExists()
         compose.onAllNodes(hasText("of 2", substring = true), useUnmergedTree = true).assertCountEquals(0)
-        compose.onAllNodes(hasContentDescription("theatres", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("theatres", substring = true) and !hasSetTextAction()).assertCountEquals(0)   // the search box is named "Search theatres"
     }
 
     @Test fun theatresFailureShowsRetry() {
@@ -1074,8 +1077,8 @@ class CreateScreenTest {
         val platform = ApplicationProvider.getApplicationContext<android.app.Application>().getSystemService(Context.ACCESSIBILITY_SERVICE) as PlatformAccessibilityManager
         val shadow = Shadows.shadowOf(platform)
         try {
-            // an accessibility service is on: the Clear button has just gone, so the focus lands on the pill's Undo
-            shadow.setEnabled(true)
+            // TalkBack (touch exploration) is on: the Clear button has just gone, so the focus lands on the pill's Undo
+            shadow.setEnabled(true); shadow.setTouchExplorationEnabled(true)
             val vm = seatsScreen(fixedShow = true)
             vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
             tap("clear-marks")
@@ -1084,6 +1087,18 @@ class CreateScreenTest {
             compose.onNodeWithTag("undo-clear").performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
             tap("clear-marks")
             compose.onNodeWithTag("undo-clear").assertIsFocused()
+        } finally { shadow.setEnabled(false); shadow.setTouchExplorationEnabled(false) }
+    }
+
+    @Test fun undoDoesNotTakeTheFocusFromAServiceThatIsNotTalkBack() {
+        val platform = ApplicationProvider.getApplicationContext<android.app.Application>().getSystemService(Context.ACCESSIBILITY_SERVICE) as PlatformAccessibilityManager
+        val shadow = Shadows.shadowOf(platform)
+        try {
+            shadow.setEnabled(true); shadow.setTouchExplorationEnabled(false)   // a password manager, a switch or a keyboard helper: services, but no touch exploration
+            val vm = seatsScreen(fixedShow = true)
+            vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
+            tap("clear-marks")
+            compose.onNodeWithTag("undo-clear").assertIsNotFocused()
         } finally { shadow.setEnabled(false) }
     }
 
@@ -1264,7 +1279,7 @@ class CreateScreenTest {
         seatsScreen(fixedShow = true)
         val density = compose.density.density
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot.right / density
-        val track = compose.onNodeWithTag("together").performScrollTo().fetchSemanticsNode().boundsInRoot
+        val track = compose.onNodeWithTag("together-track", useUnmergedTree = true).performScrollTo().fetchSemanticsNode().boundsInRoot
         val rowEnd = root - 21f                       // the kit's side padding: where the mock puts the toggle's right edge
         assertEquals("the scaled track ends on the margin, not 4.7 dp inside it", rowEnd, track.right / density, 1f)
         assertEquals("and is the mock's 42.7 dp wide", 42.7f, (track.right - track.left) / density, 1.5f)
@@ -1279,5 +1294,43 @@ class CreateScreenTest {
         assertEquals(listOf("Monsoon Static", "Dolby Cinema", "ALLU Kokapet", "Sat 13 Dec"), seatsCrumbs(d.copy(fixedShow = null)))
         assertEquals("one ticked theatre reads as its short label on step 3 too", "ALLU Kokapet", showCrumbs(d.copy(fixedShow = null))[2])
         assertEquals("a fixed show too", "ALLU Kokapet", seatsCrumbs(d.copy(fixedShow = show("A", "20251213", "S1").copy(venueName = "ALLU Cinemas: Kokapet")))[2])
+    }
+
+    // ---- Final review I3: names, roles and states for screen readers ----
+
+    @Test fun switchRowsAreOneToggleForScreenReaders() {
+        seatsScreen(fixedShow = true)
+        for ((tag, label) in listOf("together" to "Together", "accessible" to "Include wheelchair-accessible seats", "no-seat-watch" to "Don't watch seats, just tell me when shows are listed")) {
+            val row = compose.onNodeWithTag(tag).performScrollTo()
+            row.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Switch))
+            row.assertIsOff()
+            assertEquals("$tag reads as '$label, Off, switch': the label is part of the toggle", listOf(label), row.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text })
+        }
+        tap("together"); compose.onNodeWithTag("together").assertIsOn()
+        tap("together"); compose.onNodeWithTag("together").assertIsOff()
+    }
+
+    @Test fun seatsNeededValueIsNamedAndAdjustable() {
+        val vm = seatsScreen(fixedShow = false)
+        fun value() = compose.onNodeWithTag("seats-needed").fetchSemanticsNode().config
+        assertEquals(listOf("Seats needed, 2"), value()[SemanticsProperties.ContentDescription])
+        compose.onNodeWithTag("seats-needed").assertTextEquals("2")
+        fun act(label: String) = value()[androidx.compose.ui.semantics.SemanticsActions.CustomActions].single { it.label == label }.action()
+        assertEquals(listOf("More seats", "Fewer seats"), value()[androidx.compose.ui.semantics.SemanticsActions.CustomActions].map { it.label })
+        act("More seats"); compose.waitForIdle()
+        assertEquals(3, vm.state.value.draft.seatsNow)
+        assertEquals(listOf("Seats needed, 3"), value()[SemanticsProperties.ContentDescription])
+        act("Fewer seats"); act("Fewer seats"); compose.waitForIdle()
+        assertEquals(1, vm.state.value.draft.seatsNow)
+        assertEquals("at 1 there is nothing fewer", listOf("More seats"), value()[androidx.compose.ui.semantics.SemanticsActions.CustomActions].map { it.label })
+    }
+
+    @Test fun moreDatesAndTheTimeStepperAreButtonsNotCheckboxes() {
+        toStep2(FakeBackend())
+        val more = compose.onNodeWithTag("dates-more").performScrollTo().fetchSemanticsNode().config
+        assertEquals(androidx.compose.ui.semantics.Role.Button, more.getOrNull(SemanticsProperties.Role))
+        assertEquals("a button has no 'not selected'", null, more.getOrNull(SemanticsProperties.Selected))
+        val date = compose.onAllNodes(SemanticsMatcher("date chip") { n -> SemanticsProperties.TestTag in n.config && n.config[SemanticsProperties.TestTag].startsWith("date-") })[0].fetchSemanticsNode().config
+        assertEquals("a date is still a selectable option", androidx.compose.ui.semantics.Role.Checkbox, date.getOrNull(SemanticsProperties.Role))
     }
 }

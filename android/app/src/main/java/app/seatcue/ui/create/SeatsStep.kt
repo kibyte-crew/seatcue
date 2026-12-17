@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
@@ -38,8 +39,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -190,9 +193,9 @@ private fun PresetPanel(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ControlRow(label: String, content: @Composable RowScope.() -> Unit) {
+private fun ControlRow(label: String, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     val t = LocalSeatCueTokens.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = SidePad).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = SidePad).then(modifier).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f).padding(end = 12.dp), color = t.text, fontSize = 15.3.sp)
         content()
     }
@@ -202,13 +205,16 @@ private fun ControlRow(label: String, content: @Composable RowScope.() -> Unit) 
 private const val SWITCH_SCALE = 0.82f
 private val SwitchShift = 52.dp * (1 - SWITCH_SCALE) / 2
 
-/** The mock's Together toggle: an accent track with a dark knob when on, its right edge on the row's margin. */
+/**
+ * The mock's Together toggle: an accent track with a dark knob when on, its right edge on the row's margin. For screen readers the whole row is the
+ * one toggle ("Together, Off, switch"): the row carries the tag [tag] and the click, the drawn Switch (tag "[tag]-track") only shows the state.
+ */
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, tag: String) {
     val t = LocalSeatCueTokens.current
-    ControlRow(label) {
+    ControlRow(label, Modifier.testTag(tag).toggleable(checked, role = Role.Switch, onValueChange = onChange)) {
         Switch(
-            checked, onChange, Modifier.graphicsLayer { scaleX = SWITCH_SCALE; scaleY = SWITCH_SCALE; translationX = SwitchShift.toPx() }.testTag(tag),
+            checked, null, Modifier.graphicsLayer { scaleX = SWITCH_SCALE; scaleY = SWITCH_SCALE; translationX = SwitchShift.toPx() }.testTag("$tag-track"),
             colors = SwitchDefaults.colors(
                 checkedThumbColor = t.onPrimary, checkedTrackColor = t.accent, checkedBorderColor = t.accent,
                 uncheckedThumbColor = Contrast.ensure(t.muted, t.bg), uncheckedTrackColor = Color.Transparent, uncheckedBorderColor = t.accent.copy(alpha = 0.3f),
@@ -223,7 +229,18 @@ private fun Stepper(value: Int, canDec: Boolean, canInc: Boolean, onDec: () -> U
     val t = LocalSeatCueTokens.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         StepButton("−", "Fewer seats", canDec, onDec, "seats-minus")
-        Text(value.toString(), Modifier.padding(horizontal = 4.dp).testTag("seats-needed"), color = t.text, fontSize = 15.3.sp, fontWeight = FontWeight.Bold)
+        // The value is read as "Seats needed, 2" and can be changed from TalkBack's actions menu, like the two buttons beside it.
+        Text(
+            value.toString(),
+            Modifier.padding(horizontal = 4.dp).testTag("seats-needed").semantics {
+                contentDescription = "Seats needed, $value"
+                customActions = listOfNotNull(
+                    if (canInc) CustomAccessibilityAction("More seats") { onInc(); true } else null,
+                    if (canDec) CustomAccessibilityAction("Fewer seats") { onDec(); true } else null,
+                )
+            },
+            color = t.text, fontSize = 15.3.sp, fontWeight = FontWeight.Bold,
+        )
         StepButton("+", "More seats", canInc, onInc, "seats-plus")
     }
 }

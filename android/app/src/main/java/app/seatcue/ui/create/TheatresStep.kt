@@ -123,7 +123,7 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
         shown.forEach { date -> MockChip(dateChipLabel(date, state.releaseDate), date in d.dates, { vm.toggleDate(date) }, modifier = Modifier.testTag("date-$date")) }
         if (!expanded) {
             val hidden = options.drop(FIRST_DATES).firstNotNullOfOrNull { dateLabel(it, state.releaseDate)?.takeIf { l -> l == "Premiere" || l == "Opening day" } }
-            MockChip(if (hidden != null) "More dates · $hidden" else "More dates", false, { expanded = true }, modifier = Modifier.testTag("dates-more"))
+            MockChip(if (hidden != null) "More dates · $hidden" else "More dates", false, { expanded = true }, modifier = Modifier.testTag("dates-more"), action = true)
         }
     }
 
@@ -233,8 +233,8 @@ private fun StepperRow(label: String, time: LocalTime, onChange: (LocalTime) -> 
     val t = LocalSeatCueTokens.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Text(label, color = Contrast.ensure(t.muted, t.bg), fontSize = 16.sp, modifier = Modifier.padding(end = 4.dp))
-        MockChip("−", false, { onChange(time.minusMinutes(30)) })
+        MockChip("−", false, { onChange(time.minusMinutes(30)) }, accessibleName = "$label 30 minutes earlier", action = true)
         Text(time.format(CLOCK), color = t.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        MockChip("+", false, { onChange(time.plusMinutes(30)) })
+        MockChip("+", false, { onChange(time.plusMinutes(30)) }, accessibleName = "$label 30 minutes later", action = true)
     }
 }
