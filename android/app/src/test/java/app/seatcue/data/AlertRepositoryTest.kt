@@ -147,6 +147,14 @@ class AlertRepositoryTest {
         assertEquals(st, repo.loadWatchState(id))
     }
 
+    @Test fun createCanStartPausedWithItsState() = runBlocking {
+        val id = repo.create(spec(), paused = true) { AlertWatchState(it, nextDueAtMs = 9, status = AlertStatus.MATCH_FOUND) }
+        assertTrue("never active, not even for a moment", repo.activeAlerts().isEmpty())
+        val v = repo.observeAlerts().first().single()
+        assertEquals(id, v.id); assertTrue(v.paused)
+        assertEquals(AlertWatchState(id, nextDueAtMs = 9, status = AlertStatus.MATCH_FOUND), v.state)
+    }
+
     @Test fun pauseWithoutStateIsFine() = runBlocking {
         val id = repo.create(spec())
         repo.setPaused(id, true)

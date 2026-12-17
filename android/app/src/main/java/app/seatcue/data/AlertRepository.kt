@@ -21,8 +21,12 @@ class AlertRepository(private val db: Db, private val now: () -> Long = System::
         }
     }
 
-    suspend fun create(spec: AlertSpec): Long =
-        dao.insert(AlertEntity(specJson = json.encodeToString(AlertSpec.serializer(), spec), paused = false, createdAt = now(), endedAt = null))
+    /** [paused] and [state] (built from the new id) go in with the alert in one transaction, so no tick can see it active or without its state. */
+    suspend fun create(spec: AlertSpec, paused: Boolean = false, state: ((Long) -> AlertWatchState)? = null): Long = db.withTransaction {
+        val id = dao.insert(AlertEntity(specJson = json.encodeToString(AlertSpec.serializer(), spec), paused = paused, createdAt = now(), endedAt = null))
+        if (state != null) writeState(state(id))
+        id
+    }
 
     /** The watch state, dedupe included, is left alone: an alert's seat preferences cannot change while it is paused, so the seats it already reported stay reported. */
     suspend fun setPaused(id: Long, paused: Boolean) = dao.setPaused(id, paused)

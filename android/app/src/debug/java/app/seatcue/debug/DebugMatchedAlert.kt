@@ -56,13 +56,14 @@ object DebugMatchedAlert {
         graph.repository.observeAlerts().first().filter { it.spec.movieQuery == QUERY }.forEach { graph.repository.delete(it.id) }
         val spec = AlertSpec("hyderabad", "HYD", QUERY, show.title, null, null, emptySet(), emptyList(), emptyList(), emptyList(), show,
             SeatPreference(2, false, null, false, null, matched.toSet(), true))
-        val id = graph.repository.create(spec)
         val now = System.currentTimeMillis()
-        graph.repository.saveWatchState(AlertWatchState(
-            id, watchedShows = listOf(WatchedShowState(show, matched, lastMatchAt = now - 30_000, alarmed = true, notifiedSeatIds = matched + "H12", notifiedAt = now - 30_000)),
-            status = AlertStatus.MATCH_FOUND, lastCheckedAt = now,
-        ))
-        graph.repository.setPaused(id, true)
+        // Paused and with its state in the one write that creates it: the watch loop must never see it active.
+        val id = graph.repository.create(spec, paused = true) { id ->
+            AlertWatchState(
+                id, watchedShows = listOf(WatchedShowState(show, matched, lastMatchAt = now - 30_000, alarmed = true, notifiedSeatIds = matched + "H12", notifiedAt = now - 30_000)),
+                status = AlertStatus.MATCH_FOUND, lastCheckedAt = now,
+            )
+        }
         return StoredAlert(id, spec, paused = true, createdAt = now, endedAt = null)
     }
 
