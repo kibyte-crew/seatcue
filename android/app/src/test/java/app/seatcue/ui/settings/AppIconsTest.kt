@@ -65,6 +65,15 @@ class AppIconsTest {
         }
     }
 
+    @Test fun theApplicationCarriesTheDefaultIconToo() {
+        // lint MissingApplicationIcon: the launcher entries are the aliases, but the application itself (settings, notifications' app info) needs one
+        val application = manifest.kids("application").single()
+        val default = manifest.kids("activity-alias").single { it.attr("enabled") != "false" }
+        assertEquals("@mipmap/ic_launcher_borealis", application.attr("icon"))
+        assertEquals("the same icon as the alias that starts enabled", default.attr("icon"), application.attr("icon"))
+        assertEquals(default.attr("roundIcon"), application.attr("roundIcon"))
+    }
+
     @Test fun manifestAliasesAreLaunchersForMainActivityAndBorealisIsTheDefault() {
         val aliases = manifest.kids("activity-alias")
         assertEquals(AppIcons.ALIASES.toSet(), aliases.map(::aliasName).toSet())

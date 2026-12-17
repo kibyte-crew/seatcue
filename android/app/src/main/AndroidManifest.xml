@@ -19,6 +19,8 @@
         android:name=".SeatCueApp"
         android:allowBackup="true"
         android:enableOnBackInvokedCallback="true"
+        android:icon="@mipmap/ic_launcher_borealis"
+        android:roundIcon="@mipmap/ic_launcher_borealis"
         android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
