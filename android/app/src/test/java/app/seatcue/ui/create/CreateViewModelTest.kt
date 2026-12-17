@@ -10,7 +10,9 @@ import app.seatcue.core.bms.TheatreList
 import app.seatcue.core.bms.TheatreMark
 import app.seatcue.core.bms.VenueLogos
 import app.seatcue.core.bms.chainKey
+import app.seatcue.core.bms.SeatLayoutCodec
 import app.seatcue.core.model.AlertSpec
+import app.seatcue.core.model.RowRange
 import app.seatcue.core.model.SeatLayout
 import app.seatcue.core.model.Show
 import app.seatcue.core.model.TimeChips
@@ -88,7 +90,9 @@ internal class FakeBackend : CreateBackend {
         if (failDays) throw TransientBmsException("down")
         return VenueDay(venueCode, "Venue $venueCode", date, days[venueCode to date].orEmpty(), 0)
     }
-    override suspend fun seatLayout(venueCode: String, sessionId: String) = SeatLayout(emptyMap(), emptyList())
+    var layout = SeatLayout(emptyMap(), emptyList())
+    var failLayout = false
+    override suspend fun seatLayout(venueCode: String, sessionId: String): SeatLayout { if (failLayout) throw TransientBmsException("down"); return layout }
     /** When set, create() waits for it, so the screen stays in Saving. */
     var createGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     override suspend fun create(spec: AlertSpec): Long { createGate?.await(); created += spec; return created.size.toLong() }
@@ -221,18 +225,15 @@ class CreateViewModelTest {
         assertEquals(listOf("20251213"), spec.dates)
     }
 
-    @Test fun pickedSeatsClearChips() = runTest(UnconfinedTestDispatcher()) {
+    @Test fun markingSeatsClearsTheFlagsOfAMaplessPick() = runTest(UnconfinedTestDispatcher()) {
         val vm = vm(FakeBackend())
         vm.selectMovie(MOVIE); vm.toggleTheatre("A")
         vm.chooseShow(show("A", "20251213", "S1"))
-        vm.toggleCentre(); vm.setCategory("Recliner"); vm.setRowRange("F", "H")
-        assertTrue(vm.draft.centre)
-        vm.togglePicked("G10")
+        vm.setCategory("Recliner"); vm.applyPreset(SeatPreset.Rows("F", "H"))
+        assertEquals(RowRange("F", "H"), vm.draft.rows)
+        vm.toggleSeat("G10")
         assertEquals(setOf("G10"), vm.draft.pickedSeatIds)
         assertFalse(vm.draft.centre); assertNull(vm.draft.category); assertNull(vm.draft.rows)
-        vm.toggleCentre()
-        assertTrue(vm.draft.pickedSeatIds.isEmpty())
-        assertTrue(vm.draft.centre)
     }
 
     @Test fun emptyMovieQueryRejected() = runTest(UnconfinedTestDispatcher()) {
@@ -411,7 +412,7 @@ class CreateViewModelTest {
     @Test fun changingShowClearsPickedSeats() = runTest(UnconfinedTestDispatcher()) {
         val vm = vm(FakeBackend())
         vm.selectMovie(MOVIE); vm.toggleTheatre("A")
-        vm.chooseShow(show("A", "20251213", "S1")); vm.togglePicked("G10")
+        vm.chooseShow(show("A", "20251213", "S1")); vm.toggleSeat("G10")
         assertEquals(setOf("G10"), vm.draft.pickedSeatIds)
         vm.chooseShow(show("A", "20251213", "S2"))
         assertTrue(vm.draft.pickedSeatIds.isEmpty())
@@ -427,10 +428,10 @@ class CreateViewModelTest {
         for (act in actions) {
             val vm = vm(FakeBackend())
             vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
-            vm.chooseShow(show("A", "20251213", "S1")); vm.togglePicked("G10")
+            vm.chooseShow(show("A", "20251213", "S1")); vm.toggleSeat("G10")
             act(vm)
             assertNull(vm.draft.fixedShow); assertTrue(vm.draft.pickedSeatIds.isEmpty())
-            vm.togglePicked("G11")   // no fixed show: nothing to pick on
+            vm.toggleSeat("G11")   // no fixed show: nothing to mark
             assertTrue(vm.draft.pickedSeatIds.isEmpty())
         }
     }
@@ -448,7 +449,7 @@ class CreateViewModelTest {
         val b = FakeBackend()
         val vm = vm(b)
         vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT); vm.selectFormat("LASER")
-        vm.chooseShow(show("A", "20251213", "S1")); vm.togglePicked("G10")
+        vm.chooseShow(show("A", "20251213", "S1")); vm.toggleSeat("G10")
         vm.changeCity(City("Mumbai", "mumbai", "MUMBAI"))
         val d = vm.draft
         assertEquals("Mumbai", d.city!!.name); assertEquals("Mumbai", b.savedCity!!.name)
@@ -523,5 +524,207 @@ class CreateViewModelTest {
         vm.toggleDate(SAT.plusDays(4)); vm.toggleDate(SAT.plusDays(3))   // 9 theatre-dates: complete
         vm.runReviewCheck()
         assertNull(vm.state.value.reviewCoverage); assertNull(vm.state.value.listedCoverage)
+    }
+
+    // ---- Seats: the marked set, Seats needed and the presets (design 5.4.1) ----
+
+    private val alucLayout get() = SeatLayoutCodec.parse(javaClass.getResource("/fixtures/seatlayout-ALUC-8083.decrypted.txt")!!.readText().trimEnd('\n', '\r'))
+
+    /** A view model on the Seats step of a fixed show whose layout has loaded. */
+    private fun kotlinx.coroutines.test.TestScope.onSeats(b: FakeBackend = FakeBackend().apply { layout = alucLayout }): CreateViewModel {
+        val vm = vm(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        vm.chooseShow(show("A", "20251213", "S1"))
+        assertTrue(vm.next()); assertTrue(vm.next()); assertTrue(vm.next())
+        assertEquals(Step.SEATS, vm.state.value.step)
+        return vm
+    }
+
+    private val CreateViewModel.marked get() = draft.pickedSeatIds
+    private fun CreateViewModel.pref() = draft.toSpec()!!.seats
+    private fun CreateViewModel.rowIndex(name: String) = state.value.layout!!.rows.indexOfFirst { it.name == name }
+
+    @Test fun neededFollowsMarksUntilTouched() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        assertEquals(2, vm.draft.seatsNeeded)
+        vm.paint(setOf("G10", "G11"), true)
+        assertEquals(2, vm.draft.seatsNeeded); assertFalse(vm.draft.neededTouched)
+        vm.toggleSeat("G12")
+        assertEquals(3, vm.draft.seatsNeeded)
+        vm.toggleSeat("G12"); vm.toggleSeat("G11")
+        assertEquals(1, vm.draft.seatsNeeded)
+        vm.toggleSeat("G10")
+        assertEquals("nothing marked: back to the default", 2, vm.draft.seatsNeeded)
+        vm.applyPreset(SeatPreset.AnySeat)
+        assertEquals("Any seat on an empty map changes nothing", 2, vm.draft.seatsNeeded)
+        vm.paint(setOf("G10", "G11"), true); vm.toggleSeat("G11")
+        vm.paint((1..14).map { "H$it" }.toSet(), true)
+        assertEquals(6, vm.draft.seatsNeeded)   // 15 marked, N is capped at 6
+        vm.setSeatsNeeded(3)
+        assertTrue(vm.draft.neededTouched); assertEquals(3, vm.draft.seatsNeeded)
+        vm.paint((1..10).map { "J$it" }.toSet(), true); vm.toggleSeat("K1")
+        assertEquals("after the stepper N stays where the user put it", 3, vm.draft.seatsNeeded)
+        vm.paint(vm.marked, false)
+        assertEquals(3, vm.draft.seatsNeeded)
+        vm.applyPreset(SeatPreset.Centre); vm.toggleRow(vm.rowIndex("G"))
+        assertEquals(3, vm.draft.seatsNeeded)
+    }
+
+    @Test fun neededIsClampedToTheStepperRange() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        vm.setSeatsNeeded(0); assertEquals(1, vm.draft.seatsNeeded)
+        vm.setSeatsNeeded(9); assertEquals(6, vm.draft.seatsNeeded)
+    }
+
+    @Test fun markedSetUncapped() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        val ids = (1..40).map { "G$it" }.toSet()
+        vm.paint(ids, true)
+        assertEquals(40, vm.marked.size)
+        assertEquals(ids, vm.pref().pickedSeatIds)
+        assertEquals("N is still capped", 6, vm.pref().count)
+        vm.toggleSeat("H1")
+        assertEquals(41, vm.marked.size)
+    }
+
+    @Test fun paintErasesWhatItIsToldTo() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        vm.paint(setOf("G10", "G11", "G12"), true)
+        vm.paint(setOf("G11", "G99"), false)
+        assertEquals(setOf("G10", "G12"), vm.marked)
+        vm.paint(emptySet(), true)
+        assertEquals(setOf("G10", "G12"), vm.marked)
+    }
+
+    @Test fun exactPicksMeanAll() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        vm.toggleSeat("G10"); vm.toggleSeat("G11")
+        assertEquals(2, vm.pref().count)
+        assertEquals(setOf("G10", "G11"), vm.pref().pickedSeatIds)
+        vm.toggleSeat("G12")                  // a third pick: all three must be free
+        assertEquals(3, vm.pref().count)
+        vm.setSeatsNeeded(2)                  // lowered by the user: any 2 of the 3
+        assertEquals(2, vm.pref().count); assertEquals(3, vm.pref().pickedSeatIds!!.size)
+        vm.toggleSeat("G10"); vm.toggleSeat("G11"); vm.toggleSeat("G12")
+        assertNull("nothing marked means any seat", vm.pref().pickedSeatIds)
+    }
+
+    @Test fun neededNeverAsksForMoreSeatsThanAreMarked() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        vm.toggleSeat("G10")
+        vm.setSeatsNeeded(4)
+        assertEquals("the stepper value is kept", 4, vm.draft.seatsNeeded)
+        assertEquals("but one marked seat can only ever give one", 1, vm.pref().count)
+        vm.paint(setOf("G11", "G12", "G13", "G14"), true)
+        assertEquals(4, vm.pref().count)
+        vm.paint(vm.marked, false)
+        assertEquals("no marks: the stepper is the whole story", 4, vm.pref().count)
+    }
+
+    @Test fun presetReplacesMarks() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { layout = alucLayout }
+        val vm = onSeats(b)
+        val l = b.layout
+        vm.toggleSeat("A1")
+        vm.applyPreset(SeatPreset.Centre)
+        assertEquals(SeatSelection.presetCentre(l), vm.marked)
+        assertTrue("A1 is not in the centre, so it was replaced", "A1" !in vm.marked)
+        assertFalse(vm.draft.centre); assertNull(vm.draft.rows); assertNull(vm.draft.category)   // the area is the marked set, no flags
+        vm.applyPreset(SeatPreset.Rows("G", "K"))
+        assertEquals(SeatSelection.presetRows(l, "G", "K"), vm.marked)
+        vm.applyPreset(SeatPreset.Category("PLATINUM"))
+        assertEquals(SeatSelection.presetCategory(l, "PLATINUM"), vm.marked)
+        assertEquals(6, vm.draft.seatsNeeded)
+        vm.applyPreset(SeatPreset.AnySeat)
+        assertTrue("Any seat clears", vm.marked.isEmpty())
+        assertNull(vm.pref().pickedSeatIds)
+    }
+
+    @Test fun toggleRowUnmarksFullRow() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        val g = vm.rowIndex("G")
+        val row = SeatSelection.row(vm.state.value.layout!!, g)
+        vm.toggleRow(g)
+        assertEquals(row, vm.marked)
+        assertTrue("an aisle entry is never marked", "G0" !in vm.marked)
+        vm.toggleRow(g)
+        assertTrue(vm.marked.isEmpty())
+        vm.toggleSeat(row.first())            // part of the row: the tap completes it
+        vm.toggleRow(g)
+        assertEquals(row, vm.marked)
+        vm.toggleSeat("H5"); vm.toggleRow(g)  // other marks are left alone
+        assertEquals(setOf("H5"), vm.marked)
+        vm.toggleRow(-1); vm.toggleRow(99)
+        assertEquals(setOf("H5"), vm.marked)
+    }
+
+    @Test fun selectedPresetIsTheOneWhoseAreaEqualsTheMarks() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        assertEquals(SeatPreset.AnySeat, vm.selectedPreset())
+        vm.applyPreset(SeatPreset.Centre)
+        assertEquals(SeatPreset.Centre, vm.selectedPreset())
+        val extra = vm.state.value.layout!!.rows.first().seats.first { !it.isGap }.id
+        vm.toggleSeat(extra)
+        assertNull("centre plus one seat is no preset", vm.selectedPreset())
+        vm.applyPreset(SeatPreset.Rows("G", "K"))
+        assertEquals(SeatPreset.Rows("G", "K"), vm.selectedPreset())
+        vm.paint(vm.marked, false); vm.toggleRow(vm.rowIndex("G")); vm.toggleRow(vm.rowIndex("H"))
+        assertEquals("rows marked by hand read as that range", SeatPreset.Rows("G", "H"), vm.selectedPreset())
+        vm.applyPreset(SeatPreset.Category("GOLD"))
+        assertEquals(SeatPreset.Category("GOLD"), vm.selectedPreset())
+        vm.applyPreset(SeatPreset.Category("PLATINUM"))   // the same seats as row A: the chip that was tapped stays the selected one
+        assertEquals(SeatPreset.Category("PLATINUM"), vm.selectedPreset())
+        vm.paint(vm.marked, false)
+        assertEquals(SeatPreset.AnySeat, vm.selectedPreset())
+    }
+
+    @Test fun showChangeDropsMarksAndTheFollowingNeeded() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        vm.paint(setOf("G10", "G11", "G12", "G13", "G14"), true)
+        assertEquals(5, vm.draft.seatsNeeded)
+        vm.chooseShow(show("A", "20251213", "S2"))
+        assertTrue(vm.marked.isEmpty()); assertNull(vm.state.value.layout)
+        assertEquals("untouched N goes back to its default", 2, vm.draft.seatsNeeded)
+        vm.setSeatsNeeded(4); vm.chooseShow(show("A", "20251213", "S3"))
+        assertEquals("a touched N stays", 4, vm.draft.seatsNeeded)
+    }
+
+    // ---- Seats without a map (any show, or a layout that did not load) ----
+
+    @Test fun presetsSetFlagsWithoutAMap() = runTest(UnconfinedTestDispatcher()) {
+        val vm = vm(FakeBackend())
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        assertEquals(SeatPreset.AnySeat, vm.selectedPreset())
+        vm.applyPreset(SeatPreset.Centre)
+        assertTrue(vm.draft.centre); assertEquals(SeatPreset.Centre, vm.selectedPreset()); assertTrue(vm.pref().centre)
+        vm.applyPreset(SeatPreset.Rows("G", "K"))
+        assertFalse("a preset replaces the one before", vm.draft.centre)
+        assertEquals(RowRange("G", "K"), vm.pref().rows); assertEquals(SeatPreset.Rows("G", "K"), vm.selectedPreset())
+        vm.applyPreset(SeatPreset.Category("Recliner"))
+        assertNull(vm.draft.rows); assertEquals("Recliner", vm.pref().category)
+        vm.applyPreset(SeatPreset.AnySeat)
+        assertFalse(vm.draft.centre); assertNull(vm.draft.rows); assertNull(vm.draft.category)
+        assertTrue(vm.marked.isEmpty())
+        vm.toggleSeat("G10")                  // nothing to mark on without a show
+        assertTrue(vm.marked.isEmpty())
+    }
+
+    @Test fun layoutFailureLeavesTheChipsOnTheFlags() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats(FakeBackend().apply { failLayout = true })
+        assertTrue(vm.state.value.layoutFailed)
+        vm.applyPreset(SeatPreset.Centre)
+        assertTrue(vm.draft.centre); assertTrue(vm.marked.isEmpty()); assertTrue(vm.pref().centre)
+    }
+
+    @Test fun flagsBecomeMarksWhenTheMapArrives() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { layout = alucLayout }
+        val vm = vm(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        vm.applyPreset(SeatPreset.Rows("G", "K"))           // picked while "Any matching show"
+        vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next()
+        assertEquals(SeatSelection.presetRows(b.layout, "G", "K"), vm.marked)
+        assertNull("the flag is now the marked area", vm.draft.rows)
+        assertEquals(SeatPreset.Rows("G", "K"), vm.selectedPreset())
     }
 }

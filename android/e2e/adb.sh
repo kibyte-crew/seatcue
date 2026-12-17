@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tiny adb driver for the owner's phone.
-#   adb.sh shot NAME | tree | dump | tap X Y | tapt TEXT | tapid TEST_TAG | type TEXT | back | swipe X1 Y1 X2 Y2 [MS] | launch | broadcast ACTION [extra am args]
+#   adb.sh shot NAME | tree | dump | tap X Y | tapt TEXT | tapid TEST_TAG | type TEXT | back | swipe X1 Y1 X2 Y2 [MS] | pinch CX CY R0 R1 [MS] | launch | broadcast ACTION [extra am args]
 # APP (default app.seatcue.debug) is the package driven; E2E_OUT (default e2e/out/adhoc) is where `shot` writes.
 # ACTION is the short name, e.g. DEBUG_SEED; it goes to the debug receiver of $APP only.
 ADB=${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}
@@ -20,7 +20,7 @@ guard(){
   esac
   echo "adb.sh: refusing $1: foreground is not app.seatcue(.debug) [${f:-no focus}]. Run 'adb.sh launch' or set E2E_ALLOW_ANY_APP=1." >&2; exit 1
 }
-case "$1" in tap|tapt|tapid|type|back|swipe) guard "$1";; esac
+case "$1" in tap|tapt|tapid|type|back|swipe|pinch) guard "$1";; esac
 case "$1" in
   shot) mkdir -p "$OUT"
      if a exec-out screencap -p > "$OUT/$2.png" && [ -s "$OUT/$2.png" ]; then echo "$OUT/$2.png"
@@ -51,6 +51,43 @@ for n in r.iter("node"):
   type) a shell input text "$(echo "$2" | sed 's/ /%s/g')";;
   back) a shell input keyevent KEYCODE_BACK;;
   swipe) a shell input swipe "$2" "$3" "$4" "$5" "${6:-300}";;
+  pinch) # Two fingers on a horizontal line through (CX,CY), R0 px either side of it, moving to R1 px (R1 > R0 zooms in). `input` has no
+     # multi-touch, so this writes the touch screen's events with sendevent. Exit 2 (nothing done) if the phone does not allow that.
+     ADB="$ADB" SERIAL="$SERIAL" python3 - "$2" "$3" "$4" "$5" "${6:-600}" <<'PY' || exit $?
+import os,re,subprocess,sys
+cx,cy,r0,r1,ms=[float(v) for v in sys.argv[1:6]]
+adb=[os.environ["ADB"],"-s",os.environ["SERIAL"],"shell"]
+def sh(cmd): return subprocess.run(adb+[cmd],capture_output=True,text=True)
+def fail(msg): print("adb.sh pinch: "+msg,file=sys.stderr); sys.exit(2)
+dev=None
+for block in re.split(r"add device \d+: ",sh("getevent -p").stdout)[1:]:
+    m=re.match(r"(/dev/input/event\d+)",block)
+    x=re.search(r"(?:0035|ABS_MT_POSITION_X)\s*:.*?max (\d+)",block); y=re.search(r"(?:0036|ABS_MT_POSITION_Y)\s*:.*?max (\d+)",block)
+    if m and x and y and re.search(r"(?:002f|ABS_MT_SLOT)\s*:",block): dev=(m.group(1),int(x.group(1)),int(y.group(1))); break
+if not dev: fail("no multi-touch screen found in getevent -p")
+size=re.search(r"(\d+)x(\d+)",sh("wm size").stdout)
+if not size: fail("cannot read the screen size")
+sw,sh_=int(size.group(1)),int(size.group(2))
+path,mx,my=dev
+def raw(x,y): return round(x*mx/(sw-1)),round(y*my/(sh_-1))
+cmds=[]
+def ev(t,c,v): cmds.append("sendevent %s %d %d %d"%(path,t,c,v))
+def pos(slot,x,y):
+    rx,ry=raw(x,y); ev(3,47,slot); ev(3,53,rx); ev(3,54,ry)
+steps=12
+for i in range(steps+1):
+    r=r0+(r1-r0)*i/steps
+    if i==0:
+        for slot in (0,1): ev(3,47,slot); ev(3,57,100+slot)
+        ev(1,330,1)
+    pos(0,cx-r,cy); pos(1,cx+r,cy); ev(0,0,0)
+    cmds.append("sleep %.3f"%(ms/1000/steps))
+for slot in (0,1): ev(3,47,slot); ev(3,57,4294967295)
+ev(1,330,0); ev(0,0,0)
+r=subprocess.run(adb+[";".join(cmds)],capture_output=True,text=True)
+if r.returncode!=0 or "could not" in (r.stdout+r.stderr).lower() or "permission" in (r.stdout+r.stderr).lower(): fail("sendevent refused: "+(r.stdout+r.stderr).strip()[:200])
+PY
+     ;;
   launch) a shell am force-stop "$APP"; a shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; echo "launched $APP";;
   broadcast) act=$2; shift 2
      a shell am broadcast -n "$APP/app.seatcue.debug.DebugReceiver" -a "app.seatcue.$act" "$@";;

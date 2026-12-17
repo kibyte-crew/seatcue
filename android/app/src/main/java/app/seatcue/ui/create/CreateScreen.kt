@@ -107,13 +107,13 @@ fun CreateContent(
                 val review = step == Step.REVIEW
                 StepScaffold(
                     step = if (review) null else step.ordinal + 1, title = STEP_TITLES.getValue(step),
-                    subtitle = if (review) "Read it back once" else "Step ${step.ordinal + 1} of 4",
+                    subtitle = if (review) "Read it back once" else if (step == Step.SEATS) "Step 4 of 4 · tap seats or drag a block" else "Step ${step.ordinal + 1} of 4",
                     backLabel = if (step == Step.MOVIE) "✕" else "‹ Back", onBack = { if (!vm.back()) onExit() },
-                    crumbs = when (step) { Step.MOVIE -> emptyList(); Step.THEATRES -> movieCrumbs(state.draft); Step.SHOW -> showCrumbs(state.draft); Step.REVIEW -> emptyList(); else -> summaryChips(state.draft) },
+                    crumbs = when (step) { Step.MOVIE -> emptyList(); Step.THEATRES -> movieCrumbs(state.draft); Step.SHOW -> showCrumbs(state.draft); Step.REVIEW -> emptyList(); Step.SEATS -> seatsCrumbs(state.draft) },
                     showCta = false,
                     topEnd = if (step == Step.MOVIE) ({ CityChip(state.draft.city?.name) { picking.value = true; vm.loadCities() } }) else null,
                 ) {
-                    Column(Modifier.testTag("step-${step.name.lowercase()}").then(if (step != Step.SEATS) Modifier else Modifier.padding(horizontal = 16.dp))) {
+                    Column(Modifier.testTag("step-${step.name.lowercase()}")) {
                         when (step) {
                             Step.MOVIE -> MovieStep(state, vm)
                             Step.THEATRES -> TheatresStep(state, vm, today)

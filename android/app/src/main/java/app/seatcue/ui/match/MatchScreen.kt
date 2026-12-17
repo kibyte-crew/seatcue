@@ -118,7 +118,7 @@ fun MatchContent(
                 if (state.shows.size > 1) Switcher(state.shows, show, onSelect)
                 if (state.seatIds.isNotEmpty()) SeatChips(alertId, state.seatIds)
                 when {
-                    state.layout != null -> SeatMap(state.layout, state.wanted, state.matched, reveal = true, rippleFrom = state.matched, modifier = Modifier.testTag("seat-map"))
+                    state.layout != null -> SeatMap(state.layout, state.wanted, state.matched, reveal = true, rippleFrom = state.matched, legend = false, modifier = Modifier.testTag("seat-map"))
                     show != null && state.line.head.startsWith("Re-checking") -> SkeletonCard(Modifier.testTag("map-skeleton"))
                 }
                 if (show != null) FreshnessText(state.line, now)

@@ -21,7 +21,9 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import app.seatcue.core.bms.Theatre
+import app.seatcue.core.model.RowRange
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -627,5 +629,134 @@ class CreateScreenTest {
         assertEquals(1, backend.syncs)
         assertTrue(done >= 1)
         scope.cancel()
+    }
+
+    // ---- Step 4: Seats ----
+
+    /** The step's content scrolls and the pinned button sits over its bottom edge: scroll to the control, then click through semantics. */
+    private fun tap(tag: String) { compose.onNodeWithTag(tag).performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle() }
+
+    private fun alucLayout() = app.seatcue.core.bms.SeatLayoutCodec.parse(
+        javaClass.getResource("/fixtures/seatlayout-ALUC-8083.decrypted.txt")!!.readText().trimEnd('\n', '\r'),
+    )
+
+    /** The Seats step, with the ALUC map when [fixedShow]; set up through the view model, then drawn by the real screen. */
+    private fun seatsScreen(fixedShow: Boolean): CreateViewModel {
+        val vm = setScreen(FakeBackend().apply { layout = alucLayout() })
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        if (fixedShow) vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next()
+        compose.waitForIdle()
+        return vm
+    }
+
+    @Test fun seatsStepWithoutAShowHasTheControlsAndNoMap() {
+        seatsScreen(fixedShow = false)
+        compose.onNodeWithTag("step-title").assertTextEquals("Seats")
+        compose.onNodeWithText("Step 4 of 4 · tap seats or drag a block").assertExists()
+        compose.onAllNodesWithTag("seat-map").assertCountEquals(0)
+        compose.onNodeWithText("Seats needed").assertExists()
+        compose.onNodeWithText("Together").assertExists()
+        compose.onNodeWithTag("seats-needed").assertTextEquals("2")
+        compose.onNodeWithTag("chip-centre").assertExists(); compose.onNodeWithTag("chip-rows").assertExists(); compose.onNodeWithTag("chip-any").assertIsSelected()
+        compose.onAllNodesWithTag("rows-from").assertCountEquals(0)   // the letter picker replaces the text fields
+    }
+
+    @Test fun rowsChipWithoutAMapSetsAndShowsTheRange() {
+        val vm = seatsScreen(fixedShow = false)
+        tap("chip-rows")
+        compose.onNodeWithTag("chip-rows").assertIsSelected()
+        compose.onNodeWithTag("rows-picker").assertExists()
+        assertEquals(RowRange("G", "K"), vm.state.value.draft.rows)
+        compose.onNodeWithTag("chip-rows").assertTextContains("Rows G–K")
+        tap("chip-centre")
+        compose.onAllNodesWithTag("rows-picker").assertCountEquals(0)
+        assertTrue(vm.state.value.draft.centre); assertEquals(null, vm.state.value.draft.rows)
+        tap("chip-any")
+        compose.onNodeWithTag("chip-any").assertIsSelected()
+    }
+
+    @Test fun seatsStepWithAMapShowsItsLegendAndChips() {
+        seatsScreen(fixedShow = true)
+        compose.onNodeWithTag("seat-map").assertExists()
+        compose.onNodeWithText("free").assertExists(); compose.onNodeWithText("booked").assertExists(); compose.onNodeWithText("wanted").assertExists()
+        compose.onNodeWithTag("chip-category-PLATINUM").assertExists(); compose.onNodeWithTag("chip-category-GOLD").assertExists()
+        compose.onNodeWithTag("chip-category-DIRECTOR CHOICE").assertExists()
+        compose.onAllNodesWithText("S").assertCountEquals(2)   // row S, a letter on each side; the layout's own names, not its row codes
+    }
+
+    @Test fun chipsReplaceTheMarksAndLightUpWhileTheirAreaIsMarked() {
+        val vm = seatsScreen(fixedShow = true)
+        val layout = vm.state.value.layout!!
+        tap("chip-centre")
+        assertEquals(SeatSelection.presetCentre(layout), vm.state.value.draft.pickedSeatIds)
+        compose.onNodeWithTag("chip-centre").assertIsSelected(); compose.onNodeWithTag("chip-any").assertIsNotSelected()
+        tap("chip-category-PLATINUM")
+        assertEquals(SeatSelection.presetCategory(layout, "PLATINUM"), vm.state.value.draft.pickedSeatIds)
+        compose.onNodeWithTag("chip-centre").assertIsNotSelected(); compose.onNodeWithTag("chip-category-PLATINUM").assertIsSelected()
+        tap("chip-category-PLATINUM")   // tapping the lit chip again lets go of it
+        assertTrue(vm.state.value.draft.pickedSeatIds.isEmpty()); compose.onNodeWithTag("chip-any").assertIsSelected()
+        tap("chip-centre"); tap("chip-any")
+        assertTrue(vm.state.value.draft.pickedSeatIds.isEmpty())
+    }
+
+    @Test fun rowsChipMarksRowsAndTheLetterPickerMovesTheRange() {
+        val vm = seatsScreen(fixedShow = true)
+        val layout = vm.state.value.layout!!
+        tap("chip-rows")
+        compose.onNodeWithTag("rows-picker").assertExists()
+        val first = vm.state.value.selectedPreset() as SeatPreset.Rows
+        assertEquals(SeatSelection.presetRows(layout, first.from, first.to), vm.state.value.draft.pickedSeatIds)
+        compose.onNodeWithTag("chip-rows").assertIsSelected().assertTextContains(SeatSelection.label(first))
+        vm.applyPreset(SeatPreset.Rows("H", "J")); compose.waitForIdle()
+        compose.onNodeWithTag("chip-rows").assertTextContains("Rows H–J")
+    }
+
+    @Test fun seatsNeededFollowsTheMarksThenStaysWhereTheUserLeavesIt() {
+        val vm = seatsScreen(fixedShow = true)
+        compose.onNodeWithTag("seats-needed").assertTextEquals("2")
+        tap("chip-category-PLATINUM")
+        compose.onNodeWithTag("seats-needed").assertTextEquals("6")      // 22 seats marked, N is capped at 6
+        compose.onNodeWithTag("seats-plus").assertIsNotEnabled()
+        tap("seats-minus"); tap("seats-minus")
+        compose.onNodeWithTag("seats-needed").assertTextEquals("4")
+        tap("chip-centre")
+        compose.onNodeWithTag("seats-needed").assertTextEquals("4")      // touched: no longer follows
+        tap("chip-any")
+        compose.onNodeWithTag("seats-needed").assertTextEquals("4")
+        compose.onNodeWithTag("seats-plus").assertIsEnabled()
+        assertEquals(4, vm.state.value.draft.toSpec()!!.seats.count)
+    }
+
+    @Test fun oneMarkedSeatCannotAskForMore() {
+        val vm = seatsScreen(fixedShow = true)
+        vm.toggleSeat("G10"); compose.waitForIdle()
+        compose.onNodeWithTag("seats-needed").assertTextEquals("1")
+        compose.onNodeWithTag("seats-plus").assertIsNotEnabled(); compose.onNodeWithTag("seats-minus").assertIsNotEnabled()
+        vm.toggleSeat("G11"); compose.waitForIdle()
+        compose.onNodeWithTag("seats-plus").assertIsNotEnabled()         // two marked, two needed
+        compose.onNodeWithTag("seats-minus").assertIsEnabled()
+    }
+
+    @Test fun togetherSwitchAndNoSeatWatchingWork() {
+        val vm = seatsScreen(fixedShow = true)
+        tap("together")
+        assertTrue(vm.state.value.draft.together)
+        tap("no-seat-watch")
+        assertEquals(false, vm.state.value.draft.watchSeats)
+        compose.onAllNodesWithTag("seat-map").assertCountEquals(0)
+        compose.onAllNodesWithTag("chip-centre").assertCountEquals(0)
+        compose.onNodeWithTag("no-seat-watch").assertExists()
+        tap("no-seat-watch")
+        compose.onNodeWithTag("seat-map").assertExists()
+    }
+
+    @Test fun seatsCrumbsNameTheShowOnceOneIsFixed() {
+        val d = Draft(
+            city = CITY, movie = MOVIE, movieQuery = MOVIE.title, theatres = listOf(app.seatcue.core.bms.Theatre("A", "ALLU Cinemas: Kokapet", "")),
+            format = "DOLBY CINEMA", dates = setOf(SAT), fixedShow = show("A", "20251213", "S1"),
+        )
+        assertEquals(listOf("Monsoon Static", "Dolby Cinema", "Venue A", "Sat 13 · 7:00 PM"), seatsCrumbs(d))
+        assertEquals(listOf("Monsoon Static", "Dolby Cinema", "ALLU Cinemas: Kokapet", "Sat 13 Dec"), seatsCrumbs(d.copy(fixedShow = null)))
     }
 }

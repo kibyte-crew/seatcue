@@ -287,7 +287,7 @@ private fun SeatPreview(a: Appearance) {
     val description = (if (a.seatColours == SeatColours.HIGH_CONTRAST) "High contrast" else "Theme colours") +
         if (a.colourBlindSafe) ", colour-blind shapes" else ""
     Column(Modifier.testTag("seat-preview").semantics { stateDescription = description }) {
-        SeatMap(PREVIEW_LAYOUT, wanted = setOf("A3"), matched = setOf("A4"), reveal = false, rippleFrom = emptySet())
+        SeatMap(PREVIEW_LAYOUT, marked = setOf("A3"), matched = setOf("A4"), reveal = false, rippleFrom = emptySet(), legend = false)
         Text("free · booked · wanted · match", color = t.muted, fontSize = 11.sp)
     }
 }

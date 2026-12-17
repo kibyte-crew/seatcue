@@ -74,6 +74,8 @@ fun timeChipsFor(windows: List<TimeWindow>): Pair<Set<TimeChip>, TimeWindow?> {
 /** True when [q] has at least one letter or digit: "", "  " and "?!" are not movie names. */
 fun isValidMovieQuery(q: String) = ShowMatcher.normalizeTitle(q).isNotEmpty()
 
+internal const val DEFAULT_SEATS_NEEDED = 2
+
 /** Everything the user has chosen so far; [toSpec] is non-null only when the alert can be saved. */
 data class Draft(
     val city: City? = null, val movie: Movie? = null, val movieQuery: String = "",
@@ -81,7 +83,8 @@ data class Draft(
     val format: String? = null, val dates: Set<LocalDate> = emptySet(),
     val timeChips: Set<TimeChip> = emptySet(), val custom: TimeWindow? = null,
     val fixedShow: Show? = null,
-    val count: Int = 2, val together: Boolean = false, val centre: Boolean = false,
+    /** The marked seats (no size cap). Stored N is 1-6; while [neededTouched] is false it follows the marked count. */
+    val seatsNeeded: Int = DEFAULT_SEATS_NEEDED, val neededTouched: Boolean = false, val together: Boolean = false, val centre: Boolean = false,
     val rows: RowRange? = null, val category: String? = null, val pickedSeatIds: Set<String> = emptySet(),
     val watchSeats: Boolean = true, val includeAccessible: Boolean = false,
 ) {
@@ -91,10 +94,18 @@ data class Draft(
         get() = NAMED_CHIPS.filter { it.first in timeChips }.map { it.second } + listOfNotNull(custom.takeIf { TimeChip.CUSTOM in timeChips })
     val theatreNames: Map<String, String> get() = theatres.associate { it.code to it.name }
 
-    internal fun seats() = SeatPreference(
-        count = if (pickedSeatIds.isEmpty() || fixedShow == null) count.coerceIn(1, 6) else pickedSeatIds.size.coerceIn(1, 6),
-        together = together, rows = rows, centre = centre, category = category,
-        pickedSeatIds = pickedSeatIds.takeIf { it.isNotEmpty() && fixedShow != null }, watchSeats = watchSeats, includeAccessible = includeAccessible,
+    /** Marks only mean something on a fixed show's map. */
+    private val marked: Set<String>? get() = pickedSeatIds.takeIf { it.isNotEmpty() && fixedShow != null }
+
+    /** The most seats the stepper may ask for: at most as many as are marked, at most 6. */
+    val maxSeatsNeeded: Int get() = marked?.let { minOf(6, it.size) } ?: 6
+
+    /** What the alert will need: N, but never more than the marked seats can give (N of 1 marked seat could never be met). */
+    val seatsNow: Int get() = minOf(seatsNeeded, maxSeatsNeeded).coerceIn(1, 6)
+
+    internal fun toPref() = SeatPreference(
+        count = seatsNow, together = together, rows = rows, centre = centre, category = category,
+        pickedSeatIds = marked, watchSeats = watchSeats, includeAccessible = includeAccessible,
     )
 
     internal fun baseSpec(c: City) = AlertSpec(
@@ -102,7 +113,7 @@ data class Draft(
         format = format, languages = languages,
         venueCodes = fixedShow?.let { listOf(it.venueCode) } ?: theatres.map { it.code },
         dates = fixedShow?.let { listOf(it.date) } ?: dates.sorted().map { it.format(DateTimeFormatter.BASIC_ISO_DATE) },
-        windows = windows, fixedShow = fixedShow, seats = seats(), eventCode = movie?.eventCode,
+        windows = windows, fixedShow = fixedShow, seats = toPref(), eventCode = movie?.eventCode,
     )
 
     /** Needs a movie, a city, at least one theatre and a date (a fixed show brings its own date). */
@@ -133,6 +144,27 @@ fun CreateState.formatFit(format: String): FormatFit {
         notListing = known.filter { it !in offering }.toSet(),
         unknown = ticked.filter { it !in known }.toSet(),
     )
+}
+
+/**
+ * The chip that reads as selected. With a map: the preset whose area equals the marked set (none marked = Any seat). Without one: from the
+ * preference flags, as the alert will have them.
+ */
+fun CreateState.selectedPreset(): SeatPreset? {
+    val d = draft
+    val layout = layout
+    if (layout == null || d.fixedShow == null) return when {
+        d.centre -> SeatPreset.Centre
+        d.rows != null -> SeatPreset.Rows(d.rows.from, d.rows.to)
+        d.category != null -> SeatPreset.Category(d.category)
+        else -> SeatPreset.AnySeat
+    }
+    val marked = d.pickedSeatIds
+    if (marked.isEmpty()) return SeatPreset.AnySeat
+    presetChosen?.takeIf { SeatSelection.area(layout, it) == marked }?.let { return it }
+    if (SeatSelection.presetCentre(layout) == marked) return SeatPreset.Centre
+    SeatSelection.chips(layout).filterIsInstance<SeatPreset.Category>().firstOrNull { SeatSelection.presetCategory(layout, it.name) == marked }?.let { return it }
+    return SeatSelection.rowsMarked(layout, marked)
 }
 
 /** [checked] of [total] theatre-dates were looked at. */
@@ -177,6 +209,8 @@ data class CreateState(
     val formats: Map<String, TheatreFormats> = emptyMap(),
     val listedShows: List<Show> = emptyList(), val listedLoading: Boolean = false, val listedFailed: Boolean = false,
     val layout: SeatLayout? = null, val layoutLoading: Boolean = false, val layoutFailed: Boolean = false,
+    /** The chip last tapped on the map, so two chips with the same area (a category that is one row) light the one the user tapped. */
+    val presetChosen: SeatPreset? = null,
     val review: ReviewCheck = ReviewCheck.Idle,
     /** Set when the 12-request cap cut the review check / the listed-shows probe short. */
     val reviewCoverage: Coverage? = null, val listedCoverage: Coverage? = null,
@@ -316,11 +350,17 @@ class CreateViewModel(
         scope.launch { loadTheatres(city) }
     }
 
-    /** Whenever the fixed show changes or goes away, seat ids picked on the old show's map and its layout go with it. */
+    /**
+     * Whenever the fixed show changes or goes away, seat ids marked on the old show's map and its layout go with it; a Seats needed
+     * that was only following the marks goes back to its default.
+     */
     private fun editDraft(f: (Draft) -> Draft) = _state.update { s ->
         val d = f(s.draft)
         if (d.fixedShow == s.draft.fixedShow) s.copy(draft = d)
-        else s.copy(draft = d.copy(pickedSeatIds = emptySet()), layout = null, layoutLoading = false, layoutFailed = false)
+        else s.copy(
+            draft = d.copy(pickedSeatIds = emptySet(), seatsNeeded = if (d.neededTouched) d.seatsNeeded else DEFAULT_SEATS_NEEDED),
+            layout = null, layoutLoading = false, layoutFailed = false, presetChosen = null,
+        )
     }
 
     // ---- City ----
@@ -353,7 +393,7 @@ class CreateViewModel(
                 listings = null, listingsLoading = true, posters = emptyMap(), searchResults = null, editionLanguages = emptyList(), releaseDate = null,
                 theatres = emptyList(), theatresLoading = true, theatresFromSearch = false, theatresFailed = false, theatreQuery = "",
                 formats = emptyMap(), listedShows = emptyList(), listedLoading = false, listedCoverage = null,
-                layout = null, layoutLoading = false, layoutFailed = false, review = ReviewCheck.Idle, reviewCoverage = null,
+                layout = null, layoutLoading = false, layoutFailed = false, presetChosen = null, review = ReviewCheck.Idle, reviewCoverage = null,
             )
         }
         scope.launch { try { backend.setDefaultCity(city) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the choice still applies to this alert */ } }
@@ -540,45 +580,85 @@ class CreateViewModel(
         _state.update { it.copy(layoutLoading = true, layoutFailed = false) }
         layoutJob = scope.launch {
             val layout = try { backend.seatLayout(show.venueCode, show.sessionId) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-            _state.update { it.copy(layout = layout, layoutLoading = false, layoutFailed = layout == null) }
+            _state.update { s -> if (s.draft.fixedShow == show) s.withLayout(layout) else s }
         }
     }
 
-    fun setCount(n: Int) = editDraft { it.copy(count = n.coerceIn(1, 6)) }
+    /**
+     * The map arrived (or did not). Rows / Centre / category flags picked while there was no map become the marked area now: with a map
+     * the chips are marks, and a flag the chips cannot show would be a hidden part of the alert.
+     */
+    private fun CreateState.withLayout(layout: SeatLayout?): CreateState {
+        val s = copy(layout = layout, layoutLoading = false, layoutFailed = layout == null)
+        val d = draft
+        if (layout == null || (!d.centre && d.rows == null && d.category == null)) return s
+        val area = SeatSelection.areaOfFlags(layout, d.rows, d.centre, d.category)
+        return s.copy(draft = d.withMarks(area))
+    }
+
+    /** Seats needed: 1-6, however many seats are marked. Once touched it stays where the user put it. */
+    fun setSeatsNeeded(n: Int) = editDraft { it.copy(seatsNeeded = n.coerceIn(1, 6), neededTouched = true) }
     fun toggleTogether() = editDraft { it.copy(together = !it.together) }
     fun setIncludeAccessible(on: Boolean) = editDraft { it.copy(includeAccessible = on) }
     fun setWatchSeats(on: Boolean) = editDraft { it.copy(watchSeats = on) }
 
-    /** Picking seats replaces Centre / Rows / category. */
-    fun togglePicked(seatId: String) = editDraft {
-        if (it.fixedShow == null) return@editDraft it
-        val next = if (seatId in it.pickedSeatIds) it.pickedSeatIds - seatId else if (it.pickedSeatIds.size < 6) it.pickedSeatIds + seatId else it.pickedSeatIds
-        it.copy(pickedSeatIds = next, centre = false, rows = null, category = null)
+    /**
+     * A new marked set replaces the chips' flags (the marks are the area now). While N has not been touched it follows the count (1-6), and
+     * goes back to its default when nothing is marked, so that taking the marks away, or tapping "Any seat" on an empty map, changes nothing else.
+     */
+    private fun Draft.withMarks(marks: Set<String>) = copy(
+        pickedSeatIds = marks, centre = false, rows = null, category = null,
+        seatsNeeded = when {
+            neededTouched -> seatsNeeded
+            marks.isEmpty() -> DEFAULT_SEATS_NEEDED
+            else -> marks.size.coerceIn(1, 6)
+        },
+    )
+
+    private fun editMarks(f: (Set<String>) -> Set<String>) = editDraft { if (it.fixedShow == null) it else it.withMarks(f(it.pickedSeatIds)) }
+
+    /** Tap on a seat: marks it, or unmarks it when it is marked. Marks only exist on a show's map. */
+    fun toggleSeat(id: String) = editMarks { if (id in it) it - id else it + id }
+
+    /** What a drag marks ([mark] = true) or erases. [ids] come from [SeatSelection.rect]: real seats, never an aisle. */
+    fun paint(ids: Set<String>, mark: Boolean) = editMarks { if (mark) it + ids else it - ids }
+
+    /** Tap on a row letter: marks the whole row, or unmarks it when all of it is already marked. [rowIndex] is the row's place in layout order. */
+    fun toggleRow(rowIndex: Int) {
+        val row = SeatSelection.row(_state.value.layout ?: return, rowIndex)
+        if (row.isEmpty()) return
+        editMarks { if (it.containsAll(row)) it - row else it + row }
     }
 
-    fun toggleCentre() = editDraft { it.copy(centre = !it.centre, pickedSeatIds = emptySet()) }
+    /**
+     * A chip. With a map it replaces the marked set with the chip's area (Any seat clears); without one it sets the preference flags,
+     * one chip at a time.
+     */
+    fun applyPreset(p: SeatPreset) {
+        val s = _state.value
+        val layout = s.layout
+        if (layout != null && s.draft.fixedShow != null) {
+            editDraft { it.withMarks(SeatSelection.area(layout, p)) }
+            _state.update { it.copy(presetChosen = p.takeIf { c -> c != SeatPreset.AnySeat }) }
+            return
+        }
+        editDraft { d ->
+            val clear = d.copy(centre = false, rows = null, pickedSeatIds = emptySet())
+            when (p) {
+                SeatPreset.Centre -> clear.copy(centre = true)
+                is SeatPreset.Rows -> clear.copy(rows = RowRange(p.from, p.to))
+                is SeatPreset.Category -> clear.copy(category = p.name)
+                SeatPreset.AnySeat -> clear.copy(category = null)
+            }
+        }
+    }
+
+    fun selectedPreset(): SeatPreset? = _state.value.selectedPreset()
 
     fun setCategory(category: String?) = editDraft {
         val c = category?.takeIf { c -> c.isNotBlank() }
         it.copy(category = c, pickedSeatIds = emptySet())
     }
-
-    /** Free text range (Any-show alerts). Blank both clears; one blank bound uses the other. */
-    fun setRowRange(from: String, to: String) = editDraft {
-        val f = from.trim(); val t = to.trim()
-        val range = if (f.isEmpty() && t.isEmpty()) null else RowRange(f.ifEmpty { t }, t.ifEmpty { f })
-        it.copy(rows = range, pickedSeatIds = emptySet())
-    }
-
-    /** Row chips from a layout: the first tap picks the row, the second extends the range to it, a third starts again. Rows are ordered by layout. */
-    fun tapRow(name: String) = editDraft {
-        val r = it.rows
-        val next = if (r == null || r.from != r.to) RowRange(name, name) else RowRange(r.from, name)
-        it.copy(rows = next, pickedSeatIds = emptySet())
-    }
-
-    /** "Any seat": no restriction at all. */
-    fun anySeat() = editDraft { it.copy(centre = false, rows = null, category = null, pickedSeatIds = emptySet()) }
 
     // ---- Steps ----
 

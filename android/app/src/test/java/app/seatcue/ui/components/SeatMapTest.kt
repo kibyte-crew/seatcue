@@ -1,6 +1,13 @@
 package app.seatcue.ui.components
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.moveTo
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.up
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.performSemanticsAction
@@ -27,6 +34,9 @@ import app.seatcue.data.Motion
 import app.seatcue.data.SeatColours
 import app.seatcue.ui.theme.SeatCueTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -54,9 +64,10 @@ class SeatMapTest {
     private val layout = SeatLayout(mapOf("A" to "Gold", "B" to "Platinum"), listOf(row("A", "oooo", "A"), row("B", "ooxo", "A"), row("C", "ow_o", "B")))
 
     private fun show(
-        appearance: Appearance = Appearance(animations = Motion.REDUCED), wanted: Set<String> = emptySet(), matched: Set<String> = emptySet(),
-        l: SeatLayout = layout, onSeat: ((Seat) -> Unit)? = null, onRow: ((SeatRow) -> Unit)? = null,
-    ) = rule.setContent { Themed(appearance) { SeatMap(l, wanted, matched, onSeat, onRow) } }
+        appearance: Appearance = Appearance(animations = Motion.REDUCED), marked: Set<String> = emptySet(), matched: Set<String> = emptySet(),
+        l: SeatLayout = layout, onSeat: ((Seat) -> Unit)? = null, onRow: ((Int) -> Unit)? = null, onPaint: ((Set<String>, Boolean) -> Unit)? = null,
+        zoomable: Boolean = true, legend: Boolean = true,
+    ) = rule.setContent { Themed(appearance) { SeatMap(l, marked, matched, onSeat, onRow, onPaint, zoomable, legend = legend) } }
 
     @Composable private fun Themed(a: Appearance, content: @Composable () -> Unit) = SeatCueTheme(a, content)
 
@@ -68,10 +79,13 @@ class SeatMapTest {
     }
 
     @Test fun rowTapSelectsRow() {
-        var tapped: SeatRow? = null
+        var tapped: Int? = null
         show(onRow = { tapped = it })
-        rule.onNodeWithContentDescription("row B").performClick()
-        assertEquals("B", tapped?.code)
+        rule.onAllNodesWithContentDescription("row B")[0].performClick()
+        assertEquals("the row's index in layout order", 1, tapped)
+        tapped = null
+        rule.onAllNodesWithContentDescription("row B")[1].performClick()   // the label on the other side does the same
+        assertEquals(1, tapped)
     }
 
     @Test fun bookedSeatNotTappable() {
@@ -83,7 +97,7 @@ class SeatMapTest {
     }
 
     @Test fun colourBlindAddsShapes() {
-        show(Appearance(colourBlindSafe = true, animations = Motion.REDUCED), wanted = setOf("A1", "B3"), matched = setOf("A2"))
+        show(Appearance(colourBlindSafe = true, animations = Motion.REDUCED), marked = setOf("A1", "B3"), matched = setOf("A2"))
         rule.onNodeWithContentDescription("A1 wanted").assertExists()
         rule.onNodeWithContentDescription("A2 matched").assertExists()
         rule.onNodeWithContentDescription("B3 booked").assertExists()   // booked outranks wanted: it cannot be had
@@ -124,26 +138,6 @@ class SeatMapTest {
         assertTrue(s1.left < s4.left)
     }
 
-    @Test fun zoomedOutLargeLayoutDisablesSeatTouchButKeepsSemanticsAndRowTaps() {
-        val big = SeatLayout(emptyMap(), List(20) { row("R$it", "o".repeat(40)) })
-        var row: SeatRow? = null
-        var seat: Seat? = null
-        show(l = big, onSeat = { seat = it }, onRow = { row = it })
-        rule.onNodeWithContentDescription("R31 free").performTouchInput { click() }
-        assertNull(seat)
-        rule.onNodeWithContentDescription("R31 free").assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))
-        rule.onNodeWithContentDescription("row R3").performClick()
-        assertEquals("R3", row?.code)
-    }
-
-    @Test fun semanticsClickWorksWhenZoomedOut() {
-        val big = SeatLayout(emptyMap(), List(20) { row("R$it", "o".repeat(40)) })
-        var seat: Seat? = null
-        show(l = big, onSeat = { seat = it })
-        rule.onNodeWithContentDescription("R312 free").performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals("R312", seat?.id)
-    }
-
     @Test fun onlyMatchedSeatsObserveTheAnimatedGlow() {
         // The glow state reaches matched seats only (the draw phase reads it nowhere else), so only they redraw on each pulse frame.
         val glow = androidx.compose.runtime.mutableFloatStateOf(0.5f)
@@ -158,10 +152,222 @@ class SeatMapTest {
         assertTrue(Decoration.STRIKE in seatDecorations(SeatState.BOOKED, false, false))
     }
 
-    @Test fun seatCellsAreAtLeast48dpWhenTapsAreEnabled() {
-        show(onSeat = {})
-        val b = rule.onNodeWithContentDescription("A1 free").getUnclippedBoundsInRoot()
-        assertTrue(b.width >= 48.dp && b.height >= 48.dp)
+
+    // ---- the mock's map: labels, legend, sizes ----
+
+    @Test fun rowLabelsBothSides() {
+        val l = SeatLayout(mapOf("A" to "Gold"), listOf(row("L", "oo"), row("M", "oooo"), row("N", "oo")))
+        show(l = l)
+        rule.onAllNodesWithContentDescription("row M").assertCountEquals(2)
+        rule.onAllNodesWithText("M").assertCountEquals(2)
+        val (left, right) = rule.onAllNodesWithText("M").let { it[0].getUnclippedBoundsInRoot() to it[1].getUnclippedBoundsInRoot() }
+        val seats = rule.onNodeWithContentDescription("M1 free").getUnclippedBoundsInRoot()
+        val last = rule.onNodeWithContentDescription("M4 free").getUnclippedBoundsInRoot()
+        assertTrue("one label before the seats, one after", minOf(left.left, right.left) < seats.left && maxOf(left.left, right.left) > last.left)
+        assertEquals("same height: the labels sit in the row", left.top, right.top)
+    }
+
+    @Test fun rowLabelIsTheRowNameNotItsCode() {
+        val l = SeatLayout(mapOf("A" to "Gold"), listOf(SeatRow("7", "M", "A", listOf(Seat("M", 1, 1, "A", '1')))))
+        show(l = l)
+        rule.onAllNodesWithText("M").assertCountEquals(2)
+        rule.onAllNodesWithText("7").assertCountEquals(0)
+        rule.onAllNodesWithContentDescription("row M").assertCountEquals(2)
+    }
+
+    @Test fun legendShown() {
+        show()
+        rule.onNodeWithText("free").assertExists(); rule.onNodeWithText("booked").assertExists(); rule.onNodeWithText("wanted").assertExists()
+        rule.onAllNodesWithText("matched").assertCountEquals(0)   // the mock has no "matched" item
+    }
+
+    @Test fun legendCanBeLeftOut() {
+        show(legend = false)
+        rule.onAllNodesWithText("free").assertCountEquals(0)
+    }
+
+    @Test fun screenArcAndLabelShown() {
+        show()
+        rule.onNodeWithText("SCREEN").assertExists()
+        rule.onNodeWithContentDescription("Screen").assertExists()
+    }
+
+    @Test fun seatCellsAreTheMocksSize() {
+        show()   // 4 columns fit the width, so the map is at its natural size
+        val a1 = rule.onNodeWithContentDescription("A1 free").getUnclippedBoundsInRoot()
+        val a2 = rule.onNodeWithContentDescription("A2 free").getUnclippedBoundsInRoot()
+        val b1 = rule.onNodeWithContentDescription("B1 free").getUnclippedBoundsInRoot()
+        assertEquals("seat 18.5 dp + 3 dp gap", 21.5f, (a2.left - a1.left).value, 0.6f)
+        assertEquals("seat 18.3 dp + 3.8 dp row gap", 22.1f, (a1.top - b1.top).value, 0.6f)
+    }
+
+    // ---- touch: tap, drag to mark, pinch ----
+
+    private fun centre(desc: String): Offset = with(rule.density) {
+        val b = rule.onNodeWithContentDescription(desc).getUnclippedBoundsInRoot()
+        Offset(((b.left + b.right) / 2).toPx(), ((b.top + b.bottom) / 2).toPx())
+    }
+
+    /** Distance between seat 1 and seat 40 of row R3, which grows with the zoom (a node's own size does not). */
+    private fun seatSpacing() = rule.onNodeWithContentDescription("R340 free").getUnclippedBoundsInRoot().left.value - rule.onNodeWithContentDescription("R31 free").getUnclippedBoundsInRoot().left.value
+
+    private fun drag(from: String, to: String, via: List<String> = emptyList()) {
+        val a = centre(from); val z = centre(to); val mid = via.map(::centre)
+        rule.onRoot().performTouchInput { down(a); mid.forEach { moveTo(it) }; moveTo(z); up() }
+    }
+
+    @Test fun tapAtTheSeatCentreReportsThatSeatAtAnyZoom() {
+        val big = SeatLayout(emptyMap(), List(20) { row("R$it", "o".repeat(40)) })
+        var seat: Seat? = null
+        show(l = big, onSeat = { seat = it })
+        rule.onNodeWithContentDescription("R312 free").performClick()
+        assertEquals("R312", seat?.id)
+        rule.onNodeWithContentDescription("R31 free").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("the accessibility action works too", "R31", seat?.id)
+    }
+
+    @Test fun dragMarksTheRectangleBetweenTheTwoSeats() {
+        var painted: Pair<Set<String>, Boolean>? = null
+        show(onPaint = { ids, mark -> painted = ids to mark })
+        drag("A1 free", "B3 booked")
+        assertEquals(setOf("A1", "A2", "A3", "B1", "B2", "B3") to true, painted)   // booked seats are part of the block
+    }
+
+    @Test fun dragStartedOnAMarkedSeatErases() {
+        var painted: Pair<Set<String>, Boolean>? = null
+        show(marked = setOf("A2"), onPaint = { ids, mark -> painted = ids to mark })
+        drag("A2 wanted", "A4 free")
+        assertEquals(setOf("A2", "A3", "A4") to false, painted)
+    }
+
+    @Test fun dragAcrossAnAisleSkipsIt() {
+        var painted: Pair<Set<String>, Boolean>? = null
+        show(onPaint = { ids, mark -> painted = ids to mark })
+        drag("C2 wheelchair", "C3 free")   // row C is "ow_o": the aisle sits between them
+        assertEquals(setOf("C2", "C3") to true, painted)
+        assertTrue("an aisle is never part of a block", painted!!.first.none { it == "C0" })
+    }
+
+    @Test fun dragStartedOnAnAisleMarksNothing() {
+        var calls = 0
+        show(onPaint = { _, _ -> calls++ })
+        val aisle = with(rule.density) {
+            val a = rule.onNodeWithContentDescription("C2 wheelchair").getUnclippedBoundsInRoot()
+            val d = rule.onNodeWithContentDescription("C3 free").getUnclippedBoundsInRoot()
+            Offset(((a.right + d.left) / 2).toPx(), ((a.top + a.bottom) / 2).toPx())
+        }
+        val z = centre("A4 free")
+        rule.onRoot().performTouchInput { down(aisle); moveTo(z); up() }
+        assertEquals(0, calls)
+    }
+
+    @Test fun dragEndingOnAnAisleSnapsToTheNearestSeat() {
+        var painted: Set<String>? = null
+        show(onPaint = { ids, _ -> painted = ids })
+        val aisle = with(rule.density) {
+            val a = rule.onNodeWithContentDescription("C2 wheelchair").getUnclippedBoundsInRoot()
+            val d = rule.onNodeWithContentDescription("C3 free").getUnclippedBoundsInRoot()
+            Offset(((a.right + d.left) / 2).toPx() - 1f, ((a.top + a.bottom) / 2).toPx())
+        }
+        val a = centre("C1 free")
+        rule.onRoot().performTouchInput { down(a); moveTo(aisle); up() }
+        assertEquals(setOf("C1", "C2"), painted)
+    }
+
+    @Test fun aSmallMoveIsATapNotADrag() {
+        var tapped: Seat? = null; var calls = 0
+        show(onSeat = { tapped = it }, onPaint = { _, _ -> calls++ })
+        val a = centre("A2 free")
+        rule.onRoot().performTouchInput { down(a); moveTo(a + Offset(2f, 1f)); up() }
+        assertEquals("A2", tapped?.id); assertEquals(0, calls)
+    }
+
+    @Test fun aDragThatNeverLeavesTheSeatStillMarksIt() {
+        var painted: Pair<Set<String>, Boolean>? = null
+        show(onPaint = { ids, mark -> painted = ids to mark })
+        val a = centre("A2 free")
+        rule.onRoot().performTouchInput { down(a); moveTo(a + Offset(30f, 0f)); moveTo(a); up() }
+        assertEquals(setOf("A2") to true, painted)
+    }
+
+    @Test fun bookedSeatsAreNotTappedButCanStartADrag() {
+        var tapped: Seat? = null; var painted: Pair<Set<String>, Boolean>? = null
+        show(onSeat = { tapped = it }, onPaint = { ids, mark -> painted = ids to mark })
+        rule.onNodeWithContentDescription("B3 booked").performClick()
+        assertNull(tapped)
+        drag("B3 booked", "B4 free")
+        assertEquals(setOf("B3", "B4") to true, painted)
+    }
+
+    @Test fun nothingHappensOnAMapThatCannotBeEdited() {
+        show()
+        val a = centre("A1 free"); val z = centre("B3 booked")
+        rule.onRoot().performTouchInput { down(a); moveTo(z); up() }   // no callbacks to call, and no crash
+        rule.onNodeWithContentDescription("A1 free").assertExists()
+    }
+
+    @Test fun twoFingersZoomAndNeverMark() {
+        val big = SeatLayout(emptyMap(), List(6) { row("R$it", "o".repeat(40)) })
+        var calls = 0
+        show(l = big, onPaint = { _, _ -> calls++ })
+        val before = seatSpacing()
+        val c = centre("R320 free")
+        rule.onRoot().performTouchInput { pinch(c - Offset(20f, 0f), c - Offset(60f, 0f), c + Offset(20f, 0f), c + Offset(60f, 0f)) }
+        rule.waitForIdle()
+        val after = seatSpacing()
+        assertTrue("pinching out zooms in: $before -> $after", after > before * 1.5f)
+        assertEquals(0, calls)
+    }
+
+    @Test fun mapThatFitsIsNotZoomable() {
+        val big = SeatLayout(emptyMap(), List(6) { row("R$it", "o".repeat(40)) })
+        show(l = big, zoomable = false)
+        val before = rule.onNodeWithContentDescription("R31 free").getUnclippedBoundsInRoot()
+        val c = centre("R320 free")
+        rule.onRoot().performTouchInput { pinch(c - Offset(20f, 0f), c - Offset(60f, 0f), c + Offset(20f, 0f), c + Offset(60f, 0f)) }
+        rule.waitForIdle()
+        assertEquals(before, rule.onNodeWithContentDescription("R31 free").getUnclippedBoundsInRoot())
+    }
+
+    @Test fun dragAndPinchNeverRecomposeTheMap() {
+        val big = SeatLayout(emptyMap(), List(8) { row("R$it", "o".repeat(30)) })
+        var composed = 0
+        seatMapComposeProbe = { composed++ }
+        try {
+            show(l = big, onPaint = { _, _ -> })
+            rule.waitForIdle()
+            val settled = composed
+            assertTrue("composed at least once", settled >= 1)
+            val a = centre("R31 free"); val z = centre("R725 free")
+            rule.onRoot().performTouchInput {
+                down(a)
+                repeat(12) { i -> moveTo(a + (z - a) * ((i + 1) / 12f)) }
+                up()
+            }
+            rule.waitForIdle()
+            assertEquals("a drag is drawn, not recomposed", settled, composed)
+            val c = centre("R320 free")
+            rule.onRoot().performTouchInput { pinch(c - Offset(20f, 0f), c - Offset(70f, 0f), c + Offset(20f, 0f), c + Offset(70f, 0f)) }
+            rule.waitForIdle()
+            assertEquals("a pinch is laid out, not recomposed", settled, composed)
+        } finally { seatMapComposeProbe = null }
+    }
+
+    @Test fun committingTheMarksRecomposesOnce() {
+        val big = SeatLayout(emptyMap(), List(8) { row("R$it", "o".repeat(30)) })
+        var composed = 0
+        seatMapComposeProbe = { composed++ }
+        try {
+            var marked by mutableStateOf(emptySet<String>())
+            rule.setContent { Themed(Appearance(animations = Motion.REDUCED)) { SeatMap(big, marked, emptySet(), null, null, { ids, m -> marked = if (m) marked + ids else marked - ids }, true) } }
+            rule.waitForIdle()
+            val settled = composed
+            drag("R31 free", "R410 free")
+            rule.waitForIdle()
+            assertEquals("rows R3 and R4, seats 1-10", 20, marked.size)
+            rule.onNodeWithContentDescription("R32 wanted").assertExists()
+            assertTrue("one pass for the commit, not one per move: ${composed - settled}", composed - settled <= 2)
+        } finally { seatMapComposeProbe = null }
     }
 
     // ---- pure layout logic ----

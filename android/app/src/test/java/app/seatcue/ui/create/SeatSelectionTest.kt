@@ -1,0 +1,167 @@
+package app.seatcue.ui.create
+
+import app.seatcue.core.bms.SeatLayoutCodec
+import app.seatcue.core.match.SeatMatcher
+import app.seatcue.core.model.Seat
+import app.seatcue.core.model.SeatLayout
+import app.seatcue.core.model.SeatPreference
+import app.seatcue.core.model.SeatRow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The pure functions behind drag, row tap and chips (design 5.4.1), on the three real BookMyShow layouts. */
+class SeatSelectionTest {
+    private fun layoutOf(file: String) =
+        SeatLayoutCodec.parse(javaClass.getResource("/fixtures/$file")!!.readText().trimEnd('\n', '\r'))
+
+    private val aluc get() = layoutOf("seatlayout-ALUC-8083.decrypted.txt")
+    private val pvhm get() = layoutOf("seatlayout-PVHM-29308.decrypted.txt")
+    private val igmh get() = layoutOf("seatlayout-IGMH-90587.decrypted.txt")
+
+    private fun SeatLayout.seat(row: String, slot: Int) = rows.first { it.name == row }.seats.first { !it.isGap && it.slot == slot }
+    private fun SeatLayout.seatsOf(vararg rowNames: String) = rows.filter { it.name in rowNames }.flatMap { it.seats }.filter { !it.isGap }
+
+    // ---- drag rectangle ----
+
+    @Test fun rectAcrossAisleMarksOnlySeats() {
+        val l = aluc   // rows G and H: slots 1-10 | aisle 11-13 | 14-27 | aisle 28-29 | 30-40
+        val a = l.seat("G", 8)    // left block
+        val b = l.seat("H", 32)   // right block
+        val ids = SeatSelection.rect(l, a, b)
+        assertEquals(l.seatsOf("G", "H").filter { it.slot in 8..32 }.map { it.id }.toSet(), ids)
+        assertEquals("2 rows x (slots 8-10, 14-27, 30-32)", 40, ids.size)
+        assertTrue("no gap entry (id G0 / H0) is ever marked", ids.none { it == "G0" || it == "H0" })
+        // seats on both sides of each aisle are in
+        assertTrue("G26" in ids && "G25" in ids && "G12" in ids && "G11" in ids)   // slot 10, 14, 27, 30
+        // the same block dragged the other way round, and bottom-left to top-right
+        assertEquals(ids, SeatSelection.rect(l, b, a))
+        assertEquals(ids, SeatSelection.rect(l, l.seat("H", 8), l.seat("G", 32)))
+    }
+
+    @Test fun rectOfOneSeatIsThatSeat() {
+        val l = aluc
+        val s = l.seat("G", 14)   // slots 11-13 are the aisle
+        assertEquals(setOf(s.id), SeatSelection.rect(l, s, s))
+    }
+
+    @Test fun rectIncludesBookedSeats() {
+        val l = aluc
+        val booked = l.seatsOf("H", "J", "K").filter { !it.available }
+        assertTrue(booked.isNotEmpty())
+        val ids = SeatSelection.rect(l, l.seat("H", 1), l.seat("K", 40))
+        assertTrue(booked.all { it.id in ids })
+    }
+
+    // ---- rows ----
+
+    @Test fun rowIsEverySeatOfTheRowAndNoGap() {
+        val l = aluc
+        val i = l.rows.indexOfFirst { it.name == "G" }
+        val ids = SeatSelection.row(l, i)
+        assertEquals(l.seatsOf("G").map { it.id }.toSet(), ids)
+        assertEquals(40 - 5, ids.size)
+        assertTrue("G0" !in ids)
+        assertEquals(emptySet<String>(), SeatSelection.row(l, -1))
+        assertEquals(emptySet<String>(), SeatSelection.row(l, l.rows.size))
+    }
+
+    // ---- labels ----
+
+    @Test fun rowLetterIsRowName() {
+        val l = pvhm   // row codes equal names here; in ALUC the codes are numbers (checked below)
+        assertTrue("the fixture has spacer rows", l.rows.any { it.spacerBefore })
+        val labels = SeatSelection.rowLabels(l)
+        assertEquals(l.rows.size, labels.size)
+        l.rows.forEachIndexed { i, row ->
+            assertEquals(labels[i], row.seats.first { !it.isGap }.id.takeWhile { c -> !c.isDigit() })   // the letter in its seat ids
+            assertTrue("a letter, never a number: ${labels[i]}", labels[i].all { it.isLetter() })
+        }
+        assertEquals("Q", labels.first()); assertEquals("A", labels.last())
+        val a = aluc
+        assertTrue("ALUC row codes are numbers", a.rows.any { it.code.all { c -> c.isDigit() } })
+        assertEquals(a.rows.map { it.name }, SeatSelection.rowLabels(a))
+    }
+
+    @Test fun spacerRowsProduceNoLabel() {
+        fun row(name: String, vararg n: Int) = SeatRow(name, name, "A", n.mapIndexed { i, number -> Seat(name, i + 1, number, "A", '1') })
+        val spacer = SeatRow("", "", "A", List(3) { Seat("", it + 1, 0, "A", '0') })
+        val l = SeatLayout(emptyMap(), listOf(row("B", 1, 2), spacer, row("A", 1, 2)))
+        assertNull(SeatSelection.rowLabel(spacer))
+        assertEquals(listOf("B", "A"), SeatSelection.rowLabels(l))
+    }
+
+    @Test fun noDashLabels() {
+        val l = igmh
+        assertTrue("the fixture has spacer rows", l.rows.any { it.spacerBefore })
+        val everything = SeatSelection.rowLabels(l) + SeatSelection.chips(l).map(SeatSelection::label)
+        assertTrue(everything.isNotEmpty())
+        assertTrue("no label or chip is '-' or empty: $everything", everything.none { it == "-" || it.isBlank() })
+        val dashRow = SeatRow("-", "-", "A", listOf(Seat("-", 1, 0, "A", '0')))
+        assertNull(SeatSelection.rowLabel(dashRow))
+        val dashCategory = SeatLayout(mapOf("A" to "-", "B" to "GOLD"), listOf(row2("A", "A"), row2("B", "B")))
+        assertEquals(listOf("GOLD"), SeatSelection.chips(dashCategory).filterIsInstance<SeatPreset.Category>().map { it.name })
+    }
+
+    private fun row2(name: String, category: String) = SeatRow(name, name, category, listOf(Seat(name, 1, 1, category, '1')))
+
+    // ---- presets ----
+
+    @Test fun presetsCoverWholeArea() {
+        val l = aluc
+        val rows = SeatSelection.presetRows(l, "G", "K")
+        val inRange = l.seatsOf("G", "H", "I", "J", "K")
+        assertEquals(inRange.map { it.id }.toSet(), rows)
+        val booked = inRange.filter { !it.available }
+        assertTrue("G-K has booked seats", booked.isNotEmpty())
+        assertTrue("booked seats are in the area", booked.all { it.id in rows })
+        assertTrue("no gap entry", rows.none { it.endsWith("0") && it.length == 2 })
+        assertEquals("either order, resolved by layout position", rows, SeatSelection.presetRows(l, "K", "G"))
+        assertEquals("a row that is not in the layout leaves nothing", emptySet<String>(), SeatSelection.presetRows(l, "G", "ZZ"))
+    }
+
+    @Test fun categoryPresetIsExactlyThatCategoryEvenWhenBooked() {
+        val l = aluc
+        val platinum = SeatSelection.presetCategory(l, "PLATINUM")
+        assertEquals(l.seatsOf("A").map { it.id }.toSet(), platinum)
+        val gold = SeatSelection.presetCategory(l, "GOLD")   // two legend letters (B and D) share the name
+        assertEquals(l.rows.flatMap { it.seats }.filter { !it.isGap && l.categoryNames[it.category] == "GOLD" }.map { it.id }.toSet(), gold)
+        assertEquals(emptySet<String>(), SeatSelection.presetCategory(l, "NO SUCH CATEGORY"))
+    }
+
+    @Test fun centreIsTheMatchersCentreAreaIncludingBookedSeats() {
+        // 8 seats, the 4th booked: the matcher's middle half of an 8-wide row is offsets 2..5.
+        val seats = List(8) { i -> Seat("A", i + 1, i + 1, "A", if (i == 3) '2' else '1') }
+        val l = SeatLayout(mapOf("A" to "GOLD"), listOf(SeatRow("A", "A", "A", seats)))
+        assertEquals(setOf("A3", "A4", "A5", "A6"), SeatSelection.presetCentre(l))
+        // the matcher agrees on every free seat of the area (it never offers a taken one)
+        val free = SeatMatcher.candidates(l, SeatPreference(1, false, null, true, null, null, true)).map { it.id }.toSet()
+        assertEquals(setOf("A3", "A5", "A6"), free)
+        assertTrue(free.all { it in SeatSelection.presetCentre(l) })
+    }
+
+    @Test fun centreSkipsAislesOnTheRealLayouts() {
+        for (l in listOf(aluc, pvhm, igmh)) {
+            val centre = SeatSelection.presetCentre(l)
+            assertTrue(centre.isNotEmpty())
+            val all = l.rows.flatMap { it.seats }.filter { !it.isGap }.map { it.id }.toSet()
+            assertTrue("only real seats", centre.all { it in all })
+            assertTrue("a block, not everything", centre.size < all.size)
+        }
+    }
+
+    @Test fun chipsListCentreRowsCategoriesAndAnySeat() {
+        val chips = SeatSelection.chips(aluc)
+        assertEquals(SeatPreset.Centre, chips.first())
+        assertEquals(SeatPreset.AnySeat, chips.last())
+        assertEquals(listOf("PLATINUM", "GOLD", "DIRECTOR CHOICE"), chips.filterIsInstance<SeatPreset.Category>().map { it.name })
+        assertEquals("Any seat", SeatSelection.label(SeatPreset.AnySeat))
+        assertEquals("Rows G–K", SeatSelection.label(SeatPreset.Rows("G", "K")))
+        assertEquals("Row G", SeatSelection.label(SeatPreset.Rows("G", "G")))
+        assertEquals("Centre", SeatSelection.label(SeatPreset.Centre))
+        assertTrue(chips.filterIsInstance<SeatPreset.Rows>().size == 1)
+        assertFalse(SeatSelection.chips(null).any { it is SeatPreset.Category })
+    }
+}

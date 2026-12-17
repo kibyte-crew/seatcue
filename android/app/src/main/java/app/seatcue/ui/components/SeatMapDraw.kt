@@ -1,0 +1,163 @@
+package app.seatcue.ui.components
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.seatcue.core.model.Seat
+import app.seatcue.data.SeatColours
+import app.seatcue.ui.theme.LocalAppearance
+import app.seatcue.ui.theme.LocalSeatCueTokens
+
+internal class SeatPalette(
+    val outline: Color, val bookedFill: Color, val strike: Color, val wantedFill: Color, val wantedEdge: Color,
+    val matchedFill: Color, val matchedEdge: Color, val glow: Color, val ink: Color, val highContrast: Boolean,
+)
+
+@Composable
+internal fun rememberSeatPalette(): SeatPalette {
+    val t = LocalSeatCueTokens.current
+    val hc = LocalAppearance.current.seatColours == SeatColours.HIGH_CONTRAST
+    return remember(t, hc) {
+        if (hc) SeatPalette(t.text, t.text.copy(alpha = 0.22f), t.text, t.text, t.text, t.text, t.text, t.text, t.bg, true)
+        else SeatPalette(t.accent.copy(alpha = 0.55f), t.text.copy(alpha = 0.13f), t.text.copy(alpha = 0.35f), t.accent.copy(alpha = 0.25f), t.accent,
+            t.accent, t.accent, t.accent, t.onPrimary, false)
+    }
+}
+
+/** The screen arc and its "SCREEN" label (mock: a 3 dp half-ellipse about 85% as wide as the map, glowing upward). */
+@Composable
+internal fun ScreenArc(accent: Color, muted: Color) {
+    Column(Modifier.fillMaxWidth().semantics { contentDescription = "Screen" }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(Modifier.fillMaxWidth().height(SeatDims.ArcH)) {
+            val w = size.width * 0.85f
+            val left = (size.width - w) / 2f
+            val top = 6.dp.toPx()
+            val oval = Size(w, 36.dp.toPx())
+            // The mock's soft upward glow, as three widening, fainter strokes.
+            drawArc(accent.copy(alpha = 0.07f), 180f, 180f, false, Offset(left, top), oval, style = Stroke(16.dp.toPx(), cap = StrokeCap.Round))
+            drawArc(accent.copy(alpha = 0.10f), 180f, 180f, false, Offset(left, top), oval, style = Stroke(10.dp.toPx(), cap = StrokeCap.Round))
+            drawArc(accent.copy(alpha = 0.16f), 180f, 180f, false, Offset(left, top), oval, style = Stroke(6.dp.toPx(), cap = StrokeCap.Round))
+            drawArc(accent, 180f, 180f, false, Offset(left, top), oval, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+        }
+        Box(Modifier.height(SeatDims.ScreenLabelH), contentAlignment = Alignment.TopCenter) {
+            Text("SCREEN", color = muted, fontSize = 10.7.sp, letterSpacing = 3.sp)
+        }
+    }
+}
+
+/** "free / booked / wanted" under the map (mock: swatches 13.7 x 12.2 dp, 11.4 sp muted text, 12 dp apart). No "matched" item. */
+@Composable
+internal fun SeatLegend(p: SeatPalette) {
+    val t = LocalSeatCueTokens.current
+    Row(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        listOf("free", "booked", "wanted").forEach { label ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Canvas(Modifier.size(13.7.dp, 12.2.dp)) {
+                    val r = CornerRadius(3.dp.toPx())
+                    when (label) {
+                        "free" -> drawRoundRect(p.outline, cornerRadius = r, style = Stroke(1.5.dp.toPx()))
+                        "booked" -> drawRoundRect(p.bookedFill, cornerRadius = r)
+                        else -> { drawRoundRect(p.wantedFill, cornerRadius = r); drawRoundRect(p.wantedEdge, cornerRadius = r, style = Stroke(1.5.dp.toPx())) }
+                    }
+                }
+                Spacer(Modifier.width(4.6.dp))
+                Text(label, color = t.muted, fontSize = 11.4.sp)
+            }
+        }
+    }
+}
+
+/** The live rectangle while a block is dragged: tinted and solid to mark, outlined and dashed to erase. Read at draw time, so it follows the finger without recomposing. */
+@Composable
+internal fun DragOverlay(drag: State<DragPreview?>, modifier: Modifier) {
+    val t = LocalSeatCueTokens.current
+    Canvas(modifier) {
+        val d = drag.value ?: return@Canvas
+        val tl = Offset(d.left, d.top); val sz = Size(d.right - d.left, d.bottom - d.top)
+        val r = CornerRadius(4.dp.toPx())
+        if (d.mark) {
+            drawRoundRect(t.accent.copy(alpha = 0.22f), tl, sz, r)
+            drawRoundRect(t.accent, tl, sz, r, style = Stroke(2.dp.toPx()))
+        } else {
+            drawRoundRect(t.text.copy(alpha = 0.10f), tl, sz, r)
+            drawRoundRect(t.text, tl, sz, r, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx()))))
+        }
+    }
+}
+
+/** The seat body and wheelchair paths are built once per size ([drawWithCache]); [glow] and [ripple] are read only by the seats given them, in the draw phase. */
+internal fun Modifier.seatDrawing(seat: Seat, state: SeatState, p: SeatPalette, colourBlind: Boolean, glow: State<Float>?, ripple: State<Float>?) = drawWithCache {
+    val w = SeatDims.SeatW.toPx(); val h = SeatDims.SeatH.toPx()
+    val tl = Offset((size.width - w) / 2f, (size.height - h) / 2f)
+    val centre = Offset(tl.x + w / 2f, tl.y + h / 2f)
+    val top = CornerRadius(4.6.dp.toPx()); val bottom = CornerRadius(3.dp.toPx())
+    val body = Path().apply { addRoundRect(RoundRect(tl.x, tl.y, tl.x + w, tl.y + h, top, top, bottom, bottom)) }
+    val u = 1.dp.toPx()
+    val chair = if (seat.accessible) Path().apply {
+        moveTo(centre.x - 1.5f * u, centre.y - 3f * u); lineTo(centre.x - 1.5f * u, centre.y + 1.5f * u)
+        lineTo(centre.x + 3.5f * u, centre.y + 1.5f * u); lineTo(centre.x + 4.5f * u, centre.y + 5f * u)
+    } else null
+    val chairColor = if (state == SeatState.MATCHED || (state == SeatState.WANTED && p.highContrast)) p.ink else p.outline.copy(alpha = 1f)
+    val stroke = Stroke(1.5.dp.toPx()); val freeStroke = if (p.highContrast) Stroke(2.dp.toPx()) else stroke
+    val ringStroke = Stroke(2.dp.toPx()); val chairStroke = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round)
+    val deco = seatDecorations(state, colourBlind, p.highContrast)
+    val glowR = 14.dp.toPx()
+    val rippleStroke = Stroke(2.dp.toPx()); val rippleR0 = 6.dp.toPx(); val rippleR1 = 40.dp.toPx()
+    val barInset = 3.dp.toPx(); val barTop = 6.dp.toPx(); val barH = 1.5.dp.toPx()
+    onDrawBehind {
+        when (state) {
+            SeatState.FREE -> drawPath(body, p.outline, style = freeStroke)
+            SeatState.BOOKED -> {
+                drawPath(body, p.bookedFill)
+                // The bar inside is the colour-independent cue: a free seat is an outline, a booked one is filled and barred.
+                if (Decoration.STRIKE in deco) drawRect(p.strike, Offset(tl.x + barInset, tl.y + barTop), Size(w - 2 * barInset, barH))
+            }
+            SeatState.WANTED -> {
+                drawPath(body, p.wantedFill); drawPath(body, p.wantedEdge, style = stroke)
+                if (Decoration.DOT in deco) drawCircle(if (p.highContrast) p.ink else p.wantedEdge, 3.dp.toPx(), centre)
+            }
+            SeatState.MATCHED -> {
+                val g = glow?.value ?: 0.45f
+                drawCircle(Brush.radialGradient(listOf(p.glow.copy(alpha = 0.85f * g), Color.Transparent), centre, glowR * (0.7f + 0.3f * g)), glowR, centre)
+                drawPath(body, p.matchedFill)
+                if (Decoration.RING in deco) drawCircle(p.ink, 5.5.dp.toPx(), centre, style = ringStroke) else drawPath(body, p.matchedEdge, style = stroke)
+            }
+        }
+        if (chair != null) {
+            drawCircle(chairColor, 1.4f * u, Offset(centre.x - 1.5f * u, centre.y - 5f * u))
+            drawPath(chair, chairColor, style = chairStroke)
+            drawArc(chairColor, 40f, 250f, false, Offset(centre.x - 5f * u, centre.y - 1.5f * u), Size(7f * u, 7f * u), style = chairStroke)
+        }
+        val r = ripple?.value ?: 1f
+        if (r < 1f) drawCircle(p.glow.copy(alpha = 0.7f * (1f - r)), rippleR0 + (rippleR1 - rippleR0) * r, centre, style = rippleStroke)
+    }
+}

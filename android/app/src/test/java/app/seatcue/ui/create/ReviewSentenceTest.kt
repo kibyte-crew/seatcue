@@ -9,6 +9,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
 import androidx.compose.ui.graphics.Color
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -84,6 +85,29 @@ class ReviewSentenceTest {
             "Alert me when seats G10, G11 open for Monsoon Static at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13 Dec.",
             s(SeatPreference(2, true, null, false, null, setOf("G10", "G11"), true)),
         )
+    }
+
+    private fun ids(prefix: String, n: Int) = (1..n).map { "$prefix$it" }.toSet()
+    private fun marked(count: Int, picked: Set<String>, together: Boolean) =
+        ReviewSentence.build(spec(SeatPreference(count, together, null, false, null, picked, true), format = null, languages = emptySet(), windows = emptyList(), dates = listOf("20251213")), names)
+
+    @Test fun reviewMarkedAreaWording() {
+        val s = marked(2, ids("G", 14), together = true)
+        assertTrue(s, s.contains("any 2 of 14 marked seats, together"))
+        assertEquals("Alert me when any 2 of 14 marked seats, together, open for Monsoon Static at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13 Dec.", s)
+        assertEquals("Alert me when any 3 of 20 marked seats open for Monsoon Static at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13 Dec.", marked(3, ids("H", 20), together = false))
+        assertTrue("one seat needed: nothing to be together", marked(1, ids("H", 20), together = true).contains("any 1 of 20 marked seats open for"))
+        val a = ReviewSentence.annotated(spec(SeatPreference(2, true, null, false, null, ids("G", 14), true)), names, Color.Red)
+        assertTrue("the seat words are one highlighted choice", a.getStringAnnotations(ReviewSentence.CHOICE, 0, a.length).any { a.text.substring(it.start, it.end) == "any 2 of 14 marked seats, together" })
+    }
+
+    @Test fun reviewExactSeatsWording() {
+        val s = marked(2, setOf("G10", "G11"), together = true)
+        assertTrue(s, s.contains("G10, G11"))
+        assertEquals("Alert me when seats G10, G11 open for Monsoon Static at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13 Dec.", s)
+        assertFalse("every marked seat is needed: no 'any N of M'", s.contains("marked"))
+        assertEquals("Alert me when seat G10 open for Monsoon Static at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13 Dec.", marked(1, setOf("G10"), together = false))
+        assertTrue("seats sort by row then number", marked(3, setOf("G10", "G9", "A2"), together = false).contains("seats A2, G9, G10"))
     }
 
     @Test fun dateLabels() {

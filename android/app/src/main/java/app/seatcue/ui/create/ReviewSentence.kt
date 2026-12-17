@@ -92,8 +92,15 @@ object ReviewSentence {
         } else {
             out += Seg("Alert me when ")
             val picked = seats.pickedSeatIds
-            if (!picked.isNullOrEmpty()) {
-                out += Seg("seats " + picked.sortedWith(compareBy({ it.takeWhile { c -> !c.isDigit() } }, { it.dropWhile { c -> !c.isDigit() }.toIntOrNull() ?: 0 })).joinToString(", "), true)
+            if (!picked.isNullOrEmpty() && picked.size <= seats.count) {
+                // Every marked seat is needed: name them.
+                val names = picked.sortedWith(compareBy({ it.takeWhile { c -> !c.isDigit() } }, { it.dropWhile { c -> !c.isDigit() }.toIntOrNull() ?: 0 })).joinToString(", ")
+                out += Seg((if (picked.size == 1) "seat " else "seats ") + names, true)
+            } else if (!picked.isNullOrEmpty()) {
+                // A marked area: any N of its seats (adjacent when Together), design 5.4.1.
+                val together = seats.together && seats.count > 1
+                out += Seg("any ${seats.count} of ${picked.size} marked seats" + if (together) ", together" else "", true)
+                if (together) out += Seg(",")
             } else {
                 out += Seg("${seats.count} ${if (seats.count == 1) "seat" else "seats"}" + if (seats.together && seats.count > 1) " together" else "", true)
                 if (seats.centre) { out += Seg(" in the "); out += Seg("centre", true) }

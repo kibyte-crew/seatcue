@@ -1,5 +1,5 @@
 #!/bin/bash
-# Create flow through screens 1-3 and 5 (Task 8 adds screen 4's seat map). Stops at Review: never taps "Start watching", never saves an alert.
+# Create flow through screens 1-5, with the seat map of screen 4 on a listed show. Stops at Review: never taps "Start watching", never saves an alert.
 # Run via: android/e2e/run.sh create
 set -e
 H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
@@ -87,7 +87,7 @@ print("state ok")' || exit 1
 # The dates and time window further down, then the rest of the dates ("More dates").
 "$A" swipe 700 2400 700 900 300; sleep 0.8
 "$A" shot 02b-dates-time@create2-theatres
-# Screens 3 (Show) and 5 (Review) with the state above; screen 4 passes with its defaults. Then back to screen 2 for the extra shots.
+# Screens 3 (Show), 4 (Seats, on a listed show's map) and 5 (Review) with the state above. Then back to screen 2 for the extra shots.
 hasid(){ "$A" dump | python3 -c '
 import sys,xml.etree.ElementTree as E
 sys.exit(0 if any(n.get("resource-id","").split("/")[-1]==sys.argv[1] for n in E.fromstring(sys.stdin.read()).iter("node")) else 1)' "$1"; }
@@ -95,8 +95,78 @@ need(){ hasid "$1" || { echo "FLOW STATE WRONG: $1 not on screen" >&2; exit 1; }
 "$A" tapid next; sleep 3
 need step-show
 "$A" shot 03-show@create3-show
-"$A" tapid next; sleep 2.5
+# Screen 4 needs a fixed show for its map: open the first listed show (ALLU's if there is one). With none listed the controls are checked without a map.
+SHOWXY=$("$A" dump | python3 -c '
+import sys,re,xml.etree.ElementTree as E
+best=None
+for n in E.fromstring(sys.stdin.read()).iter("node"):
+  t=n.get("text","")
+  if re.match(r"^[A-Z][a-z]{2} \d+ · \d+:\d\d [AP]M · ",t):
+    b=list(map(int,re.findall(r"\d+",n.get("bounds")))); c=((b[0]+b[2])//2,(b[1]+b[3])//2)
+    if best is None or "ALLU" in t: best=c
+    if "ALLU" in t: break
+if best: print(*best)')
+if [ -n "$SHOWXY" ]; then "$A" tap $SHOWXY; sleep 1; else echo "NOTE: no listed show on screen 3: screen 4 is checked without its map" >&2; fi
+"$A" tapid next; sleep 3
 need step-seats
+# State of the seat map from the dump: free-seat centres (from each seat's position and the seats' pitch: a transformed node's own size is not
+# trustworthy), how many seats read "wanted", and the Seats needed value. Prints one JSON object.
+seatinfo(){ "$A" dump | python3 -c '
+import sys,re,json,xml.etree.ElementTree as E
+free=[];wanted=0;needed=None;chips={}
+for n in E.fromstring(sys.stdin.read()).iter("node"):
+  d=n.get("content-desc",""); i=n.get("resource-id","").split("/")[-1]
+  b=list(map(int,re.findall(r"\d+",n.get("bounds") or "0 0 0 0")))
+  if re.match(r"^[A-Z]+\d+ (free|wheelchair)$",d): free.append((b[0],b[1]))
+  elif re.match(r"^[A-Z]+\d+ wanted$",d): wanted+=1
+  if i=="seats-needed": needed=n.get("text")
+  if i.startswith("chip-"): chips[i]=n.get("checked")=="true" or n.get("selected")=="true"
+px=py=0
+if free:
+  rows={}
+  for x,y in free: rows.setdefault(y,[]).append(x)
+  d=[b-a for xs in rows.values() for a,b in zip(sorted(xs),sorted(xs)[1:]) if b>a]
+  px=min(d) if d else 0
+  ys=sorted(rows); dy=[b-a for a,b in zip(ys,ys[1:]) if b>a]; py=min(dy) if dy else 0
+print(json.dumps({"free":free,"wanted":wanted,"needed":needed,"px":px,"py":py,"chips":chips}))'; }
+jf(){ python3 -c 'import sys,json;d=json.load(sys.stdin);print(eval(sys.argv[1]))' "$1"; }
+if hasid seat-map; then
+  I=$(seatinfo)
+  [ "$(echo "$I" | jf 'len(d["free"])')" -gt 20 ] || { echo "FLOW STATE WRONG: the seat map shows fewer than 20 free seats" >&2; exit 1; }
+  [ "$(echo "$I" | jf 'd["wanted"]')" = 0 ] || { echo "FLOW STATE WRONG: seats are marked before any tap or drag" >&2; exit 1; }
+  # Drag a block with one finger: from a seat ~30% across and ~35% down the free seats to a seat ~62% across and ~60% down (across the first aisle on most halls).
+  DRAG=$(echo "$I" | python3 -c '
+import sys,json
+d=json.load(sys.stdin); f=d["free"]; px,py=d["px"],d["py"]
+xs=[p[0] for p in f]; ys=[p[1] for p in f]
+def near(fx,fy):
+  tx=min(xs)+fx*(max(xs)-min(xs)); ty=min(ys)+fy*(max(ys)-min(ys))
+  p=min(f,key=lambda q:(q[0]-tx)**2+(q[1]-ty)**2); return p[0]+px//2,p[1]+py//2
+a=near(0.30,0.35); b=near(0.62,0.60); print(*a,*b)')
+  "$A" swipe $DRAG 700; sleep 1.2
+  I=$(seatinfo)
+  W=$(echo "$I" | jf 'd["wanted"]'); N=$(echo "$I" | jf 'd["needed"]')
+  [ "$W" -ge 2 ] || { echo "FLOW STATE WRONG: dragging a block marked $W seats" >&2; exit 1; }
+  [ "$N" -ge "$(( W > 6 ? 6 : W ))" ] && [ "$N" -le 6 ] || { echo "FLOW STATE WRONG: Seats needed is $N after marking $W seats (it follows the marks, 1-6)" >&2; exit 1; }
+  "$A" shot 04-seats@create4-seats
+  # A shortcut chip replaces the marks: Centre (the mock's selected chip). The chips sit under the map on screen, so no scrolling is needed: a
+  # one-finger swipe over the seat map marks seats instead of scrolling, so nothing on this screen scrolls.
+  tapsc chip-centre
+  I=$(seatinfo)
+  [ "$(echo "$I" | jf 'd["chips"].get("chip-centre")')" = True ] || { echo "FLOW STATE WRONG: chip-centre is not lit after tapping it" >&2; exit 1; }
+  [ "$(echo "$I" | jf 'd["wanted"]')" -ge 2 ] || { echo "FLOW STATE WRONG: the Centre chip marked no seats" >&2; exit 1; }
+  "$A" shot 04d-seats-centre
+  # Two fingers zoom in (needs sendevent on the phone: adb.sh pinch exits 2 when that is not allowed, and the zoomed shot is skipped).
+  P0=$(echo "$I" | jf 'd["px"]')
+  CX=$(echo "$DRAG" | awk '{print int(($1+$3)/2)}'); CY=$(echo "$DRAG" | awk '{print int(($2+$4)/2)}')
+  if "$A" pinch "$CX" "$CY" 70 300 700; then
+    sleep 1; I=$(seatinfo); P1=$(echo "$I" | jf 'd["px"]')
+    [ "$P1" -ge "$(( P0 * 3 / 2 ))" ] || { echo "FLOW STATE WRONG: seat pitch $P0 -> $P1 px after the pinch: the map did not zoom" >&2; exit 1; }
+    "$A" shot 04c-seats-zoomed
+  else echo "NOTE: pinch not possible through adb on this phone: do the zoomed shot by hand" >&2; fi
+else
+  tapsc chip-centre
+fi
 "$A" tapid next; sleep 3
 need step-review; need review-sentence; need start-watching   # present only: Start watching is NEVER tapped
 "$A" dump | python3 -c '
