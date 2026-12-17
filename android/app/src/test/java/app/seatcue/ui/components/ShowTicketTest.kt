@@ -5,6 +5,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -100,6 +103,24 @@ class ShowTicketTest {
     @Test fun unknownFormatIsATextBadgeAndNoFormatIsNoBadge() {
         show(format = "Laser 4K")
         text("ticket-format").assertTextEquals("Laser 4K")
+    }
+
+    @Test fun ticketFormatBadgeShowsLogoAndName() {
+        show(format = "HDR BY BARCO")
+        text("ticket-format").assertExists()
+        compose.onNode(hasContentDescription("Barco") and hasAnyAncestor(hasTestTag("ticket-format")), useUnmergedTree = true).assertExists()
+        text("ticket-format-text").assertTextEquals("HDR")
+    }
+
+    @Test fun ticketFormatBadgeOfAPureBrandIsLogoOnly() {
+        show(format = "IMAX")
+        compose.onNode(hasContentDescription("IMAX") and hasAnyAncestor(hasTestTag("ticket-format")), useUnmergedTree = true).assertExists()
+        text("ticket-format-text").assertDoesNotExist()
+    }
+
+    @Test fun ticketFormatBadgeOfAnUnknownFormatIsItsFullText() {
+        show(format = "EPIQ")
+        text("ticket-format").assertTextEquals("EPIQ")
     }
 
     @Test fun noFormatNoBadge() {

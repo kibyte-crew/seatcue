@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -183,13 +184,23 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
     })
 }
 
-/** The format as a small pill: its logo when it has one, else its display name. */
+/** The format as a small pill: its logo followed by what the name adds to it ("HDR BY BARCO" -> Barco logo, "HDR"), else its display name. */
 @Composable
 internal fun FormatBadge(text: String, raw: String) {
     val t = LocalSeatCueTokens.current
     val ink = Contrast.ensure(t.text, t.bg)
     val pill = Modifier.clip(RoundedCornerShape(6.dp)).background(t.text.copy(alpha = 0.12f))
-    if (FormatLogos.forFormat(raw) != null) Box(pill.testTag("ticket-format").padding(horizontal = 7.dp, vertical = 4.dp)) { FormatMark(raw, ink, 13.dp) }
+    val name = FormatLogos.chipText(raw)
+    if (FormatLogos.forFormat(raw) != null) Row(
+        pill.clearAndSetSemantics { contentDescription = text; testTag = "ticket-format" }.padding(horizontal = 7.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        FormatMark(raw, ink, 13.dp)
+        if (name.isNotEmpty()) Text(
+            name, Modifier.testTag("ticket-format-text"), color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
     else Text(
         text, pill.testTag("ticket-format").padding(horizontal = 7.dp, vertical = 4.dp), color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold,
         letterSpacing = 0.4.sp,

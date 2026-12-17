@@ -154,7 +154,7 @@ internal fun theatreSubLine(code: String, f: TheatreFormats?, format: String?, f
 
 /** The theatre's formats, " · " separated, for the check row's sub-line; "Couldn't check formats" (tap to retry) when the lookup failed, nothing when it found none. */
 private fun formatsLine(f: TheatreFormats?): String? = when (f) {
-    is TheatreFormats.Ready -> f.formats.sorted().joinToString(" · ", transform = FormatLogos::displayName).ifEmpty { null }
+    is TheatreFormats.Ready -> f.formats.sorted().map(FormatLogos::displayName).distinctBy { it.lowercase() }.joinToString(" · ").ifEmpty { null }
     TheatreFormats.Unavailable -> "Couldn't check formats"
     TheatreFormats.Loading -> "Looking up formats…"
     null -> null

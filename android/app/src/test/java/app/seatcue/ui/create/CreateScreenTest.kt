@@ -463,6 +463,11 @@ class CreateScreenTest {
         subLine(1).assertTextEquals("4DX")
     }
 
+    @Test fun theatreSubLineDedupesFormatsIgnoringCase() {
+        val f = TheatreFormats.Ready(setOf("HDR BY BARCO", "HDR By Barco", "M B LUXE", "BARCO FLAGSHIP  DOLBY ATMOS"))
+        assertEquals("Barco FLAGSHIP Dolby Atmos · HDR by Barco · M B LUXE", theatreSubLine("A", f, null, null).text)
+    }
+
     @Test fun subLineShowsListsTick() {
         val vm = toFitStep(fitBackend())
         vm.selectFormat("DOLBY CINEMA"); compose.waitForIdle()

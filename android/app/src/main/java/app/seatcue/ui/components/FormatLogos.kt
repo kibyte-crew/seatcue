@@ -36,18 +36,24 @@ object FormatLogos {
     /** Every keyword of the table; the core's `FORMAT_KEYWORDS` is kept equal to it (a test), so a screen named like a format is never stripped from the format. */
     internal val keywords: List<String> get() = table.flatMap { it.first }
 
-    /** Words BookMyShow sends in capitals that the mock writes in title case; every other word (IMAX, 4DX, 4K, MX4D, unknown ones) stays as sent. */
+    /** Words BookMyShow sends in capitals that the mock writes in title case (connectors in lower case); every other word (IMAX, 4DX, 4K, MX4D, unknown ones) stays as sent. */
     private val titleCase = mapOf(
-        "DOLBY" to "Dolby", "CINEMA" to "Cinema", "ATMOS" to "Atmos", "VISION" to "Vision", "LASER" to "Laser", "SCREENX" to "ScreenX", "BARCO" to "Barco",
+        "DOLBY" to "Dolby", "CINEMA" to "Cinema", "ATMOS" to "Atmos", "VISION" to "Vision", "LASER" to "Laser", "SCREENX" to "ScreenX", "BARCO" to "Barco", "BY" to "by", "WITH" to "with", "AND" to "and",
     )
 
     /** Display text for a raw BMS format ("DOLBY CINEMA" -> "Dolby Cinema"). Display only: matching and the saved alert keep the raw string. */
     fun displayName(format: String): String = format.trim().split(Regex("[\\s\\u00A0]+")).joinToString(" ") { titleCase[it.uppercase()] ?: it }
 
-    /** Chip text next to the format's logo: the display name without the words of the shown logo's brand ("Laser 4K Atmos" with the Dolby Atmos logo -> "Laser 4K"); empty when nothing is left. Unknown formats keep their full text. */
+    private val connectors = setOf("by", "with", "and", "+", "&", "-", "/")
+
+    /**
+     * Chip text next to the format's logo: the display name without the words of the shown logo's brand (and their plurals), and without connectors
+     * left dangling at either end ("HDR BY BARCO" with the Barco logo -> "HDR"); empty when nothing is left. Unknown formats keep their full text.
+     */
     fun chipText(format: String): String {
         val brandWords = forFormat(format)?.brand?.lowercase()?.split(" ")?.toSet() ?: return displayName(format)
-        return displayName(format).split(" ").filter { it.lowercase() !in brandWords }.joinToString(" ")
+        val words = displayName(format).split(" ").filter { w -> w.lowercase().let { it !in brandWords && !(it.endsWith("s") && it.dropLast(1) in brandWords) } }
+        return words.dropWhile { it.lowercase() in connectors }.dropLastWhile { it.lowercase() in connectors }.joinToString(" ")
     }
 
     /** Case-insensitive keyword match; null when the format has no logo (show [GENERIC_ICON]). */

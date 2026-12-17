@@ -75,4 +75,90 @@ class FormatLogosTest {
         }
         assertNotNull(ContextCompat.getDrawable(ctx, FormatLogos.GENERIC_ICON))
     }
+
+    @Test fun chipTextHasNoDanglingConnectors() {
+        val connectors = setOf("BY", "WITH", "AND", "+", "&", "-", "/")
+        val formats = listOf(
+            "2K DOLBY",
+            "2K LASER DOLBY 7.1",
+            "4DX",
+            "4K ",
+            "4K ATMOS",
+            "4K DOLBY 7.1",
+            "4K DOLBY ATMOS",
+            "4K LASER",
+            "4K LASER DOLBY 7.1",
+            "4K RGB Dolby 7.1 ",
+            "4K RGB LASER LARGE SCREEN DOLBY 7.1",
+            "4K RGB LASER LARGE SCREEN DOLBY ATMOS",
+            "7.1 DOLBY",
+            "ATMOS",
+            "ATMOS + LASER",
+            "ATMOS REAL D",
+            "BARCO 4K SMART LASER",
+            "BARCO FLAGSHIP  DOLBY ATMOS",
+            "BARCO LASER DOLBY ATMOS",
+            "BARCO LASER PROJECTION",
+            "BIGPIX",
+            "CHANDRAKALA AIR COOLED",
+            "CLUB",
+            "Christie 4k Laser",
+            "DINE-IN",
+            "DOLBY 7.1",
+            "DOLBY 7.1  ",
+            "DOLBY CINEMA",
+            "DOLBY CINEMAS",
+            "Dolby Atmos",
+            "EPIQ",
+            "GOLD",
+            "HDR BY BARCO",
+            "ICE",
+            "IMAX",
+            "INFINITY VISION DOLBY ATMOS",
+            "INSIGNIA",
+            "Infinity Vision 2D",
+            "Infinity Vision 3D",
+            "JUNIOR",
+            "KIDDLES",
+            "LALITHA AIR CONDITIONED",
+            "LASER",
+            "LASER & 7.1",
+            "LASER 4K ATMOS",
+            "LASER ATMOS",
+            "LASER DOLBY ATMOS",
+            "LASER DOLBY DIGITAL 7.1",
+            "LAXMIKALA DOLBY ATMOS BARCO LASER",
+            "LED SCREEN DOLBY ATMOS",
+            "LUXE",
+            "M B LUXE",
+            "MACRO XE",
+            "MB LUXE",
+            "PCX HDR by BARCO",
+            "PCX Screen",
+            "PLAYHOUSE",
+            "PXL",
+            "SCREEN 1",
+            "SCREEN 2",
+            "SCREEN 3",
+            "SCREEN 4",
+            "SCREEN X",
+            "SHASHIKALA AIR CONDITIONED",
+            "VIP SCREEN",
+        )
+        formats.forEach { f ->
+            val words = FormatLogos.chipText(f).split(" ").filter { it.isNotEmpty() }
+            val brand = FormatLogos.forFormat(f)?.brand?.lowercase()?.split(" ").orEmpty()
+            if (words.isNotEmpty()) {
+                assertTrue("'$f' starts with a connector: $words", words.first().uppercase() !in connectors)
+                assertTrue("'$f' ends with a connector: $words", words.last().uppercase() !in connectors)
+            }
+            words.forEach { w -> assertTrue("'$f' keeps plural brand word $w", brand.none { b -> w.lowercase() == b + "s" }) }
+        }
+        assertEquals("HDR", FormatLogos.chipText("HDR BY BARCO"))
+        assertEquals("PCX HDR", FormatLogos.chipText("PCX HDR by BARCO"))
+        assertEquals("Laser", FormatLogos.chipText("ATMOS + LASER"))
+        assertEquals("", FormatLogos.chipText("DOLBY CINEMAS"))
+        assertEquals("Laser 4K", FormatLogos.chipText("LASER 4K ATMOS"))
+        assertEquals("Barco FLAGSHIP", FormatLogos.chipText("BARCO FLAGSHIP  DOLBY ATMOS"))
+    }
 }
