@@ -53,6 +53,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import app.seatcue.core.bms.Movie
+import app.seatcue.core.model.SeatLayout
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -1366,5 +1367,41 @@ class CreateScreenTest {
         vm.next(); compose.waitForIdle()
         compose.onNodeWithTag("listed-partial").performScrollTo().assertTextEquals("Some theatres couldn't be checked")
         compose.onAllNodesWithTag("listed-failed").assertCountEquals(0)
+    }
+
+    // ---- Final review minor 9: marks that can never form a group ----
+
+    private val TOGETHER_HINT = "These marked seats can't sit together — pick seats in one row or turn off Together"
+
+    private fun reviewOnAluc(together: Boolean, marks: (SeatLayout) -> List<String>): CreateViewModel {
+        val layout = alucLayout()
+        val vm = setScreen(FakeBackend().apply { this.layout = layout })
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT); vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next()
+        marks(layout).forEach { vm.toggleSeat(it) }
+        if (together) vm.toggleTogether()
+        compose.waitForIdle()
+        click("next")
+        compose.onNodeWithTag("step-title").assertTextEquals("Review")
+        return vm
+    }
+
+    private fun SeatLayout.twoNextToEachOther(row: String) = rows.first { it.name == row }.seats.zipWithNext().first { (a, b) -> !a.isGap && !b.isGap }.toList().map { it.id }
+
+    @Test fun reviewHintsThatMarkedSeatsInTwoRowsCannotSitTogether() {
+        val vm = reviewOnAluc(together = true) { l -> listOf(l.twoNextToEachOther("G")[0], l.twoNextToEachOther("H")[0]) }
+        assertTrue(vm.state.value.draft.together)
+        compose.onNodeWithTag("review-together-hint").performScrollTo().assertTextEquals(TOGETHER_HINT)
+    }
+
+    @Test fun reviewHasNoTogetherHintForSeatsNextToEachOther() {
+        reviewOnAluc(together = true) { l -> l.twoNextToEachOther("G") }
+        compose.onAllNodesWithTag("review-together-hint").assertCountEquals(0)
+    }
+
+    @Test fun reviewHasNoTogetherHintWhenTogetherIsOff() {
+        val vm = reviewOnAluc(together = false) { l -> listOf(l.twoNextToEachOther("G")[0], l.twoNextToEachOther("H")[0]) }
+        assertFalse(vm.state.value.draft.together)
+        compose.onAllNodesWithTag("review-together-hint").assertCountEquals(0)
     }
 }

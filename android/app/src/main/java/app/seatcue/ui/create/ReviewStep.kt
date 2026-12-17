@@ -45,6 +45,9 @@ internal fun reviewOpenValue(open: OpenNow): String = when (open) {
     }
 }
 
+/** The muted line under the sentence when Together is on and the marked seats can never form a group of the size asked for. */
+internal const val REVIEW_CANNOT_SIT_TOGETHER = "These marked seats can't sit together — pick seats in one row or turn off Together"
+
 /** The muted line under "Right now" for an "Any matching show" alert whose shows are already listed: their open seats are the baseline and do not ring. */
 internal const val REVIEW_ALREADY_OPEN = "Seats already open in these shows won't ring. Book them now if they suit you."
 
@@ -77,6 +80,14 @@ fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
                 Modifier.padding(start = SidePad, end = SidePad, top = 9.dp).testTag("format-fit-line"), color = muted, fontSize = 14.5.sp,
             )
         }
+    }
+    val seats = spec?.seats
+    val picked = seats?.pickedSeatIds
+    val layout = state.layout
+    if (seats != null && seats.together && seats.count > 1 && picked != null && layout != null && d.fixedShow != null && !SeatSelection.canSitTogether(layout, picked, seats.count)) {
+        Text(
+            REVIEW_CANNOT_SIT_TOGETHER, Modifier.padding(start = SidePad, end = SidePad, top = 9.dp).testTag("review-together-hint"), color = muted, fontSize = 14.5.sp,
+        )
     }
     Column(Modifier.padding(top = 12.dp)) {
         when (val r = state.review) {

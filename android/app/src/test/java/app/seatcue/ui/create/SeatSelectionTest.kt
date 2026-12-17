@@ -249,4 +249,37 @@ class SeatSelectionTest {
         assertTrue(chips.filterIsInstance<SeatPreset.Rows>().size == 1)
         assertFalse(SeatSelection.chips(null).any { it is SeatPreset.Category })
     }
+
+    // ---- can the marked seats ever sit together (final review minor 9) ----
+
+    /** One row per entry: `o` seat, `x` seat, `_` aisle; seats are numbered from 1 in each row. */
+    private fun rows(vararg patterns: Pair<String, String>) = SeatLayout(emptyMap(), patterns.map { (name, p) ->
+        var n = 0
+        SeatRow(name, name, "A", p.mapIndexed { i, c -> if (c == '_') Seat(name, i + 1, 0, "A", '0') else Seat(name, i + 1, ++n, "A", if (c == 'o') '1' else '2') })
+    })
+
+    @Test fun marksInOneRowNextToEachOtherCanSitTogether() {
+        val l = rows("A" to "oooo")
+        assertTrue(SeatSelection.canSitTogether(l, setOf("A2", "A3"), 2))
+        assertTrue(SeatSelection.canSitTogether(l, setOf("A1", "A2", "A3", "A4"), 3))
+    }
+
+    @Test fun marksInDifferentRowsNeverSitTogether() {
+        val l = rows("G" to "oooooooooo", "H" to "oooooooooo")
+        assertFalse(SeatSelection.canSitTogether(l, setOf("G10", "H10"), 2))
+        assertFalse("two rows of two are still no group of three", SeatSelection.canSitTogether(l, setOf("G1", "G2", "H1", "H2"), 3))
+        assertTrue(SeatSelection.canSitTogether(l, setOf("G1", "G2", "H1", "H2"), 2))
+    }
+
+    @Test fun anAisleOrAnUnmarkedSeatBetweenBreaksTheGroup() {
+        val l = rows("A" to "oo_oo", "B" to "ooxo")
+        assertFalse("the aisle", SeatSelection.canSitTogether(l, setOf("A2", "A3"), 2))
+        assertFalse("B3 is not marked", SeatSelection.canSitTogether(l, setOf("B2", "B4"), 2))
+        assertTrue("a booked seat that is marked counts: it may be released", SeatSelection.canSitTogether(l, setOf("B2", "B3", "B4"), 3))
+    }
+
+    @Test fun oneSeatAlwaysSitsAlone() {
+        assertTrue(SeatSelection.canSitTogether(rows("G" to "ooo", "H" to "ooo"), setOf("G1", "H3"), 1))
+        assertFalse("nothing marked, nothing to sit", SeatSelection.canSitTogether(rows("G" to "ooo"), emptySet(), 1))
+    }
 }

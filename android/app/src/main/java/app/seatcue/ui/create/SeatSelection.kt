@@ -92,6 +92,23 @@ object SeatSelection {
     fun rowLetters(layout: SeatLayout?): List<Char> =
         if (layout == null) ('A'..'Z').toList() else layout.rows.mapNotNull { rowLabel(it)?.singleOrNull() }.distinct().sorted()
 
+    /**
+     * Whether [count] of the [marked] seats can ever be next to each other (Together): [count] marked seats in adjacent columns of one row. A
+     * marked seat that is booked now counts (it may be released), an aisle or an unmarked seat between two seats breaks the group.
+     */
+    fun canSitTogether(layout: SeatLayout, marked: Set<String>, count: Int): Boolean {
+        if (marked.isEmpty()) return false
+        return layout.rows.any { row ->
+            var run = 0
+            var best = 0
+            for (seat in row.seats) {
+                run = if (!seat.isGap && seat.id in marked) run + 1 else 0
+                if (run > best) best = run
+            }
+            best >= count
+        }
+    }
+
     /** Seat ids in reading order: by row letters, then by seat number (G2 before G10). */
     val readingOrder: Comparator<String> = compareBy({ it.takeWhile { c -> !c.isDigit() } }, { it.dropWhile { c -> !c.isDigit() }.toIntOrNull() ?: 0 })
 
