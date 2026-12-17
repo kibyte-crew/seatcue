@@ -24,5 +24,7 @@ else
   echo "no flows/$FLOW.yaml or flows/$FLOW.sh" >&2; exit 2
 fi
 rm -f "$OUT/.flow.yaml"
-ls "$OUT"/*.png | sed 's/^/shot: /'
+shopt -s nullglob; shots=("$OUT"/*.png)
+if [ ${#shots[@]} -eq 0 ]; then echo "run.sh: flow '$FLOW' produced no screenshots in $OUT" >&2; exit 1; fi
+printf 'shot: %s\n' "${shots[@]}"
 "$HERE/pair.sh" "$OUT"

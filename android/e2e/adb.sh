@@ -11,7 +11,9 @@ OUT=${E2E_OUT:-$HERE/out/adhoc}
 a(){ "$ADB" -s "$SERIAL" "$@"; }
 dump(){ a shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; a exec-out cat /sdcard/ui.xml; }
 case "$1" in
-  shot) mkdir -p "$OUT"; a exec-out screencap -p > "$OUT/$2.png" && echo "$OUT/$2.png";;
+  shot) mkdir -p "$OUT"
+     if a exec-out screencap -p > "$OUT/$2.png" && [ -s "$OUT/$2.png" ]; then echo "$OUT/$2.png"
+     else rm -f "$OUT/$2.png"; echo "adb.sh: screencap failed for $2" >&2; exit 1; fi;;
   tree) dump | python3 -c '
 import sys,xml.etree.ElementTree as E
 r=E.fromstring(sys.stdin.read())
