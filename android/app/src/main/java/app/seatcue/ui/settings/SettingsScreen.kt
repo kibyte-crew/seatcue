@@ -47,6 +47,20 @@ private val LICENCES = listOf(
     "Haze (chrisbanes): Apache-2.0",
     "MaterialKolor (palette maths): MIT",
     "Manrope, Inter and Instrument Serif fonts: SIL Open Font Licence 1.1",
+    "Generic format icon: Material Symbols \"theaters\" (Apache-2.0)",
+)
+
+/** Format logos from Wikimedia Commons (source file page + licence per logo). */
+private val LOGO_CREDITS = listOf(
+    "IMAX: commons.wikimedia.org/wiki/File:IMAX.svg (public domain, text logo)",
+    "Dolby Cinema: commons.wikimedia.org/wiki/File:Dolby_Cinema_2021_logo.svg (public domain)",
+    "Dolby Atmos: commons.wikimedia.org/wiki/File:Dolby_Atmos_(logo).svg (public domain)",
+    "Dolby Vision: commons.wikimedia.org/wiki/File:Dolby_Vision_2021_logo.svg (public domain)",
+    "4DX: commons.wikimedia.org/wiki/File:4DX_2019_logo.svg (public domain)",
+    "ScreenX: commons.wikimedia.org/wiki/File:SCREENX_Logo_(2024).svg (public domain)",
+    "Barco: commons.wikimedia.org/wiki/File:Barco_logo.svg (public domain)",
+    "DTS:X: commons.wikimedia.org/wiki/File:DTS_X_B%26W.png by its Wikimedia Commons uploader, CC BY-SA 4.0 (converted to a transparent-background mark)",
+    "All logos are trademarks of their respective owners, shown only to identify screen formats, and removed on request.",
 )
 
 @Composable
@@ -61,5 +75,7 @@ fun AboutScreen(onBack: () -> Unit) {
         }
         SectionLabel("Open-source libraries")
         SettingsCard { LICENCES.forEach { Text(it, color = t.muted, fontSize = 13.sp) } }
+        SectionLabel("Format logos")
+        SettingsCard { LOGO_CREDITS.forEach { Text(it, color = t.muted, fontSize = 13.sp) } }
     }
 }
