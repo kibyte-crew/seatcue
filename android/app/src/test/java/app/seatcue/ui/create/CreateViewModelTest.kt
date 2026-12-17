@@ -1142,6 +1142,18 @@ class CreateViewModelTest {
         assertEquals("the movie's languages are loaded for the chips", listOf("Telugu", "Hindi"), vm.state.value.editionLanguages)
     }
 
+    @Test fun watchAgainInAnotherCityShowsItsDisplayName() = runTest(UnconfinedTestDispatcher()) {
+        val vm = vm(FakeBackend())
+        vm.prefill(endedSpec.copy(city = "mumbai", regionCode = "MUMBAI"))
+        assertEquals(City("Mumbai", "mumbai", "MUMBAI"), vm.draft.city)
+    }
+
+    @Test fun watchAgainInAnUnlistedCityFallsBackToTheSlug() = runTest(UnconfinedTestDispatcher()) {
+        val vm = vm(FakeBackend().apply { failCities = true })
+        vm.prefill(endedSpec.copy(city = "pune", regionCode = "PUNE"))
+        assertEquals(City("pune", "pune", "PUNE"), vm.draft.city)
+    }
+
     @Test fun prefillOnlyHappensOnce() = runTest(UnconfinedTestDispatcher()) {
         val vm = vm(FakeBackend())
         vm.prefill(endedSpec)

@@ -1034,6 +1034,12 @@ class WatchEngineTest {
         assertEquals(null, old.stage2BatchAt)
     }
 
+    @Test fun stateSavedWithoutDroppedStartsStillDecodes() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
+        val old = json.decodeFromString(AlertWatchState.serializer(), """{"alertId":3}""")
+        assertTrue(old.droppedStarts.isEmpty())
+    }
+
     // ---- ring only on newly opened seats (design 5.4.1, rulings R21 - R23) ------------------------------------------
 
     private val persist = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }

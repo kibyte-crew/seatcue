@@ -67,7 +67,6 @@ class AlertDetailsViewModel(
             launch { try { poster.value = posterFor(a.spec) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the gradient hero */ } }
             try { looked.value = theatreNames(a.spec) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* stored names only */ }
         }
-        refreshSetup()
     }
 
     /** The theatre names of the shows the alert has stored (watched, known and its fixed show): no network needed. */

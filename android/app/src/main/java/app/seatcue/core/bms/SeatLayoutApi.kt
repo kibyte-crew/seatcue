@@ -164,7 +164,8 @@ class SeatLayoutApi(private val fetch: suspend (formBody: String) -> String) {
         if ((bms["blnSuccess"] as? JsonPrimitive)?.contentOrNull == "false") {
             val ex = (bms["strException"] as? JsonPrimitive)?.contentOrNull
             val message = "BookMyShow reported failure: " + (if (ex.isNullOrEmpty()) root.toString() else ex)
-            val soldOut = (bms["intExceptionEx"] as? JsonPrimitive)?.contentOrNull == "159" || ex?.contains("sold out", ignoreCase = true) == true
+            val soldOut = (bms["intExceptionEx"] as? JsonPrimitive)?.contentOrNull == "159" ||
+                ex?.contains("sold out", ignoreCase = true) == true
             throw if (soldOut) SoldOutBmsException(message) else TransientBmsException(message)
         }
         val data = (bms["strData"] as? JsonPrimitive)?.contentOrNull

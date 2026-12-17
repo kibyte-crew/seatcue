@@ -33,13 +33,14 @@ class AlertDetailsViewModelTest {
     private var artFails = false
     private var names: Map<String, String> = mapOf("V1" to "ALLU Cinemas: Kokapet")
     private var namesFail = false
+    private var setupReads = 0
     private var items = listOf(SetupItem("battery", "Battery usage unrestricted", ok = true, fixIntent = null))
 
     private fun vm(id: Long = 1) = AlertDetailsViewModel(
         id, alertFlow = kotlinx.coroutines.flow.flow { alerts.collect { if (it != null) emit(it) } },
         posterFor = { if (artFails) throw java.io.IOException("offline"); art },
         theatreNames = { _: AlertSpec -> if (namesFail) throw java.io.IOException("offline"); names },
-        setupItems = { items }, intervals = { Intervals(seatMs = 60_000, stage1Ms = 300_000) },
+        setupItems = { setupReads++; items }, intervals = { Intervals(seatMs = 60_000, stage1Ms = 300_000) },
         pauseAlert = { i, p -> paused += i to p },
     )
 
@@ -82,6 +83,14 @@ class AlertDetailsViewModelTest {
         items = listOf(SetupItem("battery", "Battery usage unrestricted", ok = false, fixIntent = null), SetupItem("city", "Default city chosen", ok = false, fixIntent = null))
         vm.refreshSetup()
         assertEquals(listOf("Battery restricted"), vm.state.value.settingIssues)
+    }
+
+    @Test fun entryDoesNotReadTheSetupChecklistItself() = runTest {
+        val vm = vm()
+        alerts.value = listOf(alertView(1))
+        assertEquals("the screen's resume does the first read", 0, setupReads)
+        vm.refreshSetup()
+        assertEquals(1, setupReads)
     }
 
     @Test fun setPausedGoesThrough() = runTest {

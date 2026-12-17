@@ -105,11 +105,11 @@ fun AlertDetailsContent(
             }
             val kind = alert.detailsKind()
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("alert-scroll")) {
-                Hero(alert.id, alert.spec.movieTitle, art)
+                Hero(alert.spec.movieTitle, art)
                 Pill(alert)
                 Spacer(Modifier.height(10.dp))
                 if (kind == DetailsKind.FAILING || kind == DetailsKind.STOPPED) {
-                    AmberCard(failingText(alert, now, state.settingIssues), fix = state.settingIssues.isNotEmpty(), onFix)
+                    AmberCard(failingText(alert, now, state.settingIssues), fix = kind == DetailsKind.FAILING && state.settingIssues.isNotEmpty(), onFix)
                     Spacer(Modifier.height(10.dp))
                 }
                 Summary(alert, state, now, muted = kind == DetailsKind.ENDED)
@@ -139,7 +139,7 @@ private fun Body(a: AlertView, kind: DetailsKind, state: AlertDetailsState, now:
     val ws = a.state
     when (kind) {
         DetailsKind.WATCHING -> {
-            val shows = ws?.watchedShows?.map { it.show }?.sortedBy { it.startsAt }.orEmpty()
+            val shows = ws?.watchedShows?.map { it.show }?.filter { it.startsAt.atZone(THEATRE_ZONE).toInstant().toEpochMilli() > now }?.sortedBy { it.startsAt }.orEmpty()
             val checked = ws?.seatsCheckedAt()?.let { "checked ${agoLabel(it, now)}" }
             if (a.spec.fixedShow != null) ws?.seatsCheckedAt()?.let { KvRow("Last check", agoLabel(it, now)) }
             else if (shows.isNotEmpty()) {
@@ -199,9 +199,9 @@ private fun Pill(a: AlertView) {
     }
 }
 
-private fun pillColours(t: SeatCueTokens, kind: DetailsKind): Pair<Color, Color> = when (kind) {
+internal fun pillColours(t: SeatCueTokens, kind: DetailsKind): Pair<Color, Color> = when (kind) {
     DetailsKind.WATCHING -> t.accent.copy(alpha = 0.14f).compositeOver(t.bg).let { it to Contrast.ensure(t.accent, it) }
-    DetailsKind.WAITING -> t.pillSecondaryBg.compositeOver(t.bg).let { it to Contrast.ensure(t.pillSecondaryText, it) }
+    DetailsKind.WAITING -> t.primaryStops.last().let { lilac -> lilac.copy(alpha = 0.14f).compositeOver(t.bg).let { it to Contrast.ensure(lilac, it) } }   // the gradient's second colour
     DetailsKind.FAILING, DetailsKind.STOPPED -> t.failure.copy(alpha = 0.16f).compositeOver(t.bg).let { it to Contrast.ensure(t.failure, it) }
     DetailsKind.PAUSED, DetailsKind.ENDED -> t.text.copy(alpha = 0.08f).compositeOver(t.bg).let { it to Contrast.ensure(t.muted, it) }
 }

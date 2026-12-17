@@ -1,5 +1,6 @@
 package app.seatcue.ui.alert
 
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -33,7 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-private const val NOW = 4_000_000_000_000L   // the clock: 40 s after the check below
+private const val NOW = 1_797_575_400_000L   // 18 Dec 2026, noon in the theatre's zone; the clock: 40 s after the check below
 
 @RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34])
@@ -150,6 +151,28 @@ class AlertDetailsScreenTest {
         show(alert(AlertStatus.FAILING, stage1Failing = true), issues = listOf("Battery restricted"))
         assertEquals("Can't reach BookMyShow. Last good check 12 min ago. SeatCue keeps retrying. Phone settings that may be in the way: Battery restricted.", text("failing-card"))
         compose.onNodeWithTag("fix").performScrollTo().performClick(); assertEquals(listOf("fix"), events)
+    }
+
+    @Test fun stoppedAlertHasNoFixButton() {
+        show(alert(AlertStatus.STOPPED, stage1Failing = true), issues = listOf("Battery restricted"))
+        assertTrue(has("failing-card")); assertTrue("Setup can't fix a refused request", !has("fix"))
+    }
+
+    @Test fun waitingPillUsesTheLilacOfTheGradient() {
+        var t: app.seatcue.ui.theme.SeatCueTokens? = null
+        compose.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { t = app.seatcue.ui.theme.LocalSeatCueTokens.current } }
+        val tk = t!!
+        val lilac = tk.primaryStops.last()
+        val (bg, fg) = pillColours(tk, DetailsKind.WAITING)
+        assertEquals(lilac.copy(alpha = 0.14f).compositeOver(tk.bg), bg)
+        assertEquals(app.seatcue.ui.theme.Contrast.ensure(lilac, bg), fg)
+        assertTrue("not the watching accent", pillColours(tk, DetailsKind.WATCHING) != bg to fg)
+    }
+
+    @Test fun watchingListLeavesOutShowsThatHaveStarted() {
+        show(alert(watched = listOf(showAt(11, 0, 18), showAt(19, 30, 18), showAt(16, 15, 19))))   // it is noon on the 18th
+        assertEquals(listOf("7:30 PM", "4:15 PM"), compose.onAllNodesWithTag("ticket-time", useUnmergedTree = true).fetchSemanticsNodes()
+            .map { it.config.getOrNull(SemanticsProperties.Text)!!.joinToString("") { t -> t.text } })
     }
 
     @Test fun failingSeatWatchRetriesAtTheSeatInterval() {

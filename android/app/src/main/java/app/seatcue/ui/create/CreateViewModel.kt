@@ -5,22 +5,22 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import app.seatcue.TAG
 import app.seatcue.AppGraph
+import app.seatcue.TAG
 import app.seatcue.appGraph
 import app.seatcue.core.bms.City
 import app.seatcue.core.bms.Edition
 import app.seatcue.core.bms.Listings
 import app.seatcue.core.bms.Movie
 import app.seatcue.core.bms.MovieDetails
-import app.seatcue.core.bms.seedLogoFor
 import app.seatcue.core.bms.Theatre
+import app.seatcue.core.bms.TheatreList
 import app.seatcue.core.bms.TheatreMark
 import app.seatcue.core.bms.VenueLogos
 import app.seatcue.core.bms.chainKey
 import app.seatcue.core.bms.isDefaultLogo
 import app.seatcue.core.bms.monogramFor
-import app.seatcue.core.bms.TheatreList
+import app.seatcue.core.bms.seedLogoFor
 import app.seatcue.core.match.FormatChip
 import app.seatcue.core.match.FormatChips
 import app.seatcue.core.match.SeatMatcher
@@ -28,9 +28,9 @@ import app.seatcue.core.match.ShowMatcher
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.RowRange
 import app.seatcue.core.model.SeatLayout
-import app.seatcue.core.model.SoldOutBmsException
 import app.seatcue.core.model.SeatPreference
 import app.seatcue.core.model.Show
+import app.seatcue.core.model.SoldOutBmsException
 import app.seatcue.core.model.TimeChips
 import app.seatcue.core.model.TimeWindow
 import app.seatcue.core.model.TransientBmsException
@@ -513,6 +513,13 @@ class CreateViewModel(
         refreshListed()
     }
 
+    /** The alert's city with its display name from the city list; the slug stands in when the list can't be had. */
+    private suspend fun cityNamed(spec: AlertSpec): City {
+        val listed = (_state.value.cities as? CityListState.Ready)?.cities
+            ?: try { backend.cities() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+        return listed.firstOrNull { it.slug == spec.city } ?: City(spec.city, spec.city, spec.regionCode)
+    }
+
     /**
      * "Watch again": starts this draft from an ended alert's choices (movie, theatres, format, languages, time window and seat choices) with
      * the dates cleared (they have passed), and opens at the theatres and dates step. Only the first call counts. The theatres are those of the
@@ -523,7 +530,7 @@ class CreateViewModel(
         prefilled = true
         scope.launch {
             initJob.join()
-            if (_state.value.draft.city?.slug != spec.city) switchCity(City(spec.city, spec.city, spec.regionCode))
+            if (_state.value.draft.city?.slug != spec.city) switchCity(cityNamed(spec))
             val movie = spec.eventCode?.let { Movie(it, spec.eventGroup, spec.movieTitle, null) }
             if (movie != null) selectMovie(movie) else useTypedQuery(spec.movieQuery)
             val (chips, custom) = timeChipsFor(spec.windows)

@@ -51,6 +51,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -405,11 +407,11 @@ private fun HomePill(text: String, status: AlertStatus, compact: Boolean = false
 @Composable
 private fun AlertTile(
     a: AlertView, tag: String, isNew: Boolean, onOpen: (Long) -> Unit, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit,
-    modifier: Modifier, content: @Composable BoxScope.() -> Unit,
+    modifier: Modifier, rippleShape: Shape = RectangleShape, content: @Composable BoxScope.() -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     Box(modifier.then(if (isNew) Modifier.springDropIn(a.id) else Modifier).testTag(tag)) {
-        Box(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(a.id) }, onLongClick = { menu = true })) { content() }
+        Box(Modifier.fillMaxWidth().clip(rippleShape).combinedClickable(onClick = { onOpen(a.id) }, onLongClick = { menu = true })) { content() }
         DropdownMenu(menu, { menu = false }) {
             if (a.effectiveStatus() != AlertStatus.ENDED) DropdownMenuItem(
                 text = { Text(if (a.paused) "Resume" else "Pause") }, onClick = { menu = false; onSetPaused(a.id, !a.paused) },
@@ -477,7 +479,7 @@ private fun StripTile(
     onOpen: (Long) -> Unit, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit,
 ) {
     val t = LocalSeatCueTokens.current
-    AlertTile(a, "tile-${a.id}", isNew, onOpen, onSetPaused, onDelete, Modifier.fillMaxSize()) {
+    AlertTile(a, "tile-${a.id}", isNew, onOpen, onSetPaused, onDelete, Modifier.fillMaxSize(), RoundedCornerShape(14.dp)) {
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).testTag("tile-art-${a.id}")) {
                 PortraitArt(a.spec.eventCode?.let { posters[it] }, index + 1)
