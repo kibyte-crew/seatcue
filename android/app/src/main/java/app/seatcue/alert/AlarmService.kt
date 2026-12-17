@@ -4,12 +4,12 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import app.seatcue.TAG
 import app.seatcue.appGraph
+import app.seatcue.service.specialUseForegroundType
 
 /**
  * Keeps the process alive and promoted while the alarm rings, and starts the sound. Its own foreground service rather than
@@ -40,7 +40,7 @@ class AlarmService : Service() {
         }
         try {
             // Same id as the notification Notifier posted, so this is the one notification (a second alarm updates its text).
-            ServiceCompat.startForeground(this, Notifier.ALARM_ID, Notifier.alarmNotification(this, content, fullScreen = false, silent = false), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            ServiceCompat.startForeground(this, Notifier.ALARM_ID, Notifier.alarmNotification(this, content, fullScreen = false, silent = false), specialUseForegroundType())
         } catch (e: Exception) {
             Log.e(TAG, "AlarmService: cannot go foreground; ringing from the process anyway", e)
         }

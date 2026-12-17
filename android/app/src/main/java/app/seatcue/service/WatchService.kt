@@ -2,7 +2,6 @@ package app.seatcue.service
 
 import android.app.Service
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.ServiceCompat
@@ -91,7 +90,7 @@ class WatchService : Service() {
             this, last?.activeCount?.takeIf { it > 0 } ?: startCount, last?.failingCount ?: 0, last?.lastCheckAtMs,
             stoppedCount = last?.stoppedCount ?: 0,
         )
-        ServiceCompat.startForeground(this, OngoingNotification.ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        ServiceCompat.startForeground(this, OngoingNotification.ID, notification, specialUseForegroundType())
     }
 
     /** A failure here must not kill the loop (and with it the watching); report it and go on. */
