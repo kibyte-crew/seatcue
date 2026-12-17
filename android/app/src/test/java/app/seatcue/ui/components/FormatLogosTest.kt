@@ -168,7 +168,6 @@ class FormatLogosTest {
             "Atmos",
             "DOLBY ATMOS / 4K RGB LASER  DOLBY ATMOS / 4K RGB LASER",
             "DOLBY ATMOS RGB LASER",
-            "distinct=119",
     )
 
     @Test fun screenXWithASpaceHasTheScreenXLogo() {
