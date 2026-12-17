@@ -33,6 +33,14 @@ object FormatLogos {
         listOf("BARCO") to FormatLogo(R.drawable.fmt_barco, "Barco", false),
     )
 
+    /** Words BookMyShow sends in capitals that the mock writes in title case; every other word (IMAX, 4DX, 4K, MX4D, unknown ones) stays as sent. */
+    private val titleCase = mapOf(
+        "DOLBY" to "Dolby", "CINEMA" to "Cinema", "ATMOS" to "Atmos", "VISION" to "Vision", "LASER" to "Laser", "SCREENX" to "ScreenX", "BARCO" to "Barco",
+    )
+
+    /** Display text for a raw BMS format ("DOLBY CINEMA" -> "Dolby Cinema"). Display only: matching and the saved alert keep the raw string. */
+    fun displayName(format: String): String = format.trim().split(Regex("[\\s\\u00A0]+")).joinToString(" ") { titleCase[it.uppercase()] ?: it }
+
     /** Case-insensitive keyword match; null when the format has no logo (show [GENERIC_ICON]). */
     fun forFormat(format: String): FormatLogo? {
         val f = format.uppercase().replace(Regex("[\\s\\u00A0]+"), " ").trim()

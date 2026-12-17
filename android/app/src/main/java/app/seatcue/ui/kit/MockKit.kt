@@ -32,6 +32,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -202,15 +207,17 @@ fun ValueRow(label: String, value: String, valueColor: Color? = null, onClick: (
     }
 }
 
-/** Full-width gradient pill, 55 dp tall. */
+/** Full-width gradient pill, 55 dp tall. Disabled = dimmed over an opaque backing, so scrolled content never shows through it. */
 @Composable
 fun PrimaryCta(text: String, enabled: Boolean, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
-    Box(
-        Modifier.fillMaxWidth().height(55.dp).alpha(if (enabled) 1f else 0.4f).clip(CircleShape).background(t.primaryBrush)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, color = chipTextColor(t, true), fontSize = 17.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1) }
+    Box(Modifier.fillMaxWidth().height(55.dp).clip(CircleShape).background(t.bg)) {
+        Box(
+            Modifier.fillMaxSize().alpha(if (enabled) 1f else 0.4f).background(t.primaryBrush)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) { Text(text, color = chipTextColor(t, true), fontSize = 17.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1) }
+    }
 }
 
 /** Outlined full-width pill, 55 dp tall. */
@@ -258,7 +265,16 @@ fun StepScaffold(
             )
             Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp, modifier = Modifier.padding(start = SidePad, end = SidePad, top = 3.dp, bottom = 12.dp))
             CrumbStrip(crumbs)
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            val scroll = rememberScrollState()
+            // The body's top 12 dp fades out (alpha mask, so no colour needs to match the glow) once it has scrolled; nothing is hard-cut under the header.
+            Column(
+                Modifier.weight(1f).fillMaxWidth().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        if (scroll.value > 0) drawRect(Brush.verticalGradient(0f to Color.Transparent, (12.dp.toPx() / size.height).coerceAtMost(1f) to Color.Black), blendMode = BlendMode.DstIn)
+                    }
+                    .verticalScroll(scroll),
+            ) {
                 content()
                 Spacer(Modifier.height(55.dp + 21.dp + 21.dp).navigationBarsPadding())
             }

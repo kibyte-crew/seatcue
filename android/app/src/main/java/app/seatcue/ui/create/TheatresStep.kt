@@ -98,7 +98,7 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
             MockChip("Any", d.format == null, { vm.selectFormat(null) })
             state.formatChips.forEach { chip ->
                 val selected = d.format == chip.label
-                MockChip(chip.label, selected, { vm.selectFormat(chip.label) }, leading = { FormatMark(chip.label, chipTextColor(LocalSeatCueTokens.current, selected), markHeight(chip.label)) })
+                MockChip(FormatLogos.displayName(chip.label), selected, { vm.selectFormat(chip.label) }, leading = { FormatMark(chip.label, chipTextColor(LocalSeatCueTokens.current, selected), markHeight(chip.label)) })
             }
         }
     }
@@ -121,9 +121,10 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
 
 /** The theatre's formats, " · " separated, for the check row's sub-line; nothing while the lookup failed or found none. */
 private fun formatsLine(f: TheatreFormats?): String? = when (f) {
-    is TheatreFormats.Ready -> f.formats.sorted().joinToString(" · ").ifEmpty { null }
+    is TheatreFormats.Ready -> f.formats.sorted().joinToString(" · ", transform = FormatLogos::displayName).ifEmpty { null }
     TheatreFormats.Unavailable -> null
-    else -> "Looking up formats…"
+    TheatreFormats.Loading -> "Looking up formats…"
+    null -> null
 }
 
 /** The two-line Dolby marks need more height than the one-line brands to stay legible. */

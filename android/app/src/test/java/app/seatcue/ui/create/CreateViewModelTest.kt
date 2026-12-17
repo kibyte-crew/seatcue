@@ -15,6 +15,7 @@ import app.seatcue.core.model.TimeWindow
 import app.seatcue.core.model.TransientBmsException
 import app.seatcue.core.model.VenueDay
 import app.seatcue.ui.city.CityListState
+import app.seatcue.ui.components.FormatLogos
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -267,6 +268,16 @@ class CreateViewModelTest {
         assertEquals(3, vm.state.value.theatres.size)
     }
 
+    @Test fun formatDisplayNamesUseTheMocksCase() {
+        assertEquals("Dolby Cinema", FormatLogos.displayName("DOLBY CINEMA"))
+        assertEquals("Laser 4K Atmos", FormatLogos.displayName("LASER 4K ATMOS"))
+        assertEquals("IMAX", FormatLogos.displayName("IMAX"))
+        assertEquals("4DX", FormatLogos.displayName("4DX"))
+        assertEquals("ScreenX", FormatLogos.displayName("SCREENX"))
+        assertEquals("Laser MS INFVSN", FormatLogos.displayName("LASER MS INFVSN"))   // unknown words pass through
+        assertEquals("MS INFVSN", FormatLogos.displayName("MS INFVSN"))
+    }
+
     @Test fun dateChipLabelIsOneLine() {
         val release = LocalDate.of(2025, 12, 12)
         assertEquals("Sat 13 · Weekend", dateChipLabel(SAT, release))
@@ -276,17 +287,15 @@ class CreateViewModelTest {
         assertEquals("Sat 13", dateChipLabel(SAT, null))
     }
 
-    @Test fun listedBadgeFromSelectedDates() = runTest(UnconfinedTestDispatcher()) {
+    @Test fun probeFillsListedShowsAndSurvivesFailure() = runTest(UnconfinedTestDispatcher()) {
         val b = FakeBackend()
         b.days["B" to "20251213"] = listOf(show("B", "20251213", "S9", attrs = "DOLBY CINEMA"))
         val vm = vm(b)
         vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleTheatre("B"); vm.toggleDate(SAT)
-        assertTrue(vm.state.value.isListed("DOLBY CINEMA"))
-        assertFalse(vm.state.value.isListed("LASER"))
+        assertEquals(listOf("S9"), vm.state.value.listedShows.map { it.sessionId })
         b.failDays = true
         vm.toggleDate(SUN)   // probing fails: no crash; Saturday's answer is cached, so its badge stays
-        assertTrue(vm.state.value.isListed("DOLBY CINEMA"))
-        assertFalse(vm.state.value.isListed("LASER"))
+        assertEquals(listOf("S9"), vm.state.value.listedShows.map { it.sessionId })
     }
 
     @Test fun timeChipsMapToWindowsAndBack() = runTest(UnconfinedTestDispatcher()) {

@@ -163,12 +163,6 @@ data class CreateState(
             draft.theatres.mapNotNull { t -> (formats[t.code] as? TheatreFormats.Ready)?.let { t.code to it.formats } }.toMap(),
         )
 
-    /** The movie already has a show in [format] at a selected theatre on the probed dates. */
-    fun isListed(format: String): Boolean {
-        val wanted = Draft(movieQuery = draft.movieQuery, format = format).let { it.baseSpec(draft.city ?: return false) }
-        return listedShows.any { ShowMatcher.matches(it, wanted) }
-    }
-
     /** Listed shows that also fit the chosen format and time windows. */
     val matchingListed: List<Show>
         get() {

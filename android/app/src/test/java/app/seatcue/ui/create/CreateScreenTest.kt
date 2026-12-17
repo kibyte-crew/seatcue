@@ -207,6 +207,8 @@ class CreateScreenTest {
     @Test fun dropdownFiltersAllTheatres() {
         toStep2(FakeBackend().apply { theatres = manyTheatres })
         theatreSearch().performClick(); compose.waitForIdle()
+        // All 30 are in the dropdown's lazy list before typing (the viewport shows only some).
+        assertEquals(30, compose.onNodeWithTag("theatre-dropdown").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.CollectionInfo].rowCount)
         theatreSearch().performTextInput("allu"); compose.waitForIdle()
         compose.onAllNodesWithTag("theatre-option").assertCountEquals(1)
         compose.onNodeWithText("ALLU Cinemas: Kokapet").assertExists()
@@ -218,7 +220,7 @@ class CreateScreenTest {
         toStep2(b)
         pickTheatre("allu")
         compose.onAllNodesWithTag("theatre-option").assertCountEquals(0)
-        compose.onNodeWithText("DOLBY CINEMA · LASER 4K ATMOS").assertExists()
+        compose.onNodeWithText("Dolby Cinema · Laser 4K Atmos").assertExists()
         compose.onNodeWithTag("theatre-row").assertIsSelected()
     }
 
