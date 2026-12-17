@@ -45,8 +45,8 @@ import java.time.ZoneId
 data class HomeState(
     val spotlight: AlertView?, val others: List<AlertView>, val subtitle: String, val atRisk: Boolean,
     val loading: Boolean = false, val total: Int = 0, val failing: Int = 0, val stopped: Int = 0,
-    /** Why the warning banner shows (the most important failing setup item), or null. */
-    val riskReason: String? = null,
+    /** One short label per failing critical setup item, most important first; empty when setup is fine. */
+    val riskIssues: List<String> = emptyList(),
 ) {
     companion object { val Loading = HomeState(null, emptyList(), "", false, loading = true) }
 }
@@ -72,7 +72,7 @@ private fun AlertView.nextShow(now: Long): LocalDateTime? {
  * Spotlight: the newest match; else a failing or stopped alert; else the alert whose next show is soonest; else the newest alert.
  * Ended and paused alerts are never "urgent" (they only win the last rule). The rest follow newest first.
  */
-fun buildHomeState(alerts: List<AlertView>, atRisk: Boolean, now: Long, riskReason: String? = null): HomeState {
+fun buildHomeState(alerts: List<AlertView>, atRisk: Boolean, now: Long, riskIssues: List<String> = emptyList()): HomeState {
     val active = alerts.filter { it.effectiveStatus().let { s -> s != AlertStatus.ENDED && s != AlertStatus.PAUSED } }
     val spotlight = active.filter { it.effectiveStatus() == AlertStatus.MATCH_FOUND }.maxWithOrNull(compareBy({ it.matchedAt() }, { it.id }))
         ?: active.filter { it.effectiveStatus().let { s -> s == AlertStatus.FAILING || s == AlertStatus.STOPPED } }.maxByOrNull { it.id }
@@ -81,20 +81,19 @@ fun buildHomeState(alerts: List<AlertView>, atRisk: Boolean, now: Long, riskReas
     val failing = alerts.count { it.effectiveStatus() == AlertStatus.FAILING }
     val stopped = alerts.count { it.effectiveStatus() == AlertStatus.STOPPED }
     val noun = if (alerts.size == 1) "alert" else "alerts"
-    val problems = listOfNotNull(failing.takeIf { it > 0 }?.let { "$it failing" }, stopped.takeIf { it > 0 }?.let { "$it stopped" })
+    val issues = if (riskIssues.isNotEmpty()) riskIssues.size else if (atRisk) 1 else 0
+    val problems = listOfNotNull(
+        failing.takeIf { it > 0 }?.let { "$it failing" }, stopped.takeIf { it > 0 }?.let { "$it stopped" },
+        issues.takeIf { it > 0 }?.let { "$it ${if (it == 1) "issue" else "issues"}" },
+    )
     val subtitle = if (alerts.isEmpty()) "" else "${alerts.size} $noun · " + if (problems.isEmpty()) "all healthy" else problems.joinToString(" · ")
-    return HomeState(spotlight, alerts.filter { it !== spotlight }.sortedByDescending { it.id }, subtitle, atRisk, total = alerts.size, failing = failing, stopped = stopped, riskReason = riskReason)
+    return HomeState(spotlight, alerts.filter { it !== spotlight }.sortedByDescending { it.id }, subtitle, atRisk, total = alerts.size, failing = failing, stopped = stopped, riskIssues = riskIssues)
 }
 
-/** The most important failing critical setup item, in words ("Battery usage is restricted"), or null when all is well. */
-fun riskReason(items: List<SetupItem>): String? =
-    listOf("battery", "notifications", "fullScreen").firstNotNullOfOrNull { id -> items.firstOrNull { it.id == id && !it.ok } }?.let {
-        when (it.id) {
-            "battery" -> "Battery usage is restricted"
-            "notifications" -> "Notifications are turned off"
-            else -> "The alarm can't open over the lock screen"
-        }
-    }
+/** One short label per failing critical setup item, most important first ("Battery restricted", "Notifications off", ...). */
+fun riskLabels(items: List<SetupItem>): List<String> =
+    listOf("battery" to "Battery restricted", "notifications" to "Notifications off", "fullScreen" to "Alarm over lock screen off")
+        .filter { (id, _) -> items.any { it.id == id && !it.ok } }.map { it.second }
 
 class HomeViewModel(
     alerts: Flow<List<AlertView>>,
@@ -111,7 +110,7 @@ class HomeViewModel(
     /** Outlives this ViewModel: commits a pending delete if the screen goes away inside the undo window. */
     private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : ViewModel() {
-    private val atRisk = MutableStateFlow<String?>(null)
+    private val atRisk = MutableStateFlow<List<String>>(emptyList())
     private val requested = HashSet<String>()
     private val posterFailedAt = HashMap<String, Long>()
     private var lastAlerts: List<AlertView> = emptyList()
@@ -126,7 +125,7 @@ class HomeViewModel(
 
     val state: StateFlow<HomeState> =
         combine(alerts.onEach { lastAlerts = it; requestPosters(it) }, atRisk, pendingDeletes) { list, risk, hidden ->
-            buildHomeState(list.filter { it.id !in hidden }, risk != null, now(), risk)
+            buildHomeState(list.filter { it.id !in hidden }, risk.isNotEmpty(), now(), risk)
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState.Loading)
 
@@ -137,6 +136,7 @@ class HomeViewModel(
     init { refreshSetup() }
 
     fun loadCities() {
+        if (_cityList.value is CityListState.Ready) return   // already have it: reopening the sheet must not reload or rebuild the list
         _cityList.value = CityListState.Loading
         viewModelScope.launch {
             _cityList.value = try {
@@ -158,7 +158,7 @@ class HomeViewModel(
 
     /** Re-read the checklist (the user may have just come back from a system settings screen). */
     fun refreshSetup() {
-        viewModelScope.launch { atRisk.value = riskReason(setupItems()) }
+        viewModelScope.launch { atRisk.value = riskLabels(setupItems()) }
     }
 
     fun setPaused(id: Long, paused: Boolean) { viewModelScope.launch { pauseAlert(id, paused) } }

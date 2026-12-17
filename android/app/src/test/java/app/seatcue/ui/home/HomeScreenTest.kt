@@ -124,6 +124,7 @@ class HomeScreenTest {
         show(loaded(alertView(1)))
         rule.onNodeWithTag("city-chip").performClick()
         rule.onNodeWithText("Bengaluru").performClick()
+        rule.mainClock.advanceTimeBy(500)   // the close slide runs before the pick is reported
         assertEquals(listOf("Bengaluru"), pickedCities.map { it.name })
         rule.onAllNodesWithTag("city-sheet").assertCountEquals(0)
     }
@@ -201,10 +202,23 @@ class HomeScreenTest {
         assertEquals(listOf(1L, 2L), opened)
     }
 
-    @Test fun riskBannerShowsTheReasonAndFix() {
-        show(buildHomeState(listOf(alertView(1)), true, NOW, "Battery usage is restricted"))
-        rule.onNodeWithText("Battery usage is restricted").assertExists()
+    @Test fun riskPillShowsTheReasonAndFix() {
+        show(buildHomeState(listOf(alertView(1)), true, NOW, listOf("Battery restricted")))
+        rule.onNodeWithText("Battery restricted").assertExists()
         rule.onNodeWithText("Fix").assertExists()
+        rule.onNodeWithText("1 alert · 1 issue").assertExists()
+    }
+
+    @Test fun twoIssuesCollapseToACount() {
+        show(buildHomeState(listOf(alertView(1)), true, NOW, listOf("Battery restricted", "Notifications off")))
+        rule.onNodeWithText("2 setup issues").assertExists()
+    }
+
+    @Test fun riskPillOpensSetup() {
+        var opened = 0
+        rule.setContent { SeatCueTheme(Appearance()) { HomeContent(buildHomeState(listOf(alertView(1)), true, NOW, listOf("Battery restricted")), emptyMap(), NOW, HYD, { cityList }, {}, {}, { _, _ -> }, {}, {}, { opened++ }, {}, {}, {}) } }
+        rule.onNodeWithTag("risk-banner").performClick()
+        assertEquals(1, opened)
     }
 
     @Test fun riskBannerOpensSetup() {

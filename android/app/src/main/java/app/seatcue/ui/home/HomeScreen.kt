@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -42,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +62,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -157,7 +163,7 @@ fun HomeContent(
         AuroraBackground(t.glow, emptyList(), appearance.posterAmbience, appearance.movingBackground)
         Column(Modifier.fillMaxSize().statusBarsPadding().testTag("home-scroll").verticalScroll(rememberScrollState())) {
             Header(state, city, onOpenSettings, onOpenCities = { picking.value = true; onLoadCities() })
-            if (state.atRisk) RiskBanner(state.riskReason, onOpenSetup)
+            if (state.atRisk) RiskPill(state.riskIssues.ifEmpty { listOf("Setup needed") }, onOpenSetup)
             when {
                 state.loading -> Column(Modifier.padding(horizontal = CardMargin), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SkeletonCard(Modifier.testTag("skeleton")); SkeletonCard(Modifier.testTag("skeleton"))
@@ -183,15 +189,21 @@ fun HomeContent(
         }
         SnackbarHost(snackbars, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = CreatePillHeight + 21.3.dp + 8.dp))
         if (!state.loading) CreatePill(onCreate, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 21.3.dp))
+        CitySheetHost(picking, city, cities, onLoadCities, onPickCity)
     }
-    CitySheetHost(picking, city, cities, onLoadCities, onPickCity)
 }
 
-/** Shows the city sheet while [picking] is set; reads the city list here, not in Home, so list updates only recompose the sheet. */
+/**
+ * The city sheet, composed shortly after Home first appears and kept (hidden) afterwards, so opening it is only a slide.
+ * Reads the city list here, not in Home, so list updates only recompose the sheet.
+ */
 @Composable
 private fun CitySheetHost(picking: MutableState<Boolean>, current: City?, cities: () -> CityListState, onRetry: () -> Unit, onPick: (City) -> Unit) {
-    if (picking.value) CityPickerSheet(
-        current = current, state = cities(), onRetry = onRetry, onPick = { picking.value = false; onPick(it) }, onDismiss = { picking.value = false },
+    var warm by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; warm = true }
+    if (warm || picking.value) CityPickerSheet(
+        current = current, state = cities(), onRetry = onRetry, onPick = { picking.value = false; onPick(it) },
+        onDismiss = { picking.value = false }, visible = picking.value,
     )
 }
 
@@ -208,10 +220,22 @@ private fun Header(state: HomeState, city: City?, onOpenSettings: () -> Unit, on
             GearButton(onOpenSettings)
             CityChip(city?.name, onOpenCities)
         }
-        if (state.total > 0) Text(
-            state.subtitle, Modifier.padding(top = 2.7.dp, end = 9.dp), fontSize = 13.3.sp, maxLines = 1,
-            color = if (state.failing > 0 || state.stopped > 0) t.failure else Contrast.ensure(t.muted, t.bg),
-        )
+        if (state.total > 0) {
+            val muted = Contrast.ensure(t.muted, t.bg)
+            // Problems are coloured: failing/stopped in the failure colour, setup issues in amber; the rest stays muted.
+            val text = buildAnnotatedString {
+                state.subtitle.split(" · ").forEachIndexed { i, part ->
+                    if (i > 0) withStyle(SpanStyle(color = muted)) { append(" · ") }
+                    val color = when {
+                        part.endsWith("failing") || part.endsWith("stopped") -> t.failure
+                        part.endsWith("issue") || part.endsWith("issues") -> Contrast.ensure(Amber, t.bg)
+                        else -> muted
+                    }
+                    withStyle(SpanStyle(color = color)) { append(part) }
+                }
+            }
+            Text(text, Modifier.padding(top = 2.7.dp, end = 9.dp).semantics { contentDescription = state.subtitle }, fontSize = 13.3.sp, maxLines = 1)
+        }
     }
 }
 
@@ -245,40 +269,35 @@ private fun GearButton(onClick: () -> Unit) {
     }
 }
 
-// Material "warning" triangle, 24 x 24 viewport.
-private val WarningPath = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M1,21h22L12,2L1,21zM13,18h-2v-2h2v2zM13,14h-2v-4h2v4z").toPath()
+private val Amber = Color(0xFFFFB547)
 
-/** Amber card above the spotlight: warning badge, title, the specific reason, and a "Fix" pill; the whole card opens Setup. */
+// Material "arrow_forward", 24 x 24 viewport.
+private val ArrowPath = androidx.compose.ui.graphics.vector.PathParser().parsePathString(
+    "M16.175,13H5q-0.425,0 -0.712,-0.288T4,12t0.288,-0.712T5,11h11.175l-4.9,-4.9q-0.3,-0.3 -0.288,-0.7t0.313,-0.7q0.3,-0.275 0.7,-0.288t0.7,0.288l6.6,6.6q0.15,0.15 0.213,0.325t0.062,0.375t-0.062,0.375t-0.213,0.325l-6.6,6.6q-0.275,0.275 -0.687,0.275T11.3,19.3q-0.3,-0.3 -0.3,-0.712t0.3,-0.713z",
+).toPath()
+
+/** The "island pill": a compact black capsule with an amber dot, the issue in short words and "Fix"; the whole pill opens Setup. */
 @Composable
-private fun RiskBanner(reason: String?, onOpenSetup: () -> Unit) {
-    val t = LocalSeatCueTokens.current
-    val shape = RoundedCornerShape(18.dp)
-    // Dark themes use the theme's amber; light ones a livelier amber (the theme's own is a dull brown on white) so the card still stands out.
-    val base = if (t.isDark) t.warning else Color(0xFFF5C38B)
-    val surface = base.copy(alpha = if (t.isDark) 0.12f else 0.32f).compositeOver(t.bg)
-    val badge = base.copy(alpha = if (t.isDark) 0.22f else 0.55f).compositeOver(t.bg)
-    val amber = Contrast.ensure(if (t.isDark) base else Color(0xFF7A4A00), badge)   // icon, readable on the badge
-    val onAmber = Contrast.ensure(Color(0xFF2A1A00), base)
-    Row(
-        Modifier.padding(horizontal = CardMargin).padding(bottom = 16.dp).fillMaxWidth().testTag("risk-banner")
-            .background(surface, shape).border(1.dp, base.copy(alpha = if (t.isDark) 0.35f else 0.9f), shape).clip(shape)
-            .clickable(role = Role.Button, onClick = onOpenSetup).padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+private fun RiskPill(issues: List<String>, onOpenSetup: () -> Unit) {
+    val label = if (issues.size == 1) issues[0] else "${issues.size} setup issues"
+    // The touch target is 48 dp tall; the capsule inside it is ~36 dp.
+    Box(
+        Modifier.fillMaxWidth().padding(bottom = 4.dp).minimumInteractiveComponentSize().testTag("risk-banner"),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(40.dp).background(badge, CircleShape), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(22.dp)) { scale(size.width / 24f, pivot = Offset.Zero) { drawPath(WarningPath, amber) } }
+        Row(
+            Modifier.shadow(10.dp, CircleShape, ambientColor = Amber.copy(alpha = 0.12f), spotColor = Amber.copy(alpha = 0.12f))
+                .background(Color.Black, CircleShape).border(1.dp, Amber.copy(alpha = 0.25f), CircleShape).clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onOpenSetup).heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.padding(horizontal = 4.dp).size(8.dp).drawBehind { drawCircle(Amber.copy(alpha = 0.2f), radius = size.width / 2 + 4.dp.toPx()) }.background(Amber, CircleShape))
+            Text(label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("Fix", color = Amber, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Canvas(Modifier.size(14.dp)) { scale(size.width / 24f, pivot = Offset.Zero) { drawPath(ArrowPath, Amber) } }
+            }
         }
-        Column(Modifier.weight(1f)) {
-            Text("Background watching may be unreliable", color = t.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(
-                reason ?: "A phone setting can stop SeatCue from catching seats.", Modifier.padding(top = 2.dp),
-                color = Contrast.ensure(t.muted, surface), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Text(
-            "Fix", Modifier.background(base, CircleShape).padding(horizontal = 16.dp, vertical = 8.dp),
-            color = onAmber, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-        )
     }
 }
 

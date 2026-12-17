@@ -172,9 +172,18 @@ class HomeViewModelTest {
         assertTrue(alertView(1).heroSeats().isEmpty())
     }
 
-    @Test fun riskReasonNamesTheMostImportantFailingItem() {
+    @Test fun riskLabelsAreShortAndOrderedByImportance() {
         val battery = SetupItemFixture.battery(ok = false)
-        assertEquals("Battery usage is restricted", riskReason(listOf(battery)))
-        assertNull(riskReason(listOf(SetupItemFixture.battery(ok = true))))
+        val notif = app.seatcue.ui.setup.SetupItem("notifications", "Notifications allowed", false, null)
+        assertEquals(listOf("Battery restricted"), riskLabels(listOf(battery)))
+        assertEquals(listOf("Battery restricted", "Notifications off"), riskLabels(listOf(notif, battery)))
+        assertTrue(riskLabels(listOf(SetupItemFixture.battery(ok = true))).isEmpty())
+    }
+
+    @Test fun subtitleCountsSetupIssues() {
+        assertEquals("1 alert · 1 issue", buildHomeState(listOf(alertView(1)), true, NOW, listOf("Battery restricted")).subtitle)
+        assertEquals("1 alert · 2 issues", buildHomeState(listOf(alertView(1)), true, NOW, listOf("Battery restricted", "Notifications off")).subtitle)
+        assertEquals("2 alerts · 1 failing · 1 issue", buildHomeState(listOf(alertView(1), alertView(2, AlertStatus.FAILING)), true, NOW, listOf("Battery restricted")).subtitle)
+        assertEquals("1 alert · all healthy", buildHomeState(listOf(alertView(1)), false, NOW).subtitle)
     }
 }

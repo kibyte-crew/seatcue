@@ -43,6 +43,7 @@ class CityPickerSheetTest {
         rule.onAllNodesWithText("Bengaluru").assertCountEquals(0)
         rule.onAllNodesWithText("Chennai").assertCountEquals(0)
         rule.onNodeWithText("Hyderabad").performClick()
+        rule.mainClock.advanceTimeBy(500)   // the close slide runs before onPick
         assertEquals(listOf(hyd), picked)
     }
 
