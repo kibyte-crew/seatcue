@@ -1,5 +1,9 @@
 // Console errors, horizontal scroll at 375, motion toggles, paused/reduced-motion layout, a11y basics.
 import { chromium } from 'playwright';
+import { fileURLToPath } from 'node:url';
+import { mkdirSync } from 'node:fs';
+const SHOTS = fileURLToPath(new URL('./shots/', import.meta.url)); // always tools/landing/shots, whatever the cwd
+mkdirSync(SHOTS, { recursive: true });
 const base = process.argv[2] || 'http://127.0.0.1:8802/';
 const browser = await chromium.launch();
 let fails = 0;
@@ -84,7 +88,7 @@ for (const file of ['', 'privacy.html']) {
     ok(s.exp === 'true' && s.vis === 'visible' && s.first && s.lab === 'Close menu', `${t}: opens, aria-expanded, label "Close menu", focus on first item`);
     const box = await mp.evaluate(() => { const l = document.querySelector('.nav__links').getBoundingClientRect(), b = document.querySelector('.nav__menu').getBoundingClientRect(); return { l: l.left, r: l.right, t: l.top, bt: b.bottom, br: b.right, w: l.width, bg: getComputedStyle(document.querySelector('.nav__links')).backgroundColor }; });
     ok(box.l >= 0 && box.r <= w && box.t >= 0 && Math.abs(box.r - box.br) <= 6 && box.w <= 230 && !/, 0\)$|\/ /.test(box.bg), `${t}: card inside viewport, right-aligned under the button, ${Math.round(box.w)}px wide, opaque (${box.bg})`);
-    if (w === 390) await mp.screenshot({ path: 'shots/390-nav-open.png' }); else await mp.screenshot({ path: 'shots/320-nav-open.png' });
+    if (w === 390) await mp.screenshot({ path: SHOTS + '390-nav-open.png' }); else await mp.screenshot({ path: SHOTS + '320-nav-open.png' });
     await mp.keyboard.press('Escape');
     s = await st();
     ok(s.exp === 'false' && s.onBtn && s.lab === 'Menu', `${t}: Escape closes and returns focus to the button`);
@@ -122,7 +126,7 @@ for (const [w, h] of [[390, 844], [375, 667]]) {
   const seen = { screens: new Set(), caps: new Set() };
   let overlap = false, multi = false, pinned = true, fits = true;
   for (let i = 0; i < 5; i++) {
-    await page.evaluate(i => { const t = document.querySelector('.story__track'); const st = document.querySelector('.story__stage'); const nav = 72; const top = t.getBoundingClientRect().top + scrollY; scrollTo(0, top - nav + ((i + 0.5) / 5) * (t.offsetHeight - st.offsetHeight)); }, i);
+    await page.evaluate(i => { const t = document.querySelector('.story__track'); const st = document.querySelector('.story__stage'); const nav = 72; const top = t.getBoundingClientRect().top + scrollY; scrollTo({ top: top - nav + ((i + 0.5) / 5) * (t.offsetHeight - st.offsetHeight), behavior: 'instant' }); }, i);
     await page.waitForTimeout(900);
     const r = await page.evaluate(() => {
       const q = s => document.querySelector(s).getBoundingClientRect();

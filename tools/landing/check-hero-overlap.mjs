@@ -84,6 +84,9 @@ async function runResize() {
   const watch = async (w, h, label, ms) => {
     const end = Date.now() + ms;
     let p0 = null, moved = 0, beat = false;
+    // A parked lens (a beat in progress) is not a stall: start the window once it has moved on.
+    await page.waitForFunction(() => window.__seatcueHero.state().phase !== 'hold', null, { timeout: 9000, polling: 100 }).catch(() => {});
+    p0 = await page.evaluate(() => window.__seatcueHero.decorRects().find((d) => d.kind === 'lens-ring') || null);   // before the beat starts, so a slow sampler cannot miss the move
     await page.evaluate(() => window.__seatcueHero.forceBeat());
     while (Date.now() < end) {
       const snap = await page.evaluate(() => ({ d: window.__seatcueHero.decorRects(), c: window.__seatcueHero.clearRects(), st: window.__seatcueHero.state(), l: window.__seatcueHero.lensSeatRects() }));
@@ -161,9 +164,11 @@ let delay = 0;
 const queue = (fn) => { const d = delay; delay += 500; jobs.push(new Promise((r) => setTimeout(r, d)).then(fn)); };
 for (const vp of STANDARD) queue(() => run(vp, false));
 for (const vp of VIEWPORTS) queue(() => run(vp, true));
-jobs.push(new Promise((r) => setTimeout(r, delay)).then(() => runResize()));
-jobs.push(new Promise((r) => setTimeout(r, delay + 800)).then(() => runLayout()));
+jobs.push(new Promise((r) => setTimeout(r, delay)).then(() => runLayout()));
 const out = await Promise.all(jobs);
+// The resize walk times the lens, so it runs alone: alongside a dozen other browsers the
+// CPU-starved page can render no frames for seconds and the walk fails without a real stall.
+out.push(await runResize());
 
 let bad = 0;
 for (const r of out) {

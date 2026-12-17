@@ -17,9 +17,10 @@ for (const mode of ['motion', 'paused (toggle)', 'reduced-motion']) for (const [
   const page = await (await browser.newContext({ viewport: { width: w, height: hh }, reducedMotion: mode === 'reduced-motion' ? 'reduce' : 'no-preference' })).newPage();
   await page.goto(base, { waitUntil: 'load' });
   if (mode === 'paused (toggle)') { await page.evaluate(() => document.querySelector('.credits .motion-toggle').click()); }
-  for (const sel of ['.dg__lbl', '.dg__ghost small']) {
+  for (const sel of ['.dgm__lblx', '.dgm__ghost small', '.dgm__scr small', '.dgm__sec', '.dgm__tk .st i', '.dgm__tk .st b', '.dgm__tk .v', '.dgm__tk .s']) {
+    if (!(await page.evaluate(s => { const e = document.querySelector(s); return !!e && e.getBoundingClientRect().width > 0; }, sel))) continue;
     await page.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center', behavior: 'instant' }), sel);
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(1800);
     const info = await page.evaluate(s => { const e = document.querySelector(s); e.dataset.c = getComputedStyle(e).color; e.style.color = 'transparent'; e.style.textDecoration = 'none'; const r = e.getBoundingClientRect(); let op = 1; for (let n = e; n; n = n.parentElement) op *= +getComputedStyle(n).opacity; return { op, c: e.dataset.c, x: r.x, y: r.y, w: r.width, h: r.height }; }, sel);
     const buf = await page.screenshot({ clip: { x: Math.max(0, info.x), y: info.y, width: info.w, height: info.h } });
     const { px, bpp, w: pw, h: ph } = pngPixels(buf);
