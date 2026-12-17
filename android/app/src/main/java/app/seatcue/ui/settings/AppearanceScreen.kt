@@ -56,6 +56,7 @@ import app.seatcue.data.AppIcon
 import app.seatcue.data.Appearance
 import app.seatcue.data.Corners
 import app.seatcue.data.Mode
+import app.seatcue.data.Motion
 import app.seatcue.data.SeatColours
 import app.seatcue.data.ThemeId
 import app.seatcue.data.TitleFont
@@ -63,6 +64,7 @@ import app.seatcue.ui.components.PosterTile
 import app.seatcue.ui.components.SeatMap
 import app.seatcue.ui.components.StatusPill
 import app.seatcue.ui.motion.Haptics
+import app.seatcue.ui.motion.MOTION_PARKED
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.Palettes
 import kotlinx.coroutines.launch
@@ -109,6 +111,16 @@ fun AppearanceContent(appearance: Appearance, onChange: (Appearance) -> Unit, on
                 { onChange(appearance.copy(posterAmbience = it)) }, "ambience")
             ToggleRow("Film grain", null, appearance.grain, { onChange(appearance.copy(grain = it)) }, "grain")
             GlassIntensity(appearance, onChange)
+        }
+        // Hidden (not deleted) while motion is parked: flip MOTION_PARKED to bring the controls back.
+        if (!MOTION_PARKED) {
+            SectionLabel("Motion")
+            SettingsCard {
+                ChoiceRow("Animations", null, listOf(Motion.SYSTEM to "System", Motion.FULL to "Full", Motion.REDUCED to "Reduced"), appearance.animations,
+                    { onChange(appearance.copy(animations = it)) }, "animations")
+                ToggleRow("Moving background", "Slow drifting glow. Off saves battery", appearance.movingBackground,
+                    { onChange(appearance.copy(movingBackground = it)) }, "moving-background")
+            }
         }
         SectionLabel("Shape & type")
         SettingsCard {

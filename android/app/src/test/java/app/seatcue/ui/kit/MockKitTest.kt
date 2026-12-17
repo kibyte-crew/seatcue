@@ -89,6 +89,7 @@ class MockKitTest {
                 app.seatcue.ui.motion.AuroraBackground(emptyList(), emptyList(), app.seatcue.data.Ambience.VIVID, true)
             }
         }
+        rule.onAllNodesWithTag(MOCK_GLOW_TAG).assertCountEquals(1)
         rule.onAllNodesWithTag(app.seatcue.ui.motion.AuroraTags.SHADER).assertCountEquals(0)
         rule.onAllNodesWithTag(app.seatcue.ui.motion.AuroraTags.FALLBACK).assertCountEquals(0)
     }

@@ -30,6 +30,10 @@ are reached with the debug broadcasts only.
 `broadcast DEBUG_SEED --es spec "'<AlertSpec json>'"`, `broadcast DEBUG_ALARM`, `broadcast DEBUG_CLEAR` go to the debug receiver of
 `$APP` (default `app.seatcue.debug`). Seed with a past show date so the watcher can never find seats and ring.
 
+`tap`, `tapt`, `type`, `back` and `swipe` refuse (stderr message, exit 1) unless the focused window is `app.seatcue.debug` or
+`app.seatcue`, so a stray input never lands in another app on the owner's phone. `E2E_ALLOW_ANY_APP=1` skips that check for a
+flow that must act outside the app on purpose. `shot`, `tree`, `launch` and `broadcast` are not guarded.
+
 ## Maestro vs adb fallback
 
 Maestro 2.14 drives Android 17 fine, so flows are YAML. If its driver breaks on a future Android, add `flows/<flow>.sh`

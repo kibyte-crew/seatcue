@@ -45,6 +45,14 @@ class AppearanceScreenTest {
         rule.setContent { SeatCueTheme(appearance) { AppearanceContent(appearance, onChange = { appearance = it }, onBack = {}) } }
     }
 
+    @Test fun motionControlsAreHiddenWhileParked() {
+        show(Appearance())
+        rule.onNodeWithTag("animations").assertDoesNotExist()
+        rule.onNodeWithTag("moving-background").assertDoesNotExist()
+        rule.onNodeWithText("Animations").assertDoesNotExist()
+        rule.onNodeWithText("Moving background").assertDoesNotExist()
+    }
+
     @Test fun glassIntensityDisabledOutsideFrost() {
         show(Appearance(theme = ThemeId.BOREALIS))
         rule.onNodeWithTag("glass-intensity").assertIsNotEnabled()

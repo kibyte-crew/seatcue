@@ -8,9 +8,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.platform.testTag
 import app.seatcue.data.ThemeId
 import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
+
+/** Test tag of the glow canvas. */
+const val MOCK_GLOW_TAG = "mock-glow"
 
 /** One elliptical glow: centre and radii as fractions of the frame; [color] carries its alpha and fades to clear by 60%. */
 internal data class GlowSpec(val color: Color, val cx: Float, val cy: Float, val rx: Float, val ry: Float)
@@ -30,7 +34,7 @@ fun MockGlow(modifier: Modifier = Modifier) {
     val t = LocalSeatCueTokens.current
     val a = LocalAppearance.current
     val mock = a.theme == ThemeId.BOREALIS && t.isDark && a.paletteIndex == 0 && a.customSeed == null
-    Canvas(modifier.fillMaxSize()) {
+    Canvas(modifier.fillMaxSize().testTag(MOCK_GLOW_TAG)) {
         drawRect(t.bg)
         val specs = if (mock) MockBorealisGlow else t.glow.map { b ->
             // Token blobs are circles whose radius is a fraction of the width: the same ellipse maths with equal pixel radii.

@@ -10,6 +10,17 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=${E2E_OUT:-$HERE/out/adhoc}
 a(){ "$ADB" -s "$SERIAL" "$@"; }
 dump(){ a shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; a exec-out cat /sdcard/ui.xml; }
+# Input commands only run while a SeatCue app is in front, so a stray tap can never hit another app (e.g. after Home or a crash).
+# E2E_ALLOW_ANY_APP=1 skips the check for a flow that must act outside the app on purpose.
+guard(){
+  [ "${E2E_ALLOW_ANY_APP:-}" = 1 ] && return 0
+  local f; f=$(a shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus' | head -1)
+  case "$f" in
+    *" app.seatcue.debug/"*|*" app.seatcue/"*) return 0;;
+  esac
+  echo "adb.sh: refusing $1: foreground is not app.seatcue(.debug) [${f:-no focus}]. Run 'adb.sh launch' or set E2E_ALLOW_ANY_APP=1." >&2; exit 1
+}
+case "$1" in tap|tapt|type|back|swipe) guard "$1";; esac
 case "$1" in
   shot) mkdir -p "$OUT"
      if a exec-out screencap -p > "$OUT/$2.png" && [ -s "$OUT/$2.png" ]; then echo "$OUT/$2.png"
