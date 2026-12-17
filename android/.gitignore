@@ -6,3 +6,4 @@ keystore.properties
 .idea/
 *.iml
 *.jks
+e2e/out/
