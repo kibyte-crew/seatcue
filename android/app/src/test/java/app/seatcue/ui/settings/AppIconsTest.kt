@@ -61,7 +61,7 @@ class AppIconsTest {
         for (icon in AppIcon.entries) for (theme in ThemeId.entries) {
             val a = Appearance(theme = theme, appIcon = icon)
             AppIcons.apply(app, a)
-            assertEquals("$icon/$theme", listOf(AppIcons.aliasFor(a)), enabled())
+            assertEquals("$icon/$theme", listOf(AppIcons.aliasFor(a, false)), enabled())
         }
     }
 

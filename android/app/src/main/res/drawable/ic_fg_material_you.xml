@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Converted from docs/brand/seatcue-mark-dark-mode.svg. Armchair glyph: Lucide Extended "armchair-filled" by Applifted (ISC; notice in res/raw/lucide_extended_isc.txt). -->
+    <!-- Converted from docs/brand/seatcue-mark-dark-mode.svg. Armchair glyph: Lucide Extended "armchair-filled" by Applifted (ISC; notice in res/raw/lucide_extended_licence.txt). -->
     <!-- Mark at 66% of the 108 canvas (the 66 dp adaptive-icon safe zone), centred: p -> 0.66p + 21. -->
     <group android:translateX="21" android:translateY="21" android:scaleX="0.66" android:scaleY="0.66">
         <path android:pathData="M16,47 A31,31 0 1 1 78,47 A31,31 0 1 1 16,47 Z" android:strokeColor="#5FE0C4" android:strokeWidth="11" />

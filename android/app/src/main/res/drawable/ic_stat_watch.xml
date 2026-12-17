@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="100" android:viewportHeight="100">
-    <!-- Converted from docs/brand/seatcue-mark-small.svg. Armchair glyph: Lucide Extended "armchair-filled" by Applifted (ISC; notice in res/raw/lucide_extended_isc.txt). -->
+    <!-- Converted from docs/brand/seatcue-mark-small.svg. Armchair glyph: Lucide Extended "armchair-filled" by Applifted (ISC; notice in res/raw/lucide_extended_licence.txt). -->
     <!-- Status-bar icon: the small mark (no glint), one colour on transparent. -->
     <path android:pathData="M16,47 A31,31 0 1 1 78,47 A31,31 0 1 1 16,47 Z" android:strokeColor="#FFFFFF" android:strokeWidth="11" />
     <path android:pathData="M72.5,72.5 L77.5,77.5" android:strokeColor="#FFFFFF" android:strokeWidth="8" />

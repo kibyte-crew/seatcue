@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import app.seatcue.R
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -20,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.seatcue.R
 import app.seatcue.core.bms.City
 import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
@@ -89,7 +89,7 @@ fun AboutScreen(onBack: () -> Unit) {
     val t = LocalSeatCueTokens.current
     val context = LocalContext.current
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
-    val iscNotice = remember { context.resources.openRawResource(R.raw.lucide_extended_isc).bufferedReader().use { it.readText().trim() } }
+    val licenceText = remember { context.resources.openRawResource(R.raw.lucide_extended_licence).bufferedReader().use { it.readText().trim() } }
     SettingsScaffold("About & licences", onBack) {
         SettingsCard {
             Text("SeatCue $version", color = t.text, fontSize = 16.sp)
@@ -97,8 +97,8 @@ fun AboutScreen(onBack: () -> Unit) {
         }
         SectionLabel("Open-source libraries")
         SettingsCard { LICENCES.forEach { Text(it, color = t.muted, fontSize = 13.sp) } }
-        SectionLabel("Lucide Extended (ISC licence)")
-        SettingsCard { Text(iscNotice, color = t.muted, fontSize = 12.sp) }
+        SectionLabel("Lucide Extended licence (ISC, with Lucide MIT section)")
+        SettingsCard { Text(licenceText, color = t.muted, fontSize = 12.sp) }
         SectionLabel("Format logos")
         SettingsCard { LOGO_CREDITS.forEach { Text(it, color = t.muted, fontSize = 13.sp) } }
     }

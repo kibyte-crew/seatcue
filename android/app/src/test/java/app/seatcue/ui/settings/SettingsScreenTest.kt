@@ -72,7 +72,7 @@ class SettingsScreenTest {
         rule.onNode(hasText("IMAX: https://commons.wikimedia.org", substring = true)).assertExists()
     }
 
-    @Test fun aboutShowsLucideIscNotice() {
+    @Test fun aboutShowsFullLucideLicence() {
         rule.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AboutScreen {} } }
         rule.onNode(hasText("armchair-filled", substring = true)).assertExists()
         rule.onNode(hasText("applifted/lucide-extended", substring = true)).assertExists()
@@ -80,5 +80,8 @@ class SettingsScreenTest {
         rule.onNode(hasText("Copyright (c) 2026 Applifted", substring = true)).assertExists()
         rule.onNode(hasText("Permission to use, copy, modify, and/or distribute this software", substring = true)).assertExists()
         rule.onNode(hasText("THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES", substring = true)).assertExists()
+        rule.onNode(hasText("Copyright (c) 2013-present Cole Bemis", substring = true)).assertExists()
+        rule.onNode(hasText("The MIT License (MIT)", substring = true)).assertExists()
+        rule.onNode(hasText("Permission is hereby granted, free of charge", substring = true)).assertExists()
     }
 }

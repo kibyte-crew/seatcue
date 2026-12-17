@@ -67,6 +67,6 @@ class FirstLaunchWiringTest {
         val enabled = AppIcons.ALIASES.filter {
             app.packageManager.getComponentEnabledSetting(ComponentName(app, it)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
         }
-        assertEquals(listOf(AppIcons.aliasFor(Appearance(appIcon = AppIcon.MONO))), enabled)
+        assertEquals(listOf(AppIcons.aliasFor(Appearance(appIcon = AppIcon.MONO), false)), enabled)
     }
 }

@@ -347,7 +347,7 @@ private fun IconPicker(a: Appearance, onChange: (Appearance) -> Unit) {
                     val shape = RoundedCornerShape(17.3.dp)
                     Box(
                         Modifier.size(57.6.dp).testTag("icon-${tile.name}").clip(shape).background(tile.bg)
-                            .border(if (on) 2.9.dp else if (tile.edge != null) 1.dp else 0.dp, if (on) t.accent else tile.edge ?: Color.Transparent, shape)
+                            .border(if (on) 2.9.dp else 1.dp, if (on) t.accent else t.hairline, shape)
                             .selectable(on, role = Role.RadioButton) { onChange(a.copy(appIcon = tile.icon)) }.semantics { contentDescription = "${tile.name} icon" },
                         contentAlignment = Alignment.Center,
                     ) { Image(painterResource(tile.mark), contentDescription = null, Modifier.fillMaxSize()) }
@@ -364,15 +364,15 @@ private fun IconPicker(a: Appearance, onChange: (Appearance) -> Unit) {
 private fun iconOf(alias: String) = ICONS.first { it.alias == alias }.icon
 
 /** The launcher artwork itself: the adaptive icon's foreground drawable over its background colour. */
-private class IconTile(val alias: String, val icon: AppIcon, val bg: Color, val edge: Color?, @DrawableRes val mark: Int) {
+private class IconTile(val alias: String, val icon: AppIcon, val bg: Color, @DrawableRes val mark: Int) {
     val name = AppIcons.labelFor(alias)
 }
 
 private val ICONS = listOf(
-    IconTile(AppIcons.BOREALIS, AppIcon.BOREALIS, Color(0xFF0E9F87), null, R.drawable.ic_fg_borealis),
-    IconTile(AppIcons.FROST, AppIcon.FROST, Color.White, Color(0xFFD5DBD9), R.drawable.ic_fg_frost),
-    IconTile(AppIcons.MATERIAL_YOU, AppIcon.MATERIAL_YOU, Color(0xFF121417), null, R.drawable.ic_fg_material_you),
-    IconTile(AppIcons.MONO, AppIcon.MONO, Color(0xFF101010), Color(0xFF333333), R.drawable.ic_fg_mono),
+    IconTile(AppIcons.BOREALIS, AppIcon.BOREALIS, Color(0xFF0E9F87), R.drawable.ic_fg_borealis),
+    IconTile(AppIcons.FROST, AppIcon.FROST, Color.White, R.drawable.ic_fg_frost),
+    IconTile(AppIcons.MATERIAL_YOU, AppIcon.MATERIAL_YOU, Color(0xFF121417), R.drawable.ic_fg_material_you),
+    IconTile(AppIcons.MONO, AppIcon.MONO, Color(0xFF101010), R.drawable.ic_fg_mono),
 )
 
 private val PREVIEW_LAYOUT = SeatLayout(
