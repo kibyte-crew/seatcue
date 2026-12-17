@@ -23,6 +23,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        manifestPlaceholders["appLabel"] = "SeatCue"
     }
 
     // Signing config comes from android/keystore.properties (git-ignored); without it the release build is unsigned.
@@ -42,6 +43,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Installs next to the release app (app.seatcue); the namespace stays app.seatcue.
+            applicationIdSuffix = ".debug"
+            manifestPlaceholders["appLabel"] = "SeatCue dev"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

@@ -1,0 +1,37 @@
+# On-device check harness
+
+Runs a flow on the owner's phone (wireless adb), saves screenshots and puts each next to its approved mock.
+
+```sh
+android/e2e/run.sh smoke                       # debug app (app.seatcue.debug), the default
+android/e2e/run.sh smoke --app app.seatcue     # the release app
+```
+
+Needs the debug app installed (`cd android && ./gradlew :app:installDebug`), the phone unlocked and connected, Maestro
+(`/opt/homebrew/bin/maestro`, run with Java 17 from `/opt/homebrew/opt/openjdk@17`; `run.sh` sets that) and ffmpeg.
+
+## Output
+
+`out/<flow>/` (git-ignored). A screenshot named `NN-<what>@<mock>` is paired with `mocks/<mock>.png` into
+`NN-<what>-vs-<mock>.png` (phone left, mock right, both 1400 px tall). A screenshot named `NN-<what>` has no mock and is not paired.
+`run.sh` prints every path it wrote. Mock names: `home, create1-movie, create2-theatres, create3-show, create4-seats,
+create5-review, alarm, match, setup, appearance-1..4`.
+
+## Writing a flow
+
+`flows/<flow>.yaml` is a Maestro flow; `appId` is rewritten from `--app`. Use `takeScreenshot: 03-theatres@create2-theatres`
+(no extension; Maestro adds `.png`). Compose test tags are visible as resource ids in debug builds (`id: fix-battery`).
+Flows must stop at Review: never tap "Start watching" (it saves an alert and can ring a real alarm). Alarm and Match screens
+are reached with the debug broadcasts only.
+
+## adb helper
+
+`adb.sh shot NAME | tree | tap X Y | tapt TEXT | type TEXT | back | swipe X1 Y1 X2 Y2 [MS] | launch | broadcast ACTION`.
+`broadcast DEBUG_SEED --es spec "'<AlertSpec json>'"`, `broadcast DEBUG_ALARM`, `broadcast DEBUG_CLEAR` go to the debug receiver of
+`$APP` (default `app.seatcue.debug`). Seed with a past show date so the watcher can never find seats and ring.
+
+## Maestro vs adb fallback
+
+Maestro 2.14 drives Android 17 fine, so flows are YAML. If its driver breaks on a future Android, add `flows/<flow>.sh`
+(written with `adb.sh`, saving shots via `adb.sh shot NN-what@mock`) and run `E2E_DRIVER=adb run.sh <flow>`; the output
+contract is the same. Note: Maestro 2.x only writes screenshots under `--test-output-dir`, so `run.sh` lifts them out of there.

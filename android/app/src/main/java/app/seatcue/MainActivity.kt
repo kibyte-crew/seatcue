@@ -9,6 +9,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import app.seatcue.alert.AlarmService
 import app.seatcue.data.Appearance
 import app.seatcue.service.ServiceController
@@ -22,7 +24,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appearance by appGraph.prefs.appearance.collectAsState(Appearance())
             SeatCueTheme(appearance) {
-                Surface(Modifier.fillMaxSize()) { SeatCueNav(this@MainActivity) }
+                // Debug builds expose test tags as resource ids so on-device flows (android/e2e) can find them.
+                val root = if (BuildConfig.DEBUG) Modifier.fillMaxSize().semantics { testTagsAsResourceId = true } else Modifier.fillMaxSize()
+                Surface(root) { SeatCueNav(this@MainActivity) }
             }
         }
     }

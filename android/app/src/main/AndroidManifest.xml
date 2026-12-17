@@ -18,7 +18,7 @@
     <application
         android:name=".SeatCueApp"
         android:allowBackup="true"
-        android:label="SeatCue"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
@@ -28,7 +28,7 @@
         <!-- One launcher entry per app icon; exactly one is enabled (AppIcons switches them). Borealis is the default. -->
         <activity-alias
             android:name=".icon.Borealis" android:targetActivity=".MainActivity" android:exported="true" android:enabled="true"
-            android:label="SeatCue" android:icon="@mipmap/ic_launcher_borealis" android:roundIcon="@mipmap/ic_launcher_borealis">
+            android:label="${appLabel}" android:icon="@mipmap/ic_launcher_borealis" android:roundIcon="@mipmap/ic_launcher_borealis">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -36,7 +36,7 @@
         </activity-alias>
         <activity-alias
             android:name=".icon.Frost" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false"
-            android:label="SeatCue" android:icon="@mipmap/ic_launcher_frost" android:roundIcon="@mipmap/ic_launcher_frost">
+            android:label="${appLabel}" android:icon="@mipmap/ic_launcher_frost" android:roundIcon="@mipmap/ic_launcher_frost">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -44,7 +44,7 @@
         </activity-alias>
         <activity-alias
             android:name=".icon.MaterialYou" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false"
-            android:label="SeatCue" android:icon="@mipmap/ic_launcher_material_you" android:roundIcon="@mipmap/ic_launcher_material_you">
+            android:label="${appLabel}" android:icon="@mipmap/ic_launcher_material_you" android:roundIcon="@mipmap/ic_launcher_material_you">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -52,7 +52,7 @@
         </activity-alias>
         <activity-alias
             android:name=".icon.Mono" android:targetActivity=".MainActivity" android:exported="true" android:enabled="false"
-            android:label="SeatCue" android:icon="@mipmap/ic_launcher_mono" android:roundIcon="@mipmap/ic_launcher_mono">
+            android:label="${appLabel}" android:icon="@mipmap/ic_launcher_mono" android:roundIcon="@mipmap/ic_launcher_mono">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

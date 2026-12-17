@@ -6,6 +6,6 @@ import org.junit.Test
 class SmokeTest {
     @Test
     fun appNameIsSeatCue() {
-        assertEquals("app.seatcue", BuildConfig.APPLICATION_ID)
+        assertEquals("app.seatcue.debug", BuildConfig.APPLICATION_ID)
     }
 }

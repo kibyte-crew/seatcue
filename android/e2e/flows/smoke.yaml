@@ -1,0 +1,9 @@
+appId: app.seatcue.debug
+---
+- launchApp:
+    clearState: false
+    stopApp: true
+- extendedWaitUntil:
+    visible: ".*"
+    timeout: 10000
+- takeScreenshot: 01-home@home
