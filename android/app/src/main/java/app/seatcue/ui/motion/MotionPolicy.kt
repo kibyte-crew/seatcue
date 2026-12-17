@@ -79,7 +79,7 @@ private fun animatorScale(context: Context) =
  * change in system settings, even while the app is open, flows through without any per-frame lookup).
  */
 @Composable
-internal fun rememberMotionPolicy(motion: Motion): Boolean {
+internal fun rememberMotionPolicy(motion: Motion, ignoreParked: Boolean = false): Boolean {
     val context = LocalContext.current
     val scale = remember(context) { mutableFloatStateOf(animatorScale(context)) }
     if (motion == Motion.SYSTEM) {
@@ -92,7 +92,7 @@ internal fun rememberMotionPolicy(motion: Motion): Boolean {
             onDispose { context.contentResolver.unregisterContentObserver(observer) }
         }
     }
-    return !motionParked && motionAllowed(motion, scale.floatValue)
+    return (ignoreParked || !motionParked) && motionAllowed(motion, scale.floatValue)
 }
 
 /** [policy] while the host is at least STARTED; false while stopped. */
@@ -101,3 +101,10 @@ internal fun rememberMotionRunningPolicy(policy: Boolean): Boolean {
     val state by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     return policy && state.isAtLeast(Lifecycle.State.STARTED)
 }
+
+/**
+ * Platform screen/sheet motion (design 6: only the signature effects are parked): true unless the user chose Reduced or the system
+ * animator scale is 0. Use it for the horizontal slide between screens, not for aurora-like loops.
+ */
+@Composable
+fun rememberSlideMotion(): Boolean = rememberMotionPolicy(app.seatcue.ui.theme.LocalAppearance.current.animations, ignoreParked = true)

@@ -113,9 +113,10 @@ fun SearchField(value: String, placeholder: String, onValueChange: (String) -> U
     val t = LocalSeatCueTokens.current
     val muted = Contrast.ensure(t.muted, t.bg)
     Row(
-        modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 15.dp)
+        // One fixed height (mock 49.6 dp) so the empty and the filled field are the same size and nothing below shifts while typing.
+        modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 15.dp).height(49.6.dp)
             .background(t.text.copy(alpha = 0.05f), RoundedCornerShape(21.dp)).border(1.dp, t.hairline, RoundedCornerShape(21.dp))
-            .padding(horizontal = 16.8.dp, vertical = 13.7.dp),
+            .padding(horizontal = 16.8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Canvas(Modifier.size(18.dp)) {
@@ -123,7 +124,7 @@ fun SearchField(value: String, placeholder: String, onValueChange: (String) -> U
             drawCircle(muted, radius = size.width * 0.34f, center = Offset(size.width * 0.42f, size.height * 0.42f), style = Stroke(w))
             drawLine(muted, Offset(size.width * 0.68f, size.height * 0.68f), Offset(size.width * 0.92f, size.height * 0.92f), strokeWidth = w, cap = StrokeCap.Round)
         }
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) Text(placeholder, color = muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value, onValueChange, singleLine = true, textStyle = TextStyle(color = t.text, fontSize = 16.sp), cursorBrush = SolidColor(t.accent),

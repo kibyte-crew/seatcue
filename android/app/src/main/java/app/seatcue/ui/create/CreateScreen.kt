@@ -11,7 +11,12 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
@@ -45,6 +50,7 @@ import app.seatcue.ui.components.LightSweep
 import app.seatcue.ui.motion.AuroraBackground
 import app.seatcue.ui.motion.MotionSpec
 import app.seatcue.ui.motion.rememberMotionEnabled
+import app.seatcue.ui.motion.rememberSlideMotion
 import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import java.time.LocalDate
@@ -75,6 +81,7 @@ fun CreateContent(
     val appearance = LocalAppearance.current
     val state by vm.state.collectAsState()
     val motion = rememberMotionEnabled()
+    val slide = rememberSlideMotion()
     val picking = remember { mutableStateOf(false) }
     BackHandler { if (!vm.back()) onExit() }
     // The save plays a light sweep over the screen, then hands over to Home (where the new card springs in).
@@ -85,7 +92,7 @@ fun CreateContent(
             state.step, Modifier.fillMaxSize(),
             transitionSpec = {
                 // Plain horizontal slide, the pages opaque so nothing shows through while they pass.
-                if (!motion) EnterTransition.None togetherWith ExitTransition.None
+                if (!slide) EnterTransition.None togetherWith ExitTransition.None
                 else {
                     val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
                     slideInHorizontally(tween(MotionSpec.TRANSITION)) { it * dir } togetherWith slideOutHorizontally(tween(MotionSpec.TRANSITION)) { -it * dir }
@@ -123,12 +130,19 @@ fun CreateContent(
     }
 }
 
-/** "Hyderabad ▾": plain muted text (no pill), 48 dp hit area. */
+/** "Hyderabad ▾": bright text with a filled caret (as the mock), no pill, 48 dp hit area. */
 @Composable
 private fun CityChip(name: String?, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
-    Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).testTag("city-chip").padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-        Text("${name ?: "Choose city"} ▾", color = Contrast.ensure(t.muted, t.bg), fontSize = 16.8.sp, maxLines = 1)
+    val color = Contrast.ensure(t.text, t.bg)
+    Row(
+        Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).testTag("city-chip").padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(name ?: "Choose city", color = color, fontSize = 18.sp, maxLines = 1)
+        Canvas(Modifier.size(width = 13.dp, height = 8.dp)) {
+            drawPath(Path().apply { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2, size.height); close() }, color)
+        }
     }
 }
 

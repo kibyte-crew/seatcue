@@ -156,6 +156,15 @@ class CreateScreenTest {
         compose.onNode(hasTestTag("typed-row") and hasAnyAncestor(hasTestTag("movie-dropdown"))).assertDoesNotExist()
     }
 
+    @Test fun searchFieldKeepsItsHeightWhileTyping() {
+        setScreen(FakeBackend())
+        val empty = compose.onNodeWithTag("movie-search").fetchSemanticsNode().size.height
+        focusSearch()
+        compose.onNode(hasSetTextAction()).performTextInput("moon")
+        compose.waitForIdle()
+        assertEquals(empty, compose.onNodeWithTag("movie-search").fetchSemanticsNode().size.height)
+    }
+
     @Test fun languageGroupShowsAnyBeforeAMovieIsChosen() {
         val vm = setScreen(FakeBackend())
         compose.onNodeWithText("LANGUAGE").assertExists()

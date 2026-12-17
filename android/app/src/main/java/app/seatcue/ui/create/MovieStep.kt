@@ -197,6 +197,7 @@ private fun Dropdown(state: CreateState, vm: CreateViewModel, query: String, onP
                 state.queryError?.let { Text(it, Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = t.warning, fontSize = 14.sp) }
             }
             // Pinned under the scrolling list so it is always in view: last, and smaller than the movie rows.
+            if (showTyped) Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
             if (showTyped) Text(
                 "Use \"${query.trim()}\" as typed", Modifier.fillMaxWidth().testTag("typed-row").clickable { onPick(null) }.height(TypedRowHeight).wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 15.dp),
                 color = Contrast.ensure(t.muted, t.card), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
