@@ -1307,20 +1307,17 @@ class WatchEngineTest {
         h.advance(MIN)
         assertTrue(h.tick(s).eventsOf<WatchEvent.SeatsFound>().single().firstForShow)   // the alarm rings once, G10 was released
 
-        // Pausing clears the dedupe (AlertRepository.setPaused); the seats are still free when the alert resumes.
-        h.state = h.state!!.copy(dedupe = emptyMap())
+        // Pausing leaves the state alone (AlertRepository.setPaused keeps the dedupe): the same seats, still free after the resume, are not news.
+        h.state = restarted(h.state)
+        assertEquals(setOf("G10", "G11"), h.state!!.dedupe.getValue("V1:100"))
         h.advance(10 * MIN)
-        val resumed = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
-        assertFalse("a follow-up notification, never the alarm again", resumed.firstForShow)
-        assertEquals(listOf("G10", "G11"), resumed.seats.map { it.id })
+        assertTrue("unchanged seats: no follow-up", h.tick(s).eventsOf<WatchEvent.SeatsFound>().isEmpty())
 
-        // Seats that were open all along (never seen booked) stay quiet through a pause and resume.
-        val quiet = Harness()
-        quiet.bms.layout("V1", "100", rowG('o', 'o'))
-        quiet.tick(s)
-        quiet.state = quiet.state!!.copy(dedupe = emptyMap())
-        quiet.advance(10 * MIN)
-        assertTrue(quiet.tick(s).events.isEmpty())
+        h.bms.layout("V1", "100", rowG('x', 'o')); h.advance(MIN); h.tick(s)   // taken and released after the resume: a follow-up, never the alarm again
+        h.bms.layout("V1", "100", rowG('o', 'o')); h.advance(MIN)
+        val again = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
+        assertFalse(again.firstForShow)
+        assertEquals(listOf("G10", "G11"), again.seats.map { it.id })
     }
 
     @Test fun lateEntering6thShowBaselinesAtEntry() = runTest {

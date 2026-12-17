@@ -24,11 +24,8 @@ class AlertRepository(private val db: Db, private val now: () -> Long = System::
     suspend fun create(spec: AlertSpec): Long =
         dao.insert(AlertEntity(specJson = json.encodeToString(AlertSpec.serializer(), spec), paused = false, createdAt = now(), endedAt = null))
 
-    /** Pausing clears the dedupe: seat preferences may change before resume, so old alerts must not suppress new ones. */
-    suspend fun setPaused(id: Long, paused: Boolean) = db.withTransaction {
-        dao.setPaused(id, paused)
-        if (paused) loadWatchState(id)?.let { writeState(it.copy(dedupe = emptyMap())) }
-    }
+    /** The watch state, dedupe included, is left alone: an alert's seat preferences cannot change while it is paused, so the seats it already reported stay reported. */
+    suspend fun setPaused(id: Long, paused: Boolean) = dao.setPaused(id, paused)
 
     suspend fun markEnded(id: Long, at: Long) = dao.markEnded(id, at)
 

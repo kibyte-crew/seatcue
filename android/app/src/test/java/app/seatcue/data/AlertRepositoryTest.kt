@@ -136,13 +136,15 @@ class AlertRepositoryTest {
         assertTrue(repo.observeAlerts().first().isEmpty())
     }
 
-    @Test fun pauseClearsDedupe() = runBlocking {
+    @Test fun pauseAndResumeKeepTheWatchStateIncludingDedupe() = runBlocking {
+        // Nothing can change an alert's seat preferences between pause and resume, so the seats it already reported must stay reported.
         val id = repo.create(spec())
-        repo.saveWatchState(AlertWatchState(id, dedupe = mapOf("k" to setOf("A1")), nextDueAtMs = 7))
+        val st = AlertWatchState(id, dedupe = mapOf("k" to setOf("A1")), nextDueAtMs = 7, everBookedByShow = mapOf("k" to setOf("A1")))
+        repo.saveWatchState(st)
         repo.setPaused(id, true)
-        val s = repo.loadWatchState(id)!!
-        assertTrue(s.dedupe.isEmpty())
-        assertEquals(7L, s.nextDueAtMs)
+        assertEquals(st, repo.loadWatchState(id))
+        repo.setPaused(id, false)
+        assertEquals(st, repo.loadWatchState(id))
     }
 
     @Test fun pauseWithoutStateIsFine() = runBlocking {
