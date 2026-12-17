@@ -630,4 +630,12 @@ class SeatMatcherTest {
         val got = SeatMatcher.match(l, pref(1, rows = RowRange("First Class · A", "First Class · A")))!!
         assertTrue(got.all { it.row == "First Class · A" })
     }
+
+    @Test fun rowZoneOfSeatInMixedClassRowUsesTheHoldingRow() {
+        val l = SeatLayoutCodec.parse(resource("seatlayout-CPHY-82466.decrypted.txt").trimEnd('\n', '\r'))
+        val b7 = l.rows[0].seats.first { it.id == "Box B · A7" }
+        assertEquals(RowZone.BACK, rowZone(l, b7))
+        val last = l.rows.last().seats.first { !it.isGap }
+        assertEquals(RowZone.FRONT, rowZone(l, last))
+    }
 }

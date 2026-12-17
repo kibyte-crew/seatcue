@@ -29,6 +29,13 @@ fun rowZone(layout: SeatLayout, row: String): RowZone {
     }
 }
 
+/** The zone of the row holding [seat]: found by row name, else by membership (a later-class seat of a mixed-class row has a qualified [Seat.row]); MIDDLE when not found. */
+fun rowZone(layout: SeatLayout, seat: Seat): RowZone {
+    val byName = layout.rows.firstOrNull { it.name == seat.row }
+    val row = byName ?: layout.rows.firstOrNull { seat in it.seats } ?: return RowZone.MIDDLE
+    return rowZone(layout, row.name)
+}
+
 /**
  * Picks the seats an alert is about (design §6, "Seat match semantics").
  *
