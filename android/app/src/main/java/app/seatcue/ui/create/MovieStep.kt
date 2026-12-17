@@ -178,6 +178,7 @@ fun MovieStep(state: CreateState, vm: CreateViewModel) {
             MockChip("Any", state.draft.languages.isEmpty(), vm::anyLanguage)
             state.editionLanguages.forEach { l -> MockChip(l, l in state.draft.languages, { vm.toggleLanguage(l) }) }
         }
+        if (state.editionsFailed) LookupFailedLine("Couldn't load languages", "languages-failed", "languages-retry", vm::retryEditions)
     }
 }
 
@@ -251,6 +252,19 @@ private fun MoviesFailed(onRetry: () -> Unit) {
         Text("Couldn't load movies", color = t.warning, fontSize = 16.sp)
         Text(
             "Retry", Modifier.testTag("movies-retry").clickable(role = Role.Button, onClick = onRetry).padding(top = 9.dp, bottom = 12.dp, end = 24.dp),
+            color = Contrast.ensure(t.accent, t.bg), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/** An inline, muted "Couldn't ..." line with a Retry link, for a lookup that failed under a step's control. */
+@Composable
+private fun LookupFailedLine(message: String, tag: String, retryTag: String, onRetry: () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    Column(Modifier.padding(start = SidePad, end = SidePad, bottom = 6.dp)) {
+        Text(message, color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, modifier = Modifier.testTag(tag))
+        Text(
+            "Retry", Modifier.testTag(retryTag).clickable(role = Role.Button, onClick = onRetry).padding(top = 6.dp, bottom = 12.dp, end = 24.dp),
             color = Contrast.ensure(t.accent, t.bg), fontSize = 16.sp, fontWeight = FontWeight.Bold,
         )
     }

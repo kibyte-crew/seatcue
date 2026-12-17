@@ -82,4 +82,10 @@ fun ShowStep(state: CreateState, vm: CreateViewModel) {
             )
         }
     }
+    if (state.listedPartial && !state.listedLoading) {
+        Text(
+            "Some theatres couldn't be checked", Modifier.padding(start = SidePad, end = SidePad, top = 4.dp).testTag("listed-partial"),
+            color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp,
+        )
+    }
 }

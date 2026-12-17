@@ -61,6 +61,9 @@ internal class FakeBackend : CreateBackend {
     /** Theatres whose format lookup never answers, so they stay Loading. */
     val stuckFormatsFor = mutableSetOf<String>()
     var failDays = false
+    /** Venues whose day lookup fails while the others answer. */
+    val failDaysFor = mutableSetOf<String>()
+    var failEditions = false
     val days = mutableMapOf<Pair<String, String>, List<Show>>()
     var created = mutableListOf<AlertSpec>()
     var syncs = 0
@@ -81,7 +84,10 @@ internal class FakeBackend : CreateBackend {
     override suspend fun listings(city: City): Listings { if (failListings) throw TransientBmsException("down"); return Listings(nowShowing, emptyList()) }
     override suspend fun searchMovies(city: City, text: String): List<Movie> { searches++; return found }
     override suspend fun movieDetails(city: City, eventCode: String) = MovieDetails(null, releaseDate)
-    override suspend fun editions(city: City, eventCode: String) = listOf(Edition("ET00100", "2D", "Telugu"), Edition("ET00101", "2D", "Hindi"))
+    override suspend fun editions(city: City, eventCode: String): List<Edition> {
+        if (failEditions) throw TransientBmsException("down")
+        return listOf(Edition("ET00100", "2D", "Telugu"), Edition("ET00101", "2D", "Hindi"))
+    }
     override suspend fun cities(): List<City> { if (failCities) throw TransientBmsException("down"); return listOf(CITY, City("Mumbai", "mumbai", "MUMBAI")) }
     override suspend fun venueLogos(city: City, eventCode: String) = VenueLogos(logos, chainLogos)
     override suspend fun theatres(city: City): TheatreList { if (failTheatres) throw TransientBmsException("down"); return TheatreList(theatres, theatresFromSearch) }
@@ -93,7 +99,7 @@ internal class FakeBackend : CreateBackend {
     }
     override suspend fun venueDay(venueCode: String, date: String): VenueDay {
         dayCalls += venueCode to date
-        if (failDays) throw TransientBmsException("down")
+        if (failDays || venueCode in failDaysFor) throw TransientBmsException("down")
         return VenueDay(venueCode, "Venue $venueCode", date, days[venueCode to date].orEmpty(), 0)
     }
     var layout = SeatLayout(emptyMap(), emptyList())
@@ -329,6 +335,67 @@ class CreateViewModelTest {
         assertEquals(setOf("A", "B"), dolby.venueCodes)
         assertEquals(3, s.draft.theatres.size)
         assertEquals(setOf("DOLBY CINEMA", "LASER"), s.formatChips.map { it.label }.toSet())
+    }
+
+    @Test fun languageLookupFailureIsFlaggedAndRetryable() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { failEditions = true }
+        val logs = mutableListOf<String>()
+        val vm = CreateViewModel(b, backgroundScope, { TODAY }, probeDebounceMs = 0, log = { logs += it })
+        vm.selectMovie(MOVIE)
+        assertTrue("the failure is not silent", vm.state.value.editionsFailed)
+        assertTrue(vm.state.value.editionLanguages.isEmpty())
+        assertTrue("and is logged: $logs", logs.any { "languages" in it && MOVIE.eventCode in it })
+
+        b.failEditions = false
+        vm.retryEditions()
+        assertFalse(vm.state.value.editionsFailed)
+        assertEquals(listOf("Telugu", "Hindi"), vm.state.value.editionLanguages)
+    }
+
+    @Test fun anotherMovieStartsWithoutTheLanguageFailure() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { failEditions = true }
+        val vm = vm(b)
+        vm.selectMovie(MOVIE)
+        assertTrue(vm.state.value.editionsFailed)
+        b.failEditions = false
+        vm.selectMovie(Movie("ET00200", "G2", "Other", null))
+        assertFalse(vm.state.value.editionsFailed)
+        assertEquals(listOf("Telugu", "Hindi"), vm.state.value.editionLanguages)
+        b.failEditions = true
+        vm.selectMovie(MOVIE)
+        vm.useTypedQuery("something typed")   // no movie any more: nothing to retry, nothing to apologise for
+        assertFalse(vm.state.value.editionsFailed)
+    }
+
+    @Test fun failedFormatsCanBeRetried() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend()
+        b.failFormatsFor += "C"
+        val vm = vm(b)
+        vm.toggleTheatre("A"); vm.toggleTheatre("C")
+        assertEquals(TheatreFormats.Unavailable, vm.state.value.formats.getValue("C"))
+        b.failFormatsFor -= "C"
+        vm.retryFormats("C")
+        assertEquals(TheatreFormats.Ready(setOf("IMAX")), vm.state.value.formats.getValue("C"))
+        vm.retryFormats("B")   // not ticked: nothing happens
+        assertFalse("B" in vm.state.value.formats)
+    }
+
+    @Test fun partialListedFailureIsLoggedAndFlagged() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend()
+        b.failDaysFor += "B"
+        b.days["A" to "20251213"] = listOf(show("A", "20251213", "S1"))
+        val logs = mutableListOf<String>()
+        val vm = CreateViewModel(b, backgroundScope, { TODAY }, probeDebounceMs = 0, log = { logs += it })
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleTheatre("B"); vm.toggleDate(SAT)
+        val s = vm.state.value
+        assertEquals(1, s.listedShows.size)
+        assertFalse("something was found, so the lookup did not fail as a whole", s.listedFailed)
+        assertTrue("but a theatre was not checked", s.listedPartial)
+        assertTrue("logged with the venue: $logs", logs.any { "Listed-shows" in it && "B " in it })
+
+        b.failDaysFor.clear()
+        vm.retryListed()
+        assertFalse(vm.state.value.listedPartial)
     }
 
     @Test fun formatFitSplitsVenues() = runTest(UnconfinedTestDispatcher()) {

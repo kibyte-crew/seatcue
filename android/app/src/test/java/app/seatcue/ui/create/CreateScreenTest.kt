@@ -1333,4 +1333,37 @@ class CreateScreenTest {
         val date = compose.onAllNodes(SemanticsMatcher("date chip") { n -> SemanticsProperties.TestTag in n.config && n.config[SemanticsProperties.TestTag].startsWith("date-") })[0].fetchSemanticsNode().config
         assertEquals("a date is still a selectable option", androidx.compose.ui.semantics.Role.Checkbox, date.getOrNull(SemanticsProperties.Role))
     }
+
+    // ---- Final review minor 2: lookup failures are never silent ----
+
+    @Test fun languageFailureShowsAMutedLineWithRetry() {
+        val b = FakeBackend().apply { failEditions = true }
+        setScreen(b)
+        click("poster-ET00100")
+        compose.onNodeWithTag("languages-failed").performScrollTo().assertTextEquals("Couldn't load languages")
+        b.failEditions = false
+        compose.onNodeWithTag("languages-retry").performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()   // the pinned Next may cover it
+        compose.onAllNodesWithTag("languages-failed").assertCountEquals(0)
+        compose.onNodeWithText("Telugu").performScrollTo().assertExists()
+    }
+
+    @Test fun failedFormatsSubLineSaysSoAndATapRetries() {
+        val b = fitBackend().apply { failFormatsFor += "B" }
+        toFitStep(b)
+        subLine(0).assertTextEquals("Dolby Cinema · Laser 4K Atmos")
+        subLine(1).assertTextEquals("Couldn't check formats")
+        b.failFormatsFor.clear()
+        subLine(1).performClick(); compose.waitForIdle()
+        subLine(1).assertTextEquals("4DX")
+        compose.onAllNodesWithTag("theatre-row").assertCountEquals(2)   // the tap retried, it did not untick the theatre
+    }
+
+    @Test fun listedShowsNoteWhenSomeTheatresCouldNotBeChecked() {
+        val b = FakeBackend().apply { failDaysFor += "B"; days["A" to "20251213"] = listOf(at(19, 30)) }
+        val vm = toStep2(b)
+        vm.toggleTheatre("A"); vm.toggleTheatre("B"); vm.toggleDate(SAT); compose.waitForIdle()
+        vm.next(); compose.waitForIdle()
+        compose.onNodeWithTag("listed-partial").performScrollTo().assertTextEquals("Some theatres couldn't be checked")
+        compose.onAllNodesWithTag("listed-failed").assertCountEquals(0)
+    }
 }

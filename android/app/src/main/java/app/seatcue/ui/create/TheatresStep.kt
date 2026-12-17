@@ -95,6 +95,7 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
             th.name, sub.text, true, { vm.toggleTheatre(th.code) },
             leading = { TheatreLogo(state.logoFor(th.code, th.name), th.name) }, modifier = Modifier.testTag("theatre-row"),
             subtitleColor = if (sub.warn) t.warning else null, subtitleTag = "theatre-sub",
+            onSubtitleClick = if (state.formats[th.code] == TheatreFormats.Unavailable) { { vm.retryFormats(th.code) } } else null,
         )
     }
 
@@ -143,7 +144,7 @@ internal data class SubLine(val text: String?, val warn: Boolean = false)
 
 /**
  * The sub-line of a ticked theatre: its formats while no format is chosen; once one is chosen, whether this theatre lists it
- * ("Lists X ✓") or has never listed it ("Never listed X", warning). A theatre still loading keeps saying so; a failed one stays blank.
+ * ("Lists X ✓") or has never listed it ("Never listed X", warning). A theatre still loading keeps saying so; a failed one says "Couldn't check formats".
  */
 internal fun theatreSubLine(code: String, f: TheatreFormats?, format: String?, fit: FormatFit?): SubLine {
     if (format == null || fit == null || f !is TheatreFormats.Ready) return SubLine(formatsLine(f))
@@ -151,10 +152,10 @@ internal fun theatreSubLine(code: String, f: TheatreFormats?, format: String?, f
     return if (code in fit.listing) SubLine("Lists $name ✓") else SubLine("Never listed $name", warn = true)
 }
 
-/** The theatre's formats, " · " separated, for the check row's sub-line; nothing while the lookup failed or found none. */
+/** The theatre's formats, " · " separated, for the check row's sub-line; "Couldn't check formats" (tap to retry) when the lookup failed, nothing when it found none. */
 private fun formatsLine(f: TheatreFormats?): String? = when (f) {
     is TheatreFormats.Ready -> f.formats.sorted().joinToString(" · ", transform = FormatLogos::displayName).ifEmpty { null }
-    TheatreFormats.Unavailable -> null
+    TheatreFormats.Unavailable -> "Couldn't check formats"
     TheatreFormats.Loading -> "Looking up formats…"
     null -> null
 }

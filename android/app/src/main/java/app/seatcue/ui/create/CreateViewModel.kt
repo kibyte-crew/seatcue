@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.seatcue.TAG
 import app.seatcue.AppGraph
 import app.seatcue.appGraph
 import app.seatcue.core.bms.City
@@ -226,12 +227,16 @@ data class CreateState(
     val posters: Map<String, String?> = emptyMap(),
     val searchResults: List<Movie>? = null, val searching: Boolean = false, val queryError: String? = null,
     val editionLanguages: List<String> = emptyList(), val releaseDate: LocalDate? = null,
+    /** The movie's language lookup failed (the chips would otherwise offer only Any, silently). */
+    val editionsFailed: Boolean = false,
     /** Logos learned from BookMyShow, filled after a movie is chosen. */
     val venueLogos: VenueLogos = VenueLogos(),
     val theatres: List<Theatre> = emptyList(), val theatresLoading: Boolean = true,
     val theatresFromSearch: Boolean = false, val theatresFailed: Boolean = false, val theatreQuery: String = "",
     val formats: Map<String, TheatreFormats> = emptyMap(),
     val listedShows: List<Show> = emptyList(), val listedLoading: Boolean = false, val listedFailed: Boolean = false,
+    /** Some theatres' listed-shows lookups failed but others answered with shows: the list may be incomplete. */
+    val listedPartial: Boolean = false,
     val layout: SeatLayout? = null, val layoutLoading: Boolean = false, val layoutFailed: Boolean = false,
     /** What the last "Clear" took away, for the undo pill; null once undone, dismissed, timed out, or when anything marks a seat again. */
     val cleared: ClearedMarks? = null,
@@ -329,6 +334,7 @@ class CreateViewModel(
     private val scope: CoroutineScope,
     private val today: () -> LocalDate = { LocalDate.now(IST) },
     private val probeDebounceMs: Long = 400,
+    private val log: (String) -> Unit = {},
 ) : ViewModel() {
     private val _state = MutableStateFlow(CreateState())
     val state: StateFlow<CreateState> = _state
@@ -421,9 +427,9 @@ class CreateViewModel(
         _state.update {
             it.copy(
                 draft = Draft(city = city, movie = null, movieQuery = it.draft.movieQuery.takeIf { _ -> it.draft.movie == null } ?: ""),
-                listings = null, listingsLoading = true, posters = emptyMap(), searchResults = null, editionLanguages = emptyList(), releaseDate = null,
+                listings = null, listingsLoading = true, posters = emptyMap(), searchResults = null, editionLanguages = emptyList(), editionsFailed = false, releaseDate = null,
                 theatres = emptyList(), theatresLoading = true, theatresFromSearch = false, theatresFailed = false, theatreQuery = "",
-                formats = emptyMap(), listedShows = emptyList(), listedLoading = false, listedCoverage = null,
+                formats = emptyMap(), listedShows = emptyList(), listedLoading = false, listedPartial = false, listedCoverage = null,
                 layout = null, layoutLoading = false, layoutFailed = false, presetChosen = null, review = ReviewCheck.Idle, reviewOpen = null, reviewCoverage = null,
             )
         }
@@ -475,19 +481,16 @@ class CreateViewModel(
         val q = text.trim()
         if (!isValidMovieQuery(q)) { _state.update { it.copy(queryError = "Type a movie name") }; return false }
         editDraft { it.copy(movie = null, movieQuery = q, languages = emptySet()) }
-        _state.update { it.copy(queryError = null, editionLanguages = emptyList(), releaseDate = null) }
+        _state.update { it.copy(queryError = null, editionLanguages = emptyList(), editionsFailed = false, releaseDate = null) }
         refreshListed()
         return true
     }
 
     fun selectMovie(movie: Movie) {
         editDraft { it.copy(movie = movie, movieQuery = movie.title, languages = emptySet()) }
-        _state.update { it.copy(queryError = null, editionLanguages = emptyList(), releaseDate = null) }
+        _state.update { it.copy(queryError = null, editionLanguages = emptyList(), editionsFailed = false, releaseDate = null) }
         val city = _state.value.draft.city ?: return
-        scope.launch {
-            val langs = try { backend.editions(city, movie.eventCode).map { e -> e.language }.filter { l -> l.isNotBlank() }.distinct() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
-            _state.update { if (it.draft.movie == movie) it.copy(editionLanguages = langs) else it }
-        }
+        loadEditions(city, movie)
         scope.launch {
             val logos = try { backend.venueLogos(city, movie.eventCode) } catch (e: CancellationException) { throw e } catch (e: Exception) { VenueLogos() }
             _state.update { it.copy(venueLogos = VenueLogos(it.venueLogos.byVenue + logos.byVenue, it.venueLogos.byChain + logos.byChain)) }
@@ -497,6 +500,27 @@ class CreateViewModel(
             _state.update { if (it.draft.movie == movie) it.copy(releaseDate = release) else it }
         }
         refreshListed()
+    }
+
+    private fun loadEditions(city: City, movie: Movie) {
+        _state.update { it.copy(editionsFailed = false) }
+        scope.launch {
+            val langs = try { backend.editions(city, movie.eventCode).map { e -> e.language }.filter { l -> l.isNotBlank() }.distinct() }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { log("Couldn't load the languages of ${movie.eventCode}: ${e.message ?: e.javaClass.simpleName}"); null }
+            _state.update { if (it.draft.movie == movie) it.copy(editionLanguages = langs.orEmpty(), editionsFailed = langs == null) else it }
+        }
+    }
+
+    /** Looks the chosen movie's languages up again after a failure. */
+    fun retryEditions() {
+        val s = _state.value
+        loadEditions(s.draft.city ?: return, s.draft.movie ?: return)
+    }
+
+    /** Looks a ticked theatre's formats up again after a failure. */
+    fun retryFormats(code: String) {
+        _state.value.draft.theatres.firstOrNull { it.code == code }?.let(::loadFormats)
     }
 
     fun toggleLanguage(language: String) {
@@ -579,8 +603,8 @@ class CreateViewModel(
         probeJob?.cancel()
         val d = _state.value.draft
         val city = d.city
-        if (city == null || !d.hasMovie || d.theatres.isEmpty()) { _state.update { it.copy(listedShows = emptyList(), listedLoading = false, listedFailed = false, listedCoverage = null) }; return }
-        _state.update { it.copy(listedLoading = true, listedFailed = false) }
+        if (city == null || !d.hasMovie || d.theatres.isEmpty()) { _state.update { it.copy(listedShows = emptyList(), listedLoading = false, listedFailed = false, listedPartial = false, listedCoverage = null) }; return }
+        _state.update { it.copy(listedLoading = true, listedFailed = false, listedPartial = false) }
         probeJob = scope.launch {
             delay(probeDebounceMs)
             val spec = d.baseSpec(city).copy(format = null, windows = emptyList(), fixedShow = null)
@@ -588,12 +612,20 @@ class CreateViewModel(
             val all = probePairs(d.theatres.map { it.code }, days)
             val found = ArrayList<Show>()
             var failures = 0
+            val failed = ArrayList<String>()
             for ((venue, date) in all.take(MAX_PROBES)) {
                 try { found += day(venue, date).filter { ShowMatcher.matches(it, spec) } }
-                catch (e: CancellationException) { throw e } catch (e: Exception) { failures++ /* a failed probe only drops its badge, unless nothing was found at all */ }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { failures++; failed += "$venue $date (${e.message ?: e.javaClass.simpleName})" /* a lookup that failed is reported: as a failure when nothing was found, else as a note */ }
             }
+            if (failures > 0) log("Listed-shows lookup failed for $failures of ${minOf(all.size, MAX_PROBES)}: ${failed.joinToString()}")
             val coverage = Coverage(minOf(all.size, MAX_PROBES), all.size).takeIf { all.size > MAX_PROBES }
-            _state.update { it.copy(listedShows = found, listedLoading = false, listedFailed = failures > 0 && found.isEmpty(), listedCoverage = coverage) }
+            _state.update {
+                it.copy(
+                    listedShows = found, listedLoading = false, listedFailed = failures > 0 && found.isEmpty(), listedPartial = failures > 0 && found.isNotEmpty(),
+                    listedCoverage = coverage,
+                )
+            }
         }
     }
 
@@ -813,7 +845,7 @@ class CreateViewModel(
             val app = context.applicationContext
             return viewModelFactory {
                 initializer {
-                    CreateViewModel(GraphBackend(app.appGraph, app), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+                    CreateViewModel(GraphBackend(app.appGraph, app), CoroutineScope(SupervisorJob() + Dispatchers.Default), log = { android.util.Log.w(TAG, it) })
                 }
             }
         }

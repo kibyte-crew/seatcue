@@ -48,7 +48,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -161,14 +163,21 @@ fun HairlineCard(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = SidePad).background(t.card, RowShape).border(1.dp, t.hairline, RowShape).clip(RowShape), content = content)
 }
 
-/** Multi-select list row: checkbox, one-line title, optional one-line subtitle. */
+/** Multi-select list row: checkbox, one-line title, optional one-line subtitle. [onSubtitleClick] makes the subtitle a link of its own (a retry), also offered to TalkBack as an action of the row. */
 @Composable
-fun CheckRow(title: String, subtitle: String?, checked: Boolean, onToggle: () -> Unit, leading: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, subtitleColor: Color? = null, subtitleTag: String? = null) {
+fun CheckRow(
+    title: String, subtitle: String?, checked: Boolean, onToggle: () -> Unit, leading: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, subtitleColor: Color? = null,
+    subtitleTag: String? = null, onSubtitleClick: (() -> Unit)? = null,
+) {
     val t = LocalSeatCueTokens.current
     Row(
         modifier.fillMaxWidth().padding(horizontal = SidePad).padding(bottom = 9.dp)
             .background(t.card, RowShape).border(1.dp, t.accentLine(0.10f), RowShape).clip(RowShape)
-            .clickable(role = Role.Checkbox, onClick = onToggle).semantics { this.selected = checked }
+            .clickable(role = Role.Checkbox, onClick = onToggle)
+            .semantics {
+                this.selected = checked
+                if (onSubtitleClick != null) customActions = listOf(CustomAccessibilityAction("Retry checking formats") { onSubtitleClick(); true })
+            }
             .padding(horizontal = 15.3.dp, vertical = 13.7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -180,7 +189,7 @@ fun CheckRow(title: String, subtitle: String?, checked: Boolean, onToggle: () ->
         leading?.invoke()
         Column(Modifier.weight(1f)) {
             Text(title, color = t.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, color = subtitleColor ?: Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.5.dp).then(if (subtitleTag != null) Modifier.testTag(subtitleTag) else Modifier))
+            if (subtitle != null) Text(subtitle, color = subtitleColor ?: Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.5.dp).then(if (subtitleTag != null) Modifier.testTag(subtitleTag) else Modifier).then(if (onSubtitleClick != null) Modifier.clickable(role = Role.Button, onClick = onSubtitleClick).padding(vertical = 8.dp) else Modifier))
         }
     }
 }
