@@ -92,7 +92,7 @@ fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon,
         modifier.size(OrbSize)
             .then(if (enabled) Modifier.shadow(14.dp, CircleShape, ambientColor = t.accent.copy(alpha = 0.6f), spotColor = t.accent.copy(alpha = 0.6f)) else Modifier)
             .clip(CircleShape).background(t.bg)
-            .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(shown.value.coerceIn(0f, 1f), 0f..1f) }
+            .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f) }   // the target: reading the animated value would rebuild the semantics every frame
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

@@ -1,6 +1,9 @@
 package app.seatcue.ui.kit
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
@@ -126,6 +129,18 @@ class MockKitTest {
     @Test fun busyOrbSaysSaving() {
         rule.setContent { SeatCueTheme(Appearance()) { StepOrb(1f, false, true, StepCtaIcon.Check, "Saving…", {}) } }
         rule.onNodeWithContentDescription("Saving…").assertExists()
+    }
+
+    @Test fun stepOrbSemanticsCarryTheTargetNotTheAnimatedRing() {
+        var progress by mutableFloatStateOf(0.25f)
+        rule.setContent { SeatCueTheme(Appearance(animations = Motion.FULL)) { StepOrb(progress, true, false, StepCtaIcon.Arrow, "Next", {}) } }
+        rule.mainClock.autoAdvance = false
+        progress = 0.75f
+        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        rule.mainClock.advanceTimeBy(48)   // a few frames: the new step is composed and the ring has only just started to move
+        val range = rule.onNodeWithContentDescription("Next").fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals("accessibility reads the step it goes to at once; only the drawing animates, so the tree is not rebuilt every frame", 0.75f, range.current, 0f)
+        rule.mainClock.autoAdvance = true
     }
 
     @Test fun lastContentScrollsClearOfCta() {

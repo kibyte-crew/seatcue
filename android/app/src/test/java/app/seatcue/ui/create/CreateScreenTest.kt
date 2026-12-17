@@ -411,11 +411,12 @@ class CreateScreenTest {
         compose.onNodeWithTag("next").performClick()
     }
 
-    @Test fun ringAnimatesBetweenSteps() {
+    @Test fun ringSemanticsHoldTheTargetWhileTheSlideRuns() {
+        // The ring itself is drawn from the animated value (not visible to semantics); what accessibility reads is the step it goes to, from the
+        // first frame, so the semantics tree is not rebuilt on every frame of the slide.
         toNextWithMovie(Motion.FULL)
         compose.mainClock.advanceTimeBy(MotionSpec.TRANSITION / 2L)
-        val mid = progressOf
-        assertTrue("mid-slide ring was $mid", mid > 0.25f && mid < 0.5f)
+        assertEquals("mid-slide", 0.5f, progressOf, 0.001f)
         compose.mainClock.advanceTimeBy(MotionSpec.TRANSITION / 2L + 100)
         assertEquals(0.5f, progressOf, 0.001f)
     }
