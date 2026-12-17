@@ -5,6 +5,7 @@ import app.seatcue.core.watch.WatchEvent
 import app.seatcue.data.StoredAlert
 import app.seatcue.ui.create.SeatSelection
 import app.seatcue.ui.components.THEATRE_ZONE
+import app.seatcue.ui.components.ticketFormat
 
 /** Everything the alarm screen and the alarm notification show, carried between them as intent extras. */
 data class AlarmContent(
@@ -29,7 +30,7 @@ data class AlarmContent(
             val show = event.show
             return AlarmContent(
                 alert.id, message.title, message.body,
-                show.title, show.startsAt.atZone(THEATRE_ZONE).toInstant().toEpochMilli(), show.venueName, show.screen, show.attributes.ifBlank { show.edition },
+                show.title, show.startsAt.atZone(THEATRE_ZONE).toInstant().toEpochMilli(), show.venueName, show.screen, show.ticketFormat().orEmpty(),
                 event.seats.inReadingOrder().map { it.id }, message.url ?: bookingUrl(alert.spec.city, show), areaLine(alert),
             )
         }

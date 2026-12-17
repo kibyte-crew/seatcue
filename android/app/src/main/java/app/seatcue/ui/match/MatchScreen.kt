@@ -10,11 +10,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -53,11 +53,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.seatcue.core.model.Show
+import app.seatcue.ui.components.LocalHazeState
 import app.seatcue.ui.components.SeatMap
 import app.seatcue.ui.components.ShowTicket
 import app.seatcue.ui.components.THEATRE_ZONE
 import app.seatcue.ui.components.msUntilNextMinute
-import app.seatcue.ui.components.LocalHazeState
+import app.seatcue.ui.components.ticketFormat
 import app.seatcue.ui.kit.MockGlow
 import app.seatcue.ui.kit.PrimaryCta
 import app.seatcue.ui.kit.SecondaryCta
@@ -143,7 +144,7 @@ fun MatchContent(
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("match-scroll")) {
                     Hero(alertId, state.title, poster)
                     if (show != null) ShowTicket(
-                        show.startsAt.atZone(THEATRE_ZONE).toInstant(), show.venueName, show.screen, show.attributes, { Instant.ofEpochMilli(now) },
+                        show.startsAt.atZone(THEATRE_ZONE).toInstant(), show.venueName, show.screen, show.ticketFormat(), { Instant.ofEpochMilli(now) },
                         Modifier.padding(horizontal = SidePad),
                     ) else Text(
                         "No open seats to show", Modifier.padding(horizontal = SidePad).testTag("match-details"), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp,

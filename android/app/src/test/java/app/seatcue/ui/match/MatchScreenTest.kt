@@ -19,6 +19,7 @@ import app.seatcue.core.model.SeatLayout
 import app.seatcue.core.model.SeatRow
 import app.seatcue.core.model.Show
 import app.seatcue.data.Appearance
+import app.seatcue.ui.components.ticketFormat
 import app.seatcue.data.Motion
 import app.seatcue.testutil.NoAnimationsRule
 import app.seatcue.ui.theme.SeatCueTheme
@@ -110,6 +111,13 @@ class MatchScreenTest {
         compose.onNodeWithTag("ticket-venue", useUnmergedTree = true).assertTextEquals("ALLU Kokapet")
         compose.onNodeWithTag("ticket-screen", useUnmergedTree = true).assertTextEquals("Screen 1")
         compose.onNodeWithTag("ticket-tag", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun matchAndAlarmUseSameFormat() {
+        // No attributes: both fall back to the edition.
+        show()
+        compose.onNodeWithTag("ticket-format", useUnmergedTree = true).assertTextEquals("2D")
+        assertEquals("2D", show.ticketFormat())
     }
 
     @Test fun matchTicketTagFollowsNow() {

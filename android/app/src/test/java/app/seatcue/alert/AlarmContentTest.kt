@@ -7,6 +7,7 @@ import app.seatcue.core.model.SeatPreference
 import app.seatcue.core.model.Show
 import app.seatcue.core.watch.WatchEvent
 import app.seatcue.data.StoredAlert
+import app.seatcue.ui.components.ticketFormat
 import app.seatcue.ui.create.SeatSelection
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
@@ -35,6 +36,7 @@ class AlarmContentTest {
         assertEquals("ALLU Cinemas: Kokapet", c.venueName)
         assertEquals("SCREEN 1", c.screen)
         assertEquals("Dolby Cinema", c.format)
+        assertEquals(show.ticketFormat().orEmpty(), c.format)
     }
 
     @Test fun areaAlertSaysAnyNOfMMarked() {
@@ -46,6 +48,13 @@ class AlarmContentTest {
     @Test fun exactOrUnmarkedAlertHasNoAreaLine() {
         assertEquals("", content(setOf("G10", "G11")).areaLine)
         assertEquals("", content(null).areaLine)
+    }
+
+    @Test fun oldIntentWithoutStartReadsAsNoShow() {
+        val old = android.content.Intent().putExtra("alertId", 7L).putExtra("title", "t").putExtra("body", "b").putExtra("url", "u")
+        val c = AlarmContent.from(old)!!
+        assertEquals(0L, c.startsAtMs)
+        assertEquals("", c.venueName)
     }
 
     @Test fun areaLineSurvivesTheIntent() {

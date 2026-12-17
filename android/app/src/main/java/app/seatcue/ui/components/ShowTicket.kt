@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -42,6 +43,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.seatcue.R
+import app.seatcue.core.model.Show
 import app.seatcue.ui.create.screenLabel
 import app.seatcue.ui.create.venueLabel
 import app.seatcue.ui.theme.Contrast
@@ -49,6 +51,7 @@ import app.seatcue.ui.theme.LocalSeatCueTokens
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -62,9 +65,10 @@ private val DATE_SPOKEN = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGL
 
 /** "in 45 min" under 1 h, "in N h" under 24 h (floored); null at 24 h or more and once the show has started. */
 fun startsInLabel(startsAt: Instant, now: Instant): String? {
-    val left = Duration.between(now, startsAt)
+    // Show times sit on whole minutes, but `now` never does (delays overshoot): count from the minute `now` is in.
+    val left = Duration.between(now.truncatedTo(ChronoUnit.MINUTES), startsAt)
     return when {
-        left.isNegative || left.isZero -> null
+        left < Duration.ofMinutes(1) -> null
         left < Duration.ofHours(1) -> "in ${left.toMinutes()} min"
         left < Duration.ofHours(24) -> "in ${left.toHours()} h"
         else -> null
@@ -76,6 +80,9 @@ private fun spoken(label: String): String {
     val unit = if (label.endsWith(" min")) "minute" else "hour"
     return "in $n $unit${if (n == "1") "" else "s"}"
 }
+
+/** One format rule for every ticket: BookMyShow's attributes ("DOLBY CINEMA"), else the edition ("2D"); null when both are blank. */
+fun Show.ticketFormat(): String? = attributes.ifBlank { edition }.ifBlank { null }
 
 /** The wall clock, refreshed only at minute boundaries (the ticket's "in N" tag changes no faster) and only while the screen is visible. */
 @Composable
@@ -101,7 +108,10 @@ internal fun msUntilNextMinute(nowMs: Long): Long = 60_000L - nowMs.mod(60_000L)
  * amber tag on the stub; a perforated divider; pin + venue, screen and the format on the right. One TalkBack description.
  */
 @Composable
-fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: String?, now: () -> Instant, modifier: Modifier = Modifier) {
+fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: String?, now: () -> Instant, modifier: Modifier = Modifier,
+    /** The colour behind the ticket, for the notches (the alarm's is darker than the theme's `bg`). */
+    surface: Color = LocalSeatCueTokens.current.bg,
+) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(12.dp)
     val at = startsAt.atZone(THEATRE_ZONE)
@@ -138,7 +148,7 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
             val r = 6.dp.toPx()
             for ((y, start) in listOf(0f to 0f, size.height to 180f)) {
                 val topLeft = Offset(x - r, y - r); val box = Size(2 * r, 2 * r)
-                drawArc(t.bg, start, 180f, true, topLeft, box)
+                drawArc(surface, start, 180f, true, topLeft, box)
                 drawArc(line, start, 180f, false, topLeft, box, style = Stroke(1.dp.toPx()))
             }
         })
@@ -147,7 +157,7 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
                 Icon(painterResource(R.drawable.ic_pin), null, Modifier.size(15.dp).testTag("ticket-pin"), tint = accent)
                 Text(venue, Modifier.testTag("ticket-venue"), color = t.text, fontSize = 14.5.sp, lineHeight = 19.sp, overflow = TextOverflow.Ellipsis, maxLines = 2)
             }
-            if (screenText.isNotBlank()) Text(screenText, Modifier.testTag("ticket-screen"), color = Contrast.ensure(t.muted, t.bg), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (screenText.isNotBlank()) Text(screenText, Modifier.testTag("ticket-screen"), color = Contrast.ensure(t.muted, t.bg), fontSize = 12.5.sp)
             if (formatText != null) FormatBadge(formatText, format.orEmpty())
         }
     }
@@ -162,6 +172,6 @@ private fun FormatBadge(text: String, raw: String) {
     if (FormatLogos.forFormat(raw) != null) Box(pill.testTag("ticket-format").padding(horizontal = 7.dp, vertical = 4.dp)) { FormatMark(raw, ink, 13.dp) }
     else Text(
         text, pill.testTag("ticket-format").padding(horizontal = 7.dp, vertical = 4.dp), color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 0.4.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        letterSpacing = 0.4.sp,
     )
 }

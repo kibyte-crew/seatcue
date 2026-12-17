@@ -75,6 +75,19 @@ class AlarmScreenTest {
         rule.onNodeWithTag("ticket-format", useUnmergedTree = true).assertExists()
     }
 
+    @Test fun oldAlarmIntentWithoutStartHasNoTicket() {
+        show(AlarmStyle.THEME, Motion.FULL, c = content.copy(startsAtMs = 0, venueName = "", screen = "", format = ""))
+        rule.onNodeWithTag("ticket").assertDoesNotExist()
+        rule.onNodeWithText("Monsoon Static").assertExists()
+        rule.onNodeWithText("G10").assertExists()
+    }
+
+    @Test fun highContrastAlarmStillShowsTheTicket() {
+        show(AlarmStyle.HIGH_CONTRAST, Motion.REDUCED)
+        rule.onNodeWithTag("ticket").assertExists()
+        rule.onNodeWithTag("ticket-time", useUnmergedTree = true).assertTextEquals("7:30 PM")
+    }
+
     @Test fun alarmSeatChipsReadingOrder() {
         show(AlarmStyle.THEME, Motion.FULL, c = content.copy(seatIds = listOf("G10", "G2", "F11")))
         val chips = rule.onAllNodesWithTag("seat-chip")

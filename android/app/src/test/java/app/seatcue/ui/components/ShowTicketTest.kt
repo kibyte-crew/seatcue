@@ -52,6 +52,31 @@ class ShowTicketTest {
         assertNull(startsInLabel(start, start.plus(Duration.ofMinutes(5))))
     }
 
+    @Test fun startsInLabelWithUnalignedNow() {
+        val b = at(Duration.ofMinutes(30))
+        assertEquals("in 30 min", startsInLabel(start, b.plusMillis(4)))
+        assertEquals("in 30 min", startsInLabel(start, b.plusSeconds(30)))
+        val h = at(Duration.ofHours(2))
+        assertEquals("in 2 h", startsInLabel(start, h.plusMillis(4)))
+        assertEquals("in 2 h", startsInLabel(start, h.plusSeconds(30)))
+    }
+
+    @Test fun noZeroMinuteLabel() {
+        // Every instant up to the start reads as at least a minute (never "in 0 min"); from the start on, no tag.
+        for (sec in 1L until 180L) assertTrue("in 0 min at -${sec}s", startsInLabel(start, start.minusSeconds(sec))!!.let { it != "in 0 min" })
+        assertEquals("in 1 min", startsInLabel(start, start.minusMillis(1)))
+        assertEquals("in 1 min", startsInLabel(start, at(Duration.ofSeconds(30))))
+        assertNull(startsInLabel(start, start))
+        assertEquals("in 1 min", startsInLabel(start, at(Duration.ofMinutes(1)).plusSeconds(20)))
+    }
+
+    @Test fun ticketFormatIsAttributesThenEditionThenNull() {
+        fun s(attr: String, ed: String) = app.seatcue.core.model.Show("V", "n", "d", "s", "e", "t", ed, "l", attr, "sc", LocalDateTime.of(2025, 12, 13, 19, 30))
+        assertEquals("DOLBY CINEMA", s("DOLBY CINEMA", "2D").ticketFormat())
+        assertEquals("2D", s("", "2D").ticketFormat())
+        assertNull(s("", " ").ticketFormat())
+    }
+
     private fun show(now: Instant = at(Duration.ofMinutes(170)), format: String? = "DOLBY CINEMA", fontScale: Float = 1f, width: Int? = null) = compose.setContent {
         CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
             SeatCueTheme(Appearance(animations = Motion.REDUCED)) {

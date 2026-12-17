@@ -2,9 +2,6 @@ package app.seatcue.alert
 
 import android.app.KeyguardManager
 import android.content.Intent
-import java.time.Instant
-import app.seatcue.ui.components.ShowTicket
-import app.seatcue.ui.components.rememberMinuteClock
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -30,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +53,8 @@ import app.seatcue.MainActivity
 import app.seatcue.appGraph
 import app.seatcue.data.AlarmStyle
 import app.seatcue.data.Appearance
+import app.seatcue.ui.components.ShowTicket
+import app.seatcue.ui.components.rememberMinuteClock
 import app.seatcue.ui.create.SeatSelection
 import app.seatcue.ui.motion.GlowTrailKnob
 import app.seatcue.ui.theme.Contrast
@@ -62,6 +62,7 @@ import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.SeatCueTheme
 import app.seatcue.ui.theme.SeatCueTokens
 import app.seatcue.ui.theme.forAlarm
+import java.time.Instant
 
 /**
  * The alarm screen (mockup `journey.html` screen 6): shown over the lock screen by the alarm notification's full-screen intent.
@@ -144,7 +145,10 @@ internal fun AlarmScreen(c: AlarmContent, style: AlarmStyle, onOpen: () -> Unit,
             Text(AlarmText.title(c.count), color = t.text, fontSize = 33.6.sp, letterSpacing = (-0.8).sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(9.dp))
             Text(c.movieLine, color = soft, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
-            if (c.startsAtMs > 0) ShowTicket(Instant.ofEpochMilli(c.startsAtMs), c.venueName, c.screen, c.format, now, Modifier.padding(top = 12.dp))
+            // The ticket follows the alarm's own tokens (high contrast included) and sits on the alarm's own background.
+            if (c.startsAtMs > 0) CompositionLocalProvider(LocalSeatCueTokens provides t) {
+                ShowTicket(Instant.ofEpochMilli(c.startsAtMs), c.venueName, c.screen, c.format, now, Modifier.padding(top = 12.dp), surface = bg)
+            }
             FlowRow(
                 Modifier.padding(vertical = 21.dp), horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
