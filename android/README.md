@@ -178,6 +178,15 @@ What this shows: cold start does not change measurably (the two sets overlap). T
 dropdown open (2.3-6.8 to 1.1-2.2 %); the step slide was already at 2 %. Search field focus stays at 8-11 % either way: about 5 janky frames
 while the system keyboard animates in, which the profile does not change (accepted as the keyboard's own animation, not a SeatCue transition).
 
+## Release pass — 2026-12-17
+
+Build `3f3932d`, signed release (`app.seatcue`, versionCode 1, versionName 0.1.0), Samsung SM-S948B, Android 17.
+
+- `./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease`: 1035 tests pass; lint 0 errors, 25 warnings (ModifierParameter 7, UseKtx 6, VectorPath 5, ConfigurationScreenWidthHeight 2, AutoboxingStateCreation 2, UnusedAttribute, BatteryLife, LocalContextResourcesRead).
+- Installed in place over the owner's 2026-12-16 build (same release key, data kept; the phone had no alerts yet). After the update: Home, Settings, Appearance and Create steps 1-2 (AMB Gachibowli formats) walked by hand, nothing saved.
+- The e2e flows (`android/e2e`) drive the debug build: they tap by test tag and use the debug receiver (seeding, appearance), which release builds do not have. They were run on the debug build at each task; release was checked by hand as above.
+- Still different from the mocks, on purpose: Home poster cards (owner's option B, `docs/design/mockups/poster-options.html`), the round step button on Create (option C), the alert details screen (owner mock `alert-details.html`). Known gaps: search-field focus is 8-11 % janky while the keyboard animates (system animation); empty, error and "nothing yet" states are plain text (planned polish).
+
 ## Sharing with friends
 
 ### Build the APK
