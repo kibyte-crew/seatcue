@@ -104,12 +104,11 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
             MockChip("Any", d.format == null, { vm.selectFormat(null) }, modifier = Modifier.testTag("format-any"))
             state.formatChips.forEachIndexed { i, chip ->
                 val selected = d.format == chip.label
-                val count = chipCount(state.formatFit(chip.label), d.theatres.size)
                 val name = FormatLogos.displayName(chip.label)
                 MockChip(
-                    listOfNotNull(FormatLogos.chipText(chip.label).ifEmpty { null }, count).joinToString(" · "), selected, { vm.selectFormat(chip.label) },
+                    FormatLogos.chipText(chip.label), selected, { vm.selectFormat(chip.label) },
                     leading = { FormatMark(chip.label, chipTextColor(t, selected), markHeight(chip.label)) }, modifier = Modifier.testTag("format-$i"),
-                    accessibleName = if (count != null) "$name, $count theatres" else name,
+                    accessibleName = name,
                 )
             }
         }
@@ -151,10 +150,6 @@ internal fun theatreSubLine(code: String, f: TheatreFormats?, format: String?, f
     val name = FormatLogos.displayName(format)
     return if (code in fit.listing) SubLine("Lists $name ✓") else SubLine("Never listed $name", warn = true)
 }
-
-/** "1 of 2" on a format chip, only when two or more theatres are ticked and some of them do not list the format. */
-internal fun chipCount(fit: FormatFit, ticked: Int): String? =
-    if (ticked >= 2 && fit.notListing.isNotEmpty()) "${fit.listing.size} of $ticked" else null
 
 /** The theatre's formats, " · " separated, for the check row's sub-line; nothing while the lookup failed or found none. */
 private fun formatsLine(f: TheatreFormats?): String? = when (f) {

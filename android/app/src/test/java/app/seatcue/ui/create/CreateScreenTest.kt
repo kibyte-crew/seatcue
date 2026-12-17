@@ -447,18 +447,11 @@ class CreateScreenTest {
         subLine(1).assertTextEquals("Looking up formats…")
     }
 
-    @Test fun chipCountWhenNotAllList() {
-        toFitStep(fitBackend())
-        compose.onNode(hasContentDescription("4DX, 1 of 2 theatres")).performScrollTo()
-        compose.onAllNodes(hasText("1 of 2") and hasAnyAncestor(hasContentDescription("4DX, 1 of 2 theatres")), useUnmergedTree = true).assertCountEquals(1)
-    }
-
-    @Test fun noChipCountWhenAllList() {
-        val b = fitBackend().apply { screenFormats["B"] = setOf("4DX", "DOLBY CINEMA") }
-        toFitStep(b)
-        compose.onNode(hasContentDescription("Dolby Cinema")).assertExists()
-        compose.onAllNodes(hasText("2 of 2", substring = true), useUnmergedTree = true).assertCountEquals(0)
-        compose.onNode(hasContentDescription("Dolby Cinema, 2 of 2 theatres")).assertDoesNotExist()
+    @Test fun formatChipsCarryNoCount() {
+        toFitStep(fitBackend())   // 4DX is listed by one of two ticked theatres
+        compose.onNode(hasContentDescription("4DX")).performScrollTo().assertExists()
+        compose.onAllNodes(hasText("of 2", substring = true), useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodes(hasContentDescription("theatres", substring = true)).assertCountEquals(0)
     }
 
     @Test fun theatresFailureShowsRetry() {
