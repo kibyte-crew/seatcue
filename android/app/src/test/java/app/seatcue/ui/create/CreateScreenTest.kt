@@ -64,12 +64,12 @@ class CreateScreenTest {
     private var exited = 0
     private var themeTokens: app.seatcue.ui.theme.SeatCueTokens? = null
 
-    private fun setScreen(backend: FakeBackend): CreateViewModel {
+    private fun setScreen(backend: FakeBackend, motion: Motion = Motion.REDUCED): CreateViewModel {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = CreateViewModel(backend, scope, { TODAY }, probeDebounceMs = 0)
         compose.setContent {
             backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
-            SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+            SeatCueTheme(Appearance(animations = motion, movingBackground = false)) {
                 themeTokens = app.seatcue.ui.theme.LocalSeatCueTokens.current
                 CreateContent(vm, Intervals(), null, onDone = {}, onExit = { exited++ }, today = TODAY)
             }
@@ -330,7 +330,7 @@ class CreateScreenTest {
         compose.onNodeWithTag("next").assertWidthIsEqualTo(56.dp).assertHeightIsEqualTo(56.dp).assertContentDescriptionContains("Next")
         val orb = compose.onNodeWithTag("next").getUnclippedBoundsInRoot()
         val root = compose.onRoot().getUnclippedBoundsInRoot()
-        assertEquals(root.right.value - 21f, orb.right.value, 0.5f)
+        assertEquals(root.right.value - app.seatcue.ui.kit.SidePad.value, orb.right.value, 0.5f)
     }
 
     @Test fun ctaRingShowsStepProgress() {
@@ -352,10 +352,45 @@ class CreateScreenTest {
     }
 
     @Test fun reviewCtaIsStartWatching() {
-        val vm = toStep2(FakeBackend())
+        val b = FakeBackend().apply { createGate = kotlinx.coroutines.CompletableDeferred() }
+        val vm = toStep2(b)
         vm.toggleTheatre("A"); vm.toggleDate(SAT); compose.waitForIdle()
         click("next"); click("next"); click("next")
         compose.onNodeWithTag("start-watching").assertContentDescriptionContains("Start watching")
+        click("start-watching")
+        compose.onNodeWithTag("start-watching").assertContentDescriptionContains("Saving…")
+        compose.onNodeWithTag("start-watching").assertIsNotEnabled()
+        b.createGate!!.complete(Unit); compose.waitForIdle()
+    }
+
+    private fun toNextWithMovie(motion: Motion) {
+        setScreen(FakeBackend(), motion)
+        click("poster-ET00100")
+        assertEquals(0.25f, progressOf, 0.001f)
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("next").performClick()
+    }
+
+    @Test fun ringAnimatesBetweenSteps() {
+        toNextWithMovie(Motion.FULL)
+        compose.mainClock.advanceTimeBy(150)
+        val mid = progressOf
+        assertTrue("mid-slide ring was $mid", mid > 0.25f && mid < 0.5f)
+        compose.mainClock.advanceTimeBy(300)
+        assertEquals(0.5f, progressOf, 0.001f)
+    }
+
+    @Test fun oneOrbDuringSlide() {
+        toNextWithMovie(Motion.FULL)
+        compose.mainClock.advanceTimeBy(150)
+        compose.onAllNodesWithTag("next").assertCountEquals(1)
+    }
+
+    @Test fun ringSnapsUnderReducedMotion() {
+        toNextWithMovie(Motion.REDUCED)
+        // A few frames for the click to reach the state and recompose; far less than the 300 ms a tween would need.
+        compose.mainClock.advanceTimeBy(48)
+        assertEquals(0.5f, progressOf, 0.001f)
     }
 
     @Test fun logoOnlyChipHasFullName() {

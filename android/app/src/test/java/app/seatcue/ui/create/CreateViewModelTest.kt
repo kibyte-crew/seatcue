@@ -89,7 +89,9 @@ internal class FakeBackend : CreateBackend {
         return VenueDay(venueCode, "Venue $venueCode", date, days[venueCode to date].orEmpty(), 0)
     }
     override suspend fun seatLayout(venueCode: String, sessionId: String) = SeatLayout(emptyMap(), emptyList())
-    override suspend fun create(spec: AlertSpec): Long { created += spec; return created.size.toLong() }
+    /** When set, create() waits for it, so the screen stays in Saving. */
+    var createGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun create(spec: AlertSpec): Long { createGate?.await(); created += spec; return created.size.toLong() }
     override suspend fun syncService() { syncs++ }
 }
 

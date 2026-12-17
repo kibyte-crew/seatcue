@@ -89,7 +89,9 @@ class MockKitTest {
         rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))[0]
             .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100000f) }
         rule.waitForIdle()
-        assertTrue(rule.onNodeWithTag("last").getUnclippedBoundsInRoot().bottom < rule.onNodeWithTag("next").getUnclippedBoundsInRoot().top)
+        // The spacer is 56 dp + 2 x SidePad: the last row ends one SidePad above the orb.
+        val gap = rule.onNodeWithTag("next").getUnclippedBoundsInRoot().top - rule.onNodeWithTag("last").getUnclippedBoundsInRoot().bottom
+        assertTrue("gap was $gap", gap.value >= SidePad.value - 0.5f)
     }
 
     @Test fun stepScaffoldWithoutStepHasNoBar() {

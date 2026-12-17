@@ -1,36 +1,49 @@
 package app.seatcue.ui.kit
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.seatcue.ui.motion.rememberSlideMotion
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
@@ -48,7 +61,7 @@ private val RingWidth = 4.dp
 @Composable
 fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val t = LocalSeatCueTokens.current
-    val shown by animateFloatAsState(progress, if (rememberSlideMotion()) tween(300) else snap(), label = "orb-ring")
+    val shown = animateFloatAsState(progress, if (rememberSlideMotion()) tween(300) else snap(), label = "orb-ring")
     val ringColor = Contrast.ensure(t.primaryStops.last(), t.bg, 3.0)
     val track = t.accent.copy(alpha = 0.18f)
     val disc = if (enabled) null else lerp(t.bg, t.text, 0.12f)
@@ -57,7 +70,7 @@ fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon,
         modifier.size(OrbSize)
             .then(if (enabled) Modifier.shadow(14.dp, CircleShape, ambientColor = t.accent.copy(alpha = 0.6f), spotColor = t.accent.copy(alpha = 0.6f)) else Modifier)
             .clip(CircleShape).background(t.bg)
-            .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(shown.coerceIn(0f, 1f), 0f..1f) }
+            .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(shown.value.coerceIn(0f, 1f), 0f..1f) }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -65,7 +78,7 @@ fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon,
             val w = RingWidth.toPx()
             val arc = Size(size.width - w, size.height - w)
             drawArc(track, 0f, 360f, false, Offset(w / 2, w / 2), arc, style = Stroke(w))
-            drawArc(if (enabled) ringColor else ringColor.copy(alpha = 0.5f), -90f, 360f * shown.coerceIn(0f, 1f), false, Offset(w / 2, w / 2), arc, style = Stroke(w, cap = StrokeCap.Round))
+            drawArc(if (enabled) ringColor else ringColor.copy(alpha = 0.5f), -90f, 360f * shown.value.coerceIn(0f, 1f), false, Offset(w / 2, w / 2), arc, style = Stroke(w, cap = StrokeCap.Round))
         }
         Box(
             Modifier.padding(RingWidth + 1.dp).size(OrbSize - (RingWidth + 1.dp) * 2).clip(CircleShape)
@@ -75,7 +88,7 @@ fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon,
             if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = iconColor, strokeWidth = 2.5.dp)
             else Canvas(Modifier.size(20.dp)) {
                 val s = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-                val p = androidx.compose.ui.graphics.Path()
+                val p = Path()
                 if (icon == StepCtaIcon.Check) {
                     p.moveTo(size.width * 0.12f, size.height * 0.54f); p.lineTo(size.width * 0.40f, size.height * 0.80f); p.lineTo(size.width * 0.88f, size.height * 0.22f)
                 } else {
@@ -85,5 +98,38 @@ fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon,
                 drawPath(p, iconColor, style = s)
             }
         }
+    }
+}
+
+/**
+ * The bottom strip of a Create step: the [StepOrb] at the end and, while it is disabled, a small hint pill at the start. One dock is drawn above the
+ * sliding pages so the ring animates between steps; the hint fades (150 ms) when it appears, goes or changes, with no layout jump.
+ */
+@Composable
+fun StepCtaDock(
+    progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon, label: String, tag: String, hint: String?, onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val t = LocalSeatCueTokens.current
+    val fade = rememberSlideMotion()
+    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(start = SidePad, end = SidePad, bottom = SidePad)) {
+        AnimatedContent(
+            if (enabled) null else hint, Modifier.align(Alignment.BottomStart).padding(bottom = 8.dp),
+            transitionSpec = {
+                if (fade) fadeIn(tween(150)) togetherWith fadeOut(tween(150)) using SizeTransform(clip = false) { _, _ -> snap() }
+                else EnterTransition.None togetherWith ExitTransition.None
+            },
+            label = "cta-hint",
+        ) { text ->
+            if (text != null) {
+                val shape = RoundedCornerShape(12.dp)
+                Text(
+                    text, color = Contrast.ensure(t.muted, t.bg), fontSize = 12.sp, lineHeight = 15.sp,
+                    modifier = Modifier.testTag("cta-hint").widthIn(max = 180.dp).background(t.bg, shape).border(1.dp, t.accent.copy(alpha = 0.12f), shape)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+        StepOrb(progress, enabled, busy, icon, label, onClick, Modifier.align(Alignment.BottomEnd).testTag(tag))
     }
 }

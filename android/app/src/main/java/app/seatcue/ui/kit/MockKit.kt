@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,7 +59,7 @@ import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.SeatCueTokens
 
 // Mock spec section 0 geometry. Colours come from the active theme's tokens; Borealis dark equals the mock values.
-private val SidePad = 21.dp
+internal val SidePad = 21.dp
 private val RowShape = RoundedCornerShape(18.dp)
 
 private fun SeatCueTokens.accentLine(alpha: Float) = accent.copy(alpha = alpha)
@@ -234,12 +233,14 @@ fun SecondaryCta(text: String, onClick: () -> Unit) {
 
 /**
  * The shared wizard frame: back/close control and optional [topEnd] slot, 4-segment progress ([step] filled; null = no bar), title,
- * [subtitle] (the caller writes "Step N of 4"), crumbs, scrolling content and the pinned round [StepOrb] button with its step ring.
+ * [subtitle] (the caller writes "Step N of 4"), crumbs, scrolling content and the pinned round [StepOrb] button with its step ring. A caller whose
+ * pages slide passes [showCta] = false and draws one [StepCtaDock] above them, so the ring can animate between steps. The bottom spacer stays either way.
  */
 @Composable
 fun StepScaffold(
     step: Int?, title: String, subtitle: String, backLabel: String, onBack: () -> Unit, crumbs: List<String>,
-    ctaText: String, ctaEnabled: Boolean, onCta: () -> Unit, ctaTag: String = "next", ctaHint: String? = null, ctaIcon: StepCtaIcon = StepCtaIcon.Arrow, ctaBusy: Boolean = false, topEnd: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+    ctaText: String = "", ctaEnabled: Boolean = false, onCta: () -> Unit = {}, ctaTag: String = "next", ctaHint: String? = null, ctaIcon: StepCtaIcon = StepCtaIcon.Arrow, ctaBusy: Boolean = false,
+    showCta: Boolean = true, topEnd: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     val t = LocalSeatCueTokens.current
     Box(Modifier.fillMaxSize()) {
@@ -281,15 +282,6 @@ fun StepScaffold(
                 Spacer(Modifier.height(56.dp + SidePad + SidePad).navigationBarsPadding())
             }
         }
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = SidePad, end = SidePad, bottom = SidePad)) {
-            if (!ctaEnabled && ctaHint != null) {
-                Text(
-                    ctaHint, color = Contrast.ensure(t.muted, t.bg), fontSize = 12.sp, lineHeight = 15.sp,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 8.dp).testTag("cta-hint").widthIn(max = 180.dp)
-                        .background(t.bg, RoundedCornerShape(12.dp)).border(1.dp, t.accentLine(0.12f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-            }
-            StepOrb(if (step == null) 1f else step / 4f, ctaEnabled, ctaBusy, ctaIcon, ctaText, onCta, Modifier.align(Alignment.BottomEnd).testTag(ctaTag))
-        }
+        if (showCta) StepCtaDock(if (step == null) 1f else step / 4f, ctaEnabled, ctaBusy, ctaIcon, ctaText, ctaTag, ctaHint, onCta, Modifier.align(Alignment.BottomCenter))
     }
 }
