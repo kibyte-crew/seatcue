@@ -134,51 +134,67 @@ class HomeScreenTest {
 
     private fun bounds(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
 
-    @Test fun featuredCardArtIsTwoToOne() {
+    private fun has(tag: String) = rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun featuredPosterIsTwoToThreeBesideDetails() {
         posters = mapOf("ET1" to PosterArt("http://x/l.jpg", "http://x/p.jpg"))
         show(loaded(alertView(1, title = "Monsoon Static")))
         val art = bounds("hero-art-1")
-        assertEquals("art ${art.width} x ${art.height}", 2f, art.width / art.height, 0.05f)
-        assertEquals("art spans the card", bounds("hero-1").width.value, art.width.value, 0.5f)
-        rule.onNodeWithTag("art-landscape", useUnmergedTree = true).assertExists()
+        assertEquals("poster ${art.width} x ${art.height}", 2f / 3f, art.width / art.height, 0.03f)
+        val card = bounds("hero-1")
+        assertEquals("about a third of the card", 0.33f, art.width / card.width, 0.05f)
+        val title = bounds("hero-title-1")
+        assertTrue("title ${title.left} right of the poster ${art.right}", title.left >= art.right)
+        assertTrue("title is beside the poster, not below it", title.bottom <= art.bottom)
+        assertTrue(has("art-portrait"))
     }
 
-    @Test fun titleSitsBelowArt() {
-        val home = loaded(alertView(1, title = "Monsoon Static"), alertView(2, title = "Glass Harbor"))
+    @Test fun otherAlertsInThreeColumnPosterGrid() {
+        val home = loaded(alertView(1), alertView(2), alertView(3), alertView(4), alertView(5))
         show(home)
-        val hero = home.spotlight!!.id; val other = home.others.single().id
-        val art = bounds("hero-art-$hero")
-        assertTrue("title ${bounds("hero-title-$hero").top} below art bottom ${art.bottom}", bounds("hero-title-$hero").top >= art.bottom)
-        val tileArt = bounds("tile-art-$other")
-        assertEquals(2f, tileArt.width / tileArt.height, 0.05f)
-        assertTrue(bounds("tile-title-$other").top >= tileArt.bottom)
-        assertTrue("pill ${bounds("tile-pill-$other").top} below art ${tileArt.bottom}", bounds("tile-pill-$other").top >= tileArt.bottom)
-        assertTrue("title below the pill", bounds("tile-title-$other").top >= bounds("tile-pill-$other").bottom)
+        revealStrip()
+        val (i, j, k, l) = home.others.map { it.id }
+        val a = bounds("tile-$i"); val b = bounds("tile-$j"); val c = bounds("tile-$k"); val d = bounds("tile-$l")
+        assertEquals("three share a row", a.top.value, b.top.value, 0.5f)
+        assertEquals(a.top.value, c.top.value, 0.5f)
+        assertTrue(b.left >= a.right && c.left >= b.right)
+        assertEquals("equal widths", a.width.value, b.width.value, 1.5f)
+        assertTrue("the fourth starts a new row", d.top >= a.bottom)
+        assertEquals("in the first column", a.left.value, d.left.value, 0.5f)
+        assertEquals(2f / 3f, bounds("tile-art-$i").let { it.width / it.height }, 0.03f)
+    }
+
+    @Test fun tileBadgeOnPosterTitleBelow() {
+        val home = loaded(alertView(1), alertView(2, title = "Glass Harbor"))
+        show(home)
+        val id = home.others.single().id
+        val art = bounds("tile-art-$id"); val pill = bounds("tile-pill-$id"); val title = bounds("tile-title-$id")
+        assertTrue("pill on the poster's top-left", pill.left >= art.left && pill.top >= art.top && pill.bottom <= art.bottom && pill.left - art.left < art.width / 2)
+        assertTrue("title ${title.top} below poster ${art.bottom}", title.top >= art.bottom)
+    }
+
+    @Test fun noPortraitUsesBannerCroppedToPoster() {
+        posters = mapOf("ET1" to PosterArt("http://x/l.jpg", null))
+        show(loaded(alertView(1)))
+        assertTrue(has("art-banner-crop")); assertTrue(!has("art-portrait")); assertTrue(!has("art-gradient"))
+        assertEquals(2f / 3f, bounds("hero-art-1").let { it.width / it.height }, 0.03f)
+    }
+
+    @Test fun noArtAtAllShowsTheGradient() {
+        show(loaded(alertView(1)))
+        assertTrue(has("art-gradient"))
     }
 
     @Test fun longTileTitleWrapsToTwoLinesAndRowCardsAreEqualHeight() {
-        val home = loaded(alertView(1), alertView(2, title = "Avengers: Doomsday Extended Cut"), alertView(3, title = "Short"))
+        val home = loaded(alertView(1, title = "Avengers: Doomsday Extended Cut"), alertView(2, title = "Avengers: Doomsday Extended Cut"), alertView(3, title = "Short"), alertView(4, title = "Short"))
         show(home)
         revealStrip()
-        val (i, j) = home.others.map { it.id }
-        val r = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        val (i, j) = home.others.map { it.id }.take(2)
         val long = home.others.first { it.spec.movieTitle.startsWith("Avengers") }.id
-        rule.onNodeWithTag("tile-title-$long", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
-        assertEquals("the long title wraps to two lines", 2, r.single().lineCount)
+        val short = home.others.first { it.spec.movieTitle == "Short" }.id
+        val lh = bounds("tile-title-$long").height.value; val sh = bounds("tile-title-$short").height.value
+        assertTrue("the long title takes two lines ($lh dp) where the short one takes one ($sh dp)", lh > sh * 1.8f && lh < sh * 2.2f)
         assertEquals("cards in a row share a height", bounds("tile-$i").height.value, bounds("tile-$j").height.value, 0.5f)
-    }
-
-    @Test fun otherAlertsInTwoColumnGrid() {
-        val home = loaded(alertView(1), alertView(2), alertView(3), alertView(4))
-        show(home)
-        revealStrip()
-        val (i, j, k) = home.others.map { it.id }
-        val a = bounds("tile-$i"); val b = bounds("tile-$j"); val c = bounds("tile-$k")
-        assertEquals("tiles 2 and 3 share a row", a.top.value, b.top.value, 0.5f)
-        assertTrue("3 sits right of 2", b.left >= a.right)
-        assertEquals("equal widths", a.width.value, b.width.value, 0.5f)
-        assertTrue("4 starts a new row below 2", c.top >= a.bottom)
-        assertEquals("and sits in the first column", a.left.value, c.left.value, 0.5f)
     }
 
     @Test fun createPillDoesNotCoverLastTile() {
