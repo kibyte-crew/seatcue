@@ -87,13 +87,27 @@ object VenueShowsParser {
 
 /**
  * [attributes] without the show's own screen name when they start with it (some theatres put "CHANDRAKALA AIR COOLED" in BookMyShow's
- * Attributes). The name is [screen] without a leading "<digits>:"; whole words, case-insensitive. Nothing else is filtered.
+ * Attributes). Only the "<digits>:NAME" form of [screen] is known to carry a name (that is the pattern of the theatres that do this); the name
+ * is what follows the number. Whole words, case-insensitive. A name that is itself a format ("2:IMAX" with attributes "IMAX 2D") is the
+ * show's format, not a name to remove, so nothing is stripped. Nothing else is filtered.
  */
 fun stripScreenName(attributes: String, screen: String): String {
+    if (!LEADING_SCREEN_NUMBER.containsMatchIn(screen)) return attributes
     val name = screen.replace(LEADING_SCREEN_NUMBER, "").trim()
-    if (name.isEmpty() || !attributes.startsWith(name, ignoreCase = true)) return attributes
+    if (name.isEmpty() || isFormatKeyword(name) || !attributes.startsWith(name, ignoreCase = true)) return attributes
     val rest = attributes.substring(name.length)
     return if (rest.isEmpty() || rest[0].isWhitespace()) rest.trim() else attributes
+}
+
+/**
+ * The words and phrases that name a screen format. The UI picks a logo by them (`FormatLogos`, kept equal by a test), and a screen named like one of
+ * them is never stripped from a show's format.
+ */
+val FORMAT_KEYWORDS = listOf("DOLBY CINEMA", "DOLBY VISION", "ATMOS", "IMAX", "4DX", "SCREENX", "DTS:X", "DTS-X", "DTSX", "DTS X", "BARCO")
+
+private fun isFormatKeyword(name: String): Boolean {
+    val n = name.uppercase().replace(Regex("[\\s\\u00A0]+"), " ")
+    return FORMAT_KEYWORDS.any { n.contains(it) }
 }
 
 private val LEADING_SCREEN_NUMBER = Regex("^\\s*\\d+\\s*:")

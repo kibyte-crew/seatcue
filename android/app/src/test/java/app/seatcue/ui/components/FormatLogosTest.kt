@@ -35,6 +35,11 @@ class FormatLogosTest {
         listOf("DTS:X", "DTS-X", "DTSX", "dts x").forEach { assertEquals(it, "DTS:X", brand(it)) }
     }
 
+    @Test fun theCoresFormatKeywordsAreTheTablesKeywords() {
+        // a screen named like one of these is never stripped from a show's format (stripScreenName); a logo and that rule must agree
+        assertEquals(FormatLogos.keywords.toSet(), app.seatcue.core.bms.FORMAT_KEYWORDS.toSet())
+    }
+
     @Test fun monoFlags() {
         assertTrue(FormatLogos.forFormat("IMAX")!!.mono)
         assertTrue(!FormatLogos.forFormat("HDR By Barco")!!.mono)

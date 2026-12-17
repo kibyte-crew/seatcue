@@ -33,6 +33,9 @@ object FormatLogos {
         listOf("BARCO") to FormatLogo(R.drawable.fmt_barco, "Barco", false),
     )
 
+    /** Every keyword of the table; the core's `FORMAT_KEYWORDS` is kept equal to it (a test), so a screen named like a format is never stripped from the format. */
+    internal val keywords: List<String> get() = table.flatMap { it.first }
+
     /** Words BookMyShow sends in capitals that the mock writes in title case; every other word (IMAX, 4DX, 4K, MX4D, unknown ones) stays as sent. */
     private val titleCase = mapOf(
         "DOLBY" to "Dolby", "CINEMA" to "Cinema", "ATMOS" to "Atmos", "VISION" to "Vision", "LASER" to "Laser", "SCREENX" to "ScreenX", "BARCO" to "Barco",

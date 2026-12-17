@@ -47,6 +47,30 @@ class VenueShowsApiTest {
         assertEquals("DOLBY CINEMA", stripScreenName("DOLBY CINEMA", ""))
     }
 
+    @Test fun onlyTheNumberedScreenNameFormIsStripped() {
+        // "<digits>:NAME" is the pattern some theatres use; a bare name is not known to be the screen's, so the attributes stay as sent.
+        assertEquals("CHANDRAKALA AIR COOLED", stripScreenName("CHANDRAKALA AIR COOLED", "CHANDRAKALA"))
+        assertEquals("AIR COOLED", stripScreenName("CHANDRAKALA AIR COOLED", " 3 : CHANDRAKALA"))
+    }
+
+    @Test fun aScreenNamedLikeAFormatKeepsItsFormat() {
+        assertEquals("IMAX 2D", stripScreenName("IMAX 2D", "2:IMAX"))
+        assertEquals("imax 2D", stripScreenName("imax 2D", "2:IMAX"))
+        assertEquals("DOLBY CINEMA ATMOS", stripScreenName("DOLBY CINEMA ATMOS", "1:DOLBY CINEMA"))
+        assertEquals("4DX MOTION", stripScreenName("4DX MOTION", "5:4DX"))
+        assertEquals("ATMOS LASER", stripScreenName("ATMOS LASER", "1:ATMOS"))
+        assertEquals("a name that only contains a keyword", "DTS:X STAR", stripScreenName("DTS:X STAR", "2:DTS:X"))
+        assertEquals("an ordinary name is still stripped", "IMAX 2D", stripScreenName("PEARL IMAX 2D", "2:PEARL"))
+    }
+
+    @Test fun screenNamedLikeAFormatKeepsItsFormatThroughTheParser() {
+        val edited = fixture().replaceFirst("\"ScreenName\":\"SCREEN 1\"", "\"ScreenName\":\"2:DOLBY CINEMA\"")
+        assertTrue("the fixture has a SCREEN 1 to rename", edited != fixture())
+        val day = VenueShowsParser.parse(edited, "ALUC", "20261216")
+        val renamed = day.shows.first { it.screen == "2:DOLBY CINEMA" }
+        assertEquals("DOLBY CINEMA", renamed.attributes)
+    }
+
     @Test fun prefixMustBeWholeWord() {
         assertEquals("LAXMIKALA DOLBY", stripScreenName("LAXMIKALA DOLBY", "LAXMI"))
     }
