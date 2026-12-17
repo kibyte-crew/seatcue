@@ -129,9 +129,15 @@ Full documentation: [docs/cli.md](docs/cli.md).
 | `android/` | The app: Jetpack Compose UI, watch engine, BookMyShow client, alarm and notifications, Room storage |
 | `android/e2e/` | adb-driven checks for a connected phone (debug build) |
 | `*.js` | The command-line watchers |
+| `tools/` | `capture-fixtures.js` (saves raw BookMyShow responses as Android test fixtures) and `landing/` (landing-page checks with Playwright) |
 | `docs/` | The project website (GitHub Pages), the spec, screenshots and brand assets |
 
 Built with Kotlin, Jetpack Compose, Material 3, Room, Coil and Kotlin coroutines; tested with JUnit and Robolectric.
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and follow the [code of conduct](CODE_OF_CONDUCT.md).
+Found a security problem? Please report it privately, as described in [SECURITY.md](SECURITY.md), not in a public issue.
 
 ## Credits and licence
 
@@ -139,6 +145,8 @@ Made by **KiByte Crew: Charged By Community**. Released under the [MIT License](
 
 Icons: Lucide and Lucide Extended (ISC, see [docs/brand](docs/brand)). Format and cinema logos are trademarks of their owners and are
 credited in the app's *Settings → About & licences*.
+
+Website type: Bricolage Grotesque, Instrument Serif, Geist, Geist Mono and Manrope, all under the SIL Open Font License ([docs/assets/fonts](docs/assets/fonts/LICENSE-OFL.txt)).
 
 SeatCue is an independent project. BookMyShow is a trademark of its owner, and SeatCue is not affiliated with or
 endorsed by BookMyShow. Poster art and theatre logos shown in the app come from BookMyShow and belong to their owners. Use it for

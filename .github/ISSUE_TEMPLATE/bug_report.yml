@@ -1,0 +1,71 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. **Please don't include booking IDs, tokens, account details or other personal data.** Security problems go through the [private form](https://github.com/kibyte-crew/seatcue/security/advisories/new), not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: What did you set up?
+      description: The movie, format and theatre of the alert, and which seats or dates you chose. No personal data.
+      placeholder: |
+        Movie: ...
+        Format: ...
+        Theatre: ...
+        Seats / dates: ...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+        3. See ...
+  - type: input
+    id: seatcue-version
+    attributes:
+      label: SeatCue version
+      description: Settings → About & licences → Version.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version and phone
+      placeholder: "Android 15, Samsung Galaxy S24"
+    validations:
+      required: true
+  - type: dropdown
+    id: battery
+    attributes:
+      label: Is the phone's battery setting for SeatCue "Unrestricted"?
+      description: Phone makers differ in where this lives. The setup checklist in SeatCue shows the way.
+      options: ["Yes", "No", "Not sure"]
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots of SeatCue's own screens are welcome. Remove anything private first.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I searched the existing issues.
+          required: true
+        - label: I removed booking IDs, tokens and personal data from this report.
+          required: true

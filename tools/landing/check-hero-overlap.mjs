@@ -1,6 +1,6 @@
 // Samples the hero's decor boxes against its clear zones (+30 px) for >= 2 signature cycles
 // at three viewports, once more with reduced motion. Exits non-zero on any intersection.
-// Needs the site served: python3 -m http.server 8801 --bind 127.0.0.1 -d docs
+// Needs the site served: python3 tools/landing/serve.py 8801 docs
 import { chromium } from 'playwright';
 
 const URL = process.env.URL || 'http://127.0.0.1:8801/index.html';

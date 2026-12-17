@@ -1,5 +1,5 @@
 // Renders docs/assets/og.png (1200x630): the still auditorium frame with the SeatCue lockup.
-// Needs the site served: python3 -m http.server 8801 --bind 127.0.0.1 -d docs
+// Needs the site served: python3 tools/landing/serve.py 8801 docs
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

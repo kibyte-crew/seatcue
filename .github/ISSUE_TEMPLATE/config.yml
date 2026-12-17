@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/kibyte-crew/seatcue/security/advisories/new
+    about: Report vulnerabilities privately. Please don't open a public issue.
+  - name: SeatCue website
+    url: https://kibyte-crew.github.io/seatcue/
+    about: Install steps, FAQ and the privacy policy.
