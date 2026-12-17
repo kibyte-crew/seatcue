@@ -50,6 +50,8 @@ internal class FakeBackend : CreateBackend {
     )
     val screenFormats = mutableMapOf("A" to setOf("LASER"), "B" to setOf("DOLBY CINEMA"), "C" to setOf("IMAX"))
     val failFormatsFor = mutableSetOf<String>()
+    /** Theatres whose format lookup never answers, so they stay Loading. */
+    val stuckFormatsFor = mutableSetOf<String>()
     var failDays = false
     val days = mutableMapOf<Pair<String, String>, List<Show>>()
     var created = mutableListOf<AlertSpec>()
@@ -77,6 +79,7 @@ internal class FakeBackend : CreateBackend {
     override suspend fun theatres(city: City): TheatreList { if (failTheatres) throw TransientBmsException("down"); return TheatreList(theatres, theatresFromSearch) }
     override suspend fun setDefaultCity(city: City) { savedCity = city }
     override suspend fun theatreFormats(theatre: Theatre): Set<String> {
+        if (theatre.code in stuckFormatsFor) kotlinx.coroutines.awaitCancellation()
         if (theatre.code in failFormatsFor) throw TransientBmsException("down")
         return screenFormats.getValue(theatre.code)
     }
@@ -293,6 +296,17 @@ class CreateViewModelTest {
         assertEquals(setOf("A", "B"), dolby.venueCodes)
         assertEquals(3, s.draft.theatres.size)
         assertEquals(setOf("DOLBY CINEMA", "LASER"), s.formatChips.map { it.label }.toSet())
+    }
+
+    @Test fun formatFitSplitsVenues() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend()
+        b.failFormatsFor += "C"
+        val vm = vm(b)
+        vm.toggleTheatre("A"); vm.toggleTheatre("B"); vm.toggleTheatre("C")
+        // A and B offer DOLBY CINEMA, C's lookup failed.
+        assertEquals(FormatFit(listing = setOf("A", "B"), notListing = emptySet(), unknown = setOf("C")), vm.state.value.formatFit("DOLBY CINEMA"))
+        // Only A offers LASER; B is known and lacks it.
+        assertEquals(FormatFit(listing = setOf("A"), notListing = setOf("B"), unknown = setOf("C")), vm.state.value.formatFit("LASER"))
     }
 
     @Test fun formatGoneFallsBackToAny() = runTest(UnconfinedTestDispatcher()) {

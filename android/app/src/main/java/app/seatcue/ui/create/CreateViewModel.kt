@@ -120,6 +120,21 @@ sealed interface TheatreFormats {
     data object Unavailable : TheatreFormats
 }
 
+/** Which ticked theatres (venue codes) offer a format: listing it, known to lack it, or not known yet (loading or failed). */
+data class FormatFit(val listing: Set<String>, val notListing: Set<String>, val unknown: Set<String>)
+
+/** Splits the ticked theatres by whether they offer [format] (a raw chip label, matched the way the chips are built). */
+fun CreateState.formatFit(format: String): FormatFit {
+    val offering = formatChips.firstOrNull { it.label == format }?.venueCodes.orEmpty()
+    val ticked = draft.theatres.map { it.code }
+    val known = ticked.filter { formats[it] is TheatreFormats.Ready }
+    return FormatFit(
+        listing = known.filter { it in offering }.toSet(),
+        notListing = known.filter { it !in offering }.toSet(),
+        unknown = ticked.filter { it !in known }.toSet(),
+    )
+}
+
 /** [checked] of [total] theatre-dates were looked at. */
 data class Coverage(val checked: Int, val total: Int)
 

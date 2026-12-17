@@ -45,6 +45,22 @@ for n in E.fromstring(sys.stdin.read()).iter("node"):
   if [ -n "$y" ] && [ "$y" -gt 1100 ] && [ "$y" -lt 2650 ]; then "$A" tapid "$1"; sleep 0.8; [ "$2" = nocheck ] || ischecked "$1" || { echo "FLOW STATE WRONG: $1 not selected after tap" >&2; exit 1; }; return; fi
   if [ -n "$y" ] && [ "$y" -le 1100 ]; then "$A" swipe 700 1500 700 2200 300; else "$A" swipe 700 2400 700 1500 300; fi; sleep 0.6
 done; echo "tapsc: could not reach $1" >&2; exit 1; }
+# Format fit: pick a format only some of the ticked theatres list (its chip says "N of M theatres"), then check each row's sub-line before the shot.
+FIT=$("$A" dump | python3 -c '
+import sys,xml.etree.ElementTree as E
+for n in E.fromstring(sys.stdin.read()).iter("node"):
+  i=n.get("resource-id","").split("/")[-1]
+  if i.startswith("format-") and i!="format-any" and " of " in n.get("content-desc","") and n.get("content-desc","").endswith(" theatres"): print(i); break')
+[ -n "$FIT" ] || { echo "FLOW STATE WRONG: no format chip shows an N of M count (all ticked theatres list every format)" >&2; exit 1; }
+tapsc "$FIT"; sleep 1
+"$A" dump | python3 -c '
+import sys,xml.etree.ElementTree as E
+subs=[n.get("text","") for n in E.fromstring(sys.stdin.read()).iter("node") if n.get("resource-id","").split("/")[-1]=="theatre-sub"]
+if not any(t.startswith("Lists ") for t in subs) or not any(t.startswith("Never listed ") for t in subs): print("FLOW STATE WRONG: expected a Lists and a Never listed sub-line, got %r" % subs, file=sys.stderr); sys.exit(1)
+print("format fit ok")' || exit 1
+for _ in 1 2 3 4 5 6; do "$A" swipe 700 1000 700 2300 250; done; sleep 0.8
+"$A" shot 02c-format-fit@create2-theatres
+tapsc format-any; sleep 0.8
 tapsc format-0; sleep 1
 SAT=$(python3 -c 'import datetime as d;t=d.datetime.now(d.timezone(d.timedelta(hours=5,minutes=30))).date();s=t+d.timedelta((5-t.weekday())%7);print(s,s+d.timedelta(1))')
 for D in $SAT; do tapsc "date-$D"; sleep 0.6; done

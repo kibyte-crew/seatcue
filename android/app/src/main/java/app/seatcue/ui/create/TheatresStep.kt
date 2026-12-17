@@ -69,6 +69,7 @@ private val CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 @Composable
 fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
     val d = state.draft
+    val t = LocalSeatCueTokens.current
     var focused by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val fieldBottom = remember { mutableIntStateOf(0) }
@@ -87,10 +88,13 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
         }
     }
 
+    val fit = d.format?.let { state.formatFit(it) }
     d.theatres.forEach { th ->
+        val sub = theatreSubLine(th.code, state.formats[th.code], d.format, fit)
         CheckRow(
-            th.name, formatsLine(state.formats[th.code]), true, { vm.toggleTheatre(th.code) },
+            th.name, sub.text, true, { vm.toggleTheatre(th.code) },
             leading = { TheatreLogo(state.logoFor(th.code, th.name), th.name) }, modifier = Modifier.testTag("theatre-row"),
+            subtitleColor = if (sub.warn) t.warning else null,
         )
     }
 
@@ -100,7 +104,13 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
             MockChip("Any", d.format == null, { vm.selectFormat(null) }, modifier = Modifier.testTag("format-any"))
             state.formatChips.forEachIndexed { i, chip ->
                 val selected = d.format == chip.label
-                MockChip(FormatLogos.chipText(chip.label), selected, { vm.selectFormat(chip.label) }, leading = { FormatMark(chip.label, chipTextColor(LocalSeatCueTokens.current, selected), markHeight(chip.label)) }, modifier = Modifier.testTag("format-$i"), accessibleName = FormatLogos.displayName(chip.label))
+                val count = chipCount(state.formatFit(chip.label), d.theatres.size)
+                val name = FormatLogos.displayName(chip.label)
+                MockChip(
+                    listOfNotNull(FormatLogos.chipText(chip.label).ifEmpty { null }, count).joinToString(" · "), selected, { vm.selectFormat(chip.label) },
+                    leading = { FormatMark(chip.label, chipTextColor(LocalSeatCueTokens.current, selected), markHeight(chip.label)) }, modifier = Modifier.testTag("format-$i"),
+                    accessibleName = if (count != null) "$name, $count theatres" else name,
+                )
             }
         }
     }
@@ -128,6 +138,23 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
     val custom = d.custom
     if (TimeChip.CUSTOM in d.timeChips && custom != null) CustomWindow(custom, vm::setCustomWindow)
 }
+
+/** A theatre row's grey sub-line; [warn] paints it in the warning colour. */
+internal data class SubLine(val text: String?, val warn: Boolean = false)
+
+/**
+ * The sub-line of a ticked theatre: its formats while no format is chosen; once one is chosen, whether this theatre lists it
+ * ("Lists X ✓") or has never listed it ("Never listed X", warning). A theatre still loading keeps saying so; a failed one stays blank.
+ */
+internal fun theatreSubLine(code: String, f: TheatreFormats?, format: String?, fit: FormatFit?): SubLine {
+    if (format == null || fit == null || f !is TheatreFormats.Ready) return SubLine(formatsLine(f))
+    val name = FormatLogos.displayName(format)
+    return if (code in fit.listing) SubLine("Lists $name ✓") else SubLine("Never listed $name", warn = true)
+}
+
+/** "1 of 2" on a format chip, only when two or more theatres are ticked and some of them do not list the format. */
+internal fun chipCount(fit: FormatFit, ticked: Int): String? =
+    if (ticked >= 2 && fit.notListing.isNotEmpty()) "${fit.listing.size} of $ticked" else null
 
 /** The theatre's formats, " · " separated, for the check row's sub-line; nothing while the lookup failed or found none. */
 private fun formatsLine(f: TheatreFormats?): String? = when (f) {

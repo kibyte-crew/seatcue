@@ -149,7 +149,7 @@ fun HairlineCard(content: @Composable ColumnScope.() -> Unit) {
 
 /** Multi-select list row: checkbox, one-line title, optional one-line subtitle. */
 @Composable
-fun CheckRow(title: String, subtitle: String?, checked: Boolean, onToggle: () -> Unit, leading: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {
+fun CheckRow(title: String, subtitle: String?, checked: Boolean, onToggle: () -> Unit, leading: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, subtitleColor: Color? = null) {
     val t = LocalSeatCueTokens.current
     Row(
         modifier.fillMaxWidth().padding(horizontal = SidePad).padding(bottom = 9.dp)
@@ -166,7 +166,7 @@ fun CheckRow(title: String, subtitle: String?, checked: Boolean, onToggle: () ->
         leading?.invoke()
         Column(Modifier.weight(1f)) {
             Text(title, color = t.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.5.dp))
+            if (subtitle != null) Text(subtitle, color = subtitleColor ?: Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.5.dp).testTag("theatre-sub"))
         }
     }
 }

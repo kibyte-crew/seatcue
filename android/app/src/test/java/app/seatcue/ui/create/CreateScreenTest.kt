@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -57,6 +58,7 @@ class CreateScreenTest {
 
     private var backDispatcher: androidx.activity.OnBackPressedDispatcher? = null
     private var exited = 0
+    private var themeTokens: app.seatcue.ui.theme.SeatCueTokens? = null
 
     private fun setScreen(backend: FakeBackend): CreateViewModel {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -64,6 +66,7 @@ class CreateScreenTest {
         compose.setContent {
             backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                themeTokens = app.seatcue.ui.theme.LocalSeatCueTokens.current
                 CreateContent(vm, Intervals(), null, onDone = {}, onExit = { exited++ }, today = TODAY)
             }
         }
@@ -320,6 +323,60 @@ class CreateScreenTest {
         compose.onNodeWithTag("format-0").assertContentDescriptionContains("Dolby Cinema")
         compose.onNodeWithTag("format-0").performScrollTo()
         compose.onAllNodes(hasText("Dolby Cinema") and hasAnyAncestor(hasTestTag("format-0")), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    // ---- Format fit per theatre ----
+
+    private fun fitBackend() = FakeBackend().apply {
+        theatres = listOf(Theatre("A", "ALLU Cinemas: Kokapet", "Kokapet"), Theatre("B", "PVR Nexus Mall", "Kukatpally"))
+        screenFormats["A"] = setOf("DOLBY CINEMA", "LASER 4K ATMOS"); screenFormats["B"] = setOf("4DX")
+    }
+    private fun toFitStep(b: FakeBackend): CreateViewModel { val vm = toStep2(b); pickTheatre("allu"); pickTheatre("pvr"); return vm }
+    private fun subLine(i: Int) = compose.onAllNodesWithTag("theatre-sub", useUnmergedTree = true)[i]
+    private fun subColor(i: Int): androidx.compose.ui.graphics.Color {
+        val r = mutableListOf<TextLayoutResult>()
+        subLine(i).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+        return r.single().layoutInput.style.color
+    }
+
+    @Test fun subLineListsFormatsWhileAny() {
+        toFitStep(fitBackend())
+        subLine(0).assertTextEquals("Dolby Cinema · Laser 4K Atmos")
+        subLine(1).assertTextEquals("4DX")
+    }
+
+    @Test fun subLineShowsListsTick() {
+        val vm = toFitStep(fitBackend())
+        vm.selectFormat("DOLBY CINEMA"); compose.waitForIdle()
+        subLine(0).assertTextEquals("Lists Dolby Cinema ✓")
+        assertTrue(subColor(0) != themeTokens!!.warning)
+    }
+
+    @Test fun subLineWarnsNeverListed() {
+        val vm = toFitStep(fitBackend())
+        vm.selectFormat("DOLBY CINEMA"); compose.waitForIdle()
+        subLine(1).assertTextEquals("Never listed Dolby Cinema")
+        assertEquals(themeTokens!!.warning, subColor(1))
+    }
+
+    @Test fun subLineLoadingStaysLoading() {
+        val vm = toFitStep(fitBackend().apply { stuckFormatsFor += "B" })
+        vm.selectFormat("DOLBY CINEMA"); compose.waitForIdle()
+        subLine(1).assertTextEquals("Looking up formats…")
+    }
+
+    @Test fun chipCountWhenNotAllList() {
+        toFitStep(fitBackend())
+        compose.onNode(hasContentDescription("4DX, 1 of 2 theatres")).performScrollTo()
+        compose.onAllNodes(hasText("1 of 2") and hasAnyAncestor(hasContentDescription("4DX, 1 of 2 theatres")), useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test fun noChipCountWhenAllList() {
+        val b = fitBackend().apply { screenFormats["B"] = setOf("4DX", "DOLBY CINEMA") }
+        toFitStep(b)
+        compose.onNode(hasContentDescription("Dolby Cinema")).assertExists()
+        compose.onAllNodes(hasText("2 of 2", substring = true), useUnmergedTree = true).assertCountEquals(0)
+        compose.onNode(hasContentDescription("Dolby Cinema, 2 of 2 theatres")).assertDoesNotExist()
     }
 
     @Test fun theatresFailureShowsRetry() {
