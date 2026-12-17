@@ -1,0 +1,9 @@
+{
+  "name": "seatcue-landing-tools",
+  "private": true,
+  "type": "module",
+  "description": "Checks and screenshots for the landing page in docs/ (served by GitHub Pages from main:/docs). Not shipped.",
+  "devDependencies": {
+    "playwright": "^1.66.0"
+  }
+}
