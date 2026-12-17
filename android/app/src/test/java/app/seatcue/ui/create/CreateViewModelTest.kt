@@ -438,8 +438,8 @@ class CreateViewModelTest {
         assertEquals("IMAX", FormatLogos.displayName("IMAX"))
         assertEquals("4DX", FormatLogos.displayName("4DX"))
         assertEquals("ScreenX", FormatLogos.displayName("SCREENX"))
-        assertEquals("Laser MS INFVSN", FormatLogos.displayName("LASER MS INFVSN"))   // unknown words pass through
-        assertEquals("MS INFVSN", FormatLogos.displayName("MS INFVSN"))
+        assertEquals("Laser MS Infvsn", FormatLogos.displayName("LASER MS INFVSN"))  
+        assertEquals("MS Infvsn", FormatLogos.displayName("MS INFVSN"))
     }
 
     @Test fun chipTextDropsBrandWords() {
@@ -447,7 +447,7 @@ class CreateViewModelTest {
         assertEquals("", FormatLogos.chipText("DOLBY CINEMA"))
         assertEquals("Laser 4K", FormatLogos.chipText("LASER 4K ATMOS"))
         assertEquals("2D", FormatLogos.chipText("IMAX 2D"))
-        assertEquals("MS INFVSN", FormatLogos.chipText("MS INFVSN"))
+        assertEquals("MS Infvsn", FormatLogos.chipText("MS INFVSN"))
     }
 
     @Test fun dateChipLabelIsOneLine() {

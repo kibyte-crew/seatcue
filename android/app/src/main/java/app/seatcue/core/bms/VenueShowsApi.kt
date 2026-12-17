@@ -103,12 +103,16 @@ fun stripScreenName(attributes: String, screen: String): String {
  * The words and phrases that name a screen format. The UI picks a logo by them (`FormatLogos`, kept equal by a test), and a screen named like one of
  * them is never stripped from a show's format.
  */
-val FORMAT_KEYWORDS = listOf("DOLBY CINEMA", "DOLBY VISION", "ATMOS", "IMAX", "4DX", "SCREENX", "DTS:X", "DTS-X", "DTSX", "DTS X", "BARCO")
+val FORMAT_KEYWORDS = listOf("DOLBY CINEMA", "DOLBY VISION", "ATMOS", "IMAX", "4DX", "SCREENX", "SCREEN X", "DTS:X", "DTS-X", "DTSX", "DTS X", "BARCO")
 
 private fun isFormatKeyword(name: String): Boolean {
     val n = name.uppercase().replace(Regex("[\\s\\u00A0]+"), " ")
-    return FORMAT_KEYWORDS.any { n.contains(it) }
+    return FORMAT_KEYWORDS.any { containsFormatKeyword(n, it) }
 }
+
+/** Whether upper-case, single-spaced [text] contains [keyword]; "SCREEN X" only as whole words (never "SCREEN XL"; "SCREEN 7" does not contain it anyway). */
+fun containsFormatKeyword(text: String, keyword: String): Boolean =
+    if (keyword == "SCREEN X") Regex("(^|\\s)SCREEN X($|\\s)").containsMatchIn(text) else text.contains(keyword)
 
 private val LEADING_SCREEN_NUMBER = Regex("^\\s*\\d+\\s*:")
 

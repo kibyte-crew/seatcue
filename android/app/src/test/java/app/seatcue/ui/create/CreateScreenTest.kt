@@ -465,7 +465,7 @@ class CreateScreenTest {
 
     @Test fun theatreSubLineDedupesFormatsIgnoringCase() {
         val f = TheatreFormats.Ready(setOf("HDR BY BARCO", "HDR By Barco", "M B LUXE", "BARCO FLAGSHIP  DOLBY ATMOS"))
-        assertEquals("Barco FLAGSHIP Dolby Atmos · HDR by Barco · M B LUXE", theatreSubLine("A", f, null, null).text)
+        assertEquals("Barco Flagship Dolby Atmos · HDR by Barco · M B Luxe", theatreSubLine("A", f, null, null).text)
     }
 
     @Test fun subLineShowsListsTick() {

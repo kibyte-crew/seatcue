@@ -28,7 +28,7 @@ object FormatLogos {
         listOf("ATMOS") to FormatLogo(R.drawable.fmt_dolby_atmos, "Dolby Atmos", true),
         listOf("IMAX") to FormatLogo(R.drawable.fmt_imax, "IMAX", true),
         listOf("4DX") to FormatLogo(R.drawable.fmt_4dx, "4DX", true),
-        listOf("SCREENX") to FormatLogo(R.drawable.fmt_screenx, "ScreenX", true),
+        listOf("SCREENX", "SCREEN X") to FormatLogo(R.drawable.fmt_screenx, "ScreenX", true),
         listOf("DTS:X", "DTS-X", "DTSX", "DTS X") to FormatLogo(R.drawable.fmt_dts_x, "DTS:X", true),
         listOf("BARCO") to FormatLogo(R.drawable.fmt_barco, "Barco", false),
     )
@@ -36,13 +36,34 @@ object FormatLogos {
     /** Every keyword of the table; the core's `FORMAT_KEYWORDS` is kept equal to it (a test), so a screen named like a format is never stripped from the format. */
     internal val keywords: List<String> get() = table.flatMap { it.first }
 
-    /** Words BookMyShow sends in capitals that the mock writes in title case (connectors in lower case); every other word (IMAX, 4DX, 4K, MX4D, unknown ones) stays as sent. */
+    /** Special forms that win over the general casing rule (connectors in lower case). */
     private val titleCase = mapOf(
-        "DOLBY" to "Dolby", "CINEMA" to "Cinema", "ATMOS" to "Atmos", "VISION" to "Vision", "LASER" to "Laser", "SCREENX" to "ScreenX", "BARCO" to "Barco", "BY" to "by", "WITH" to "with", "AND" to "and",
+        "DOLBY" to "Dolby", "CINEMA" to "Cinema", "ATMOS" to "Atmos", "VISION" to "Vision", "LASER" to "Laser", "SCREENX" to "ScreenX", "BARCO" to "Barco",
+        "BY" to "by", "WITH" to "with", "AND" to "and",
     )
 
-    /** Display text for a raw BMS format ("DOLBY CINEMA" -> "Dolby Cinema"). Display only: matching and the saved alert keep the raw string. */
-    fun displayName(format: String): String = format.trim().split(Regex("[\\s\\u00A0]+")).joinToString(" ") { titleCase[it.uppercase()] ?: it }
+    /** Acronyms and brands BookMyShow sends in capitals that stay in capitals. */
+    private val keepCaps = setOf("IMAX", "4DX", "RGB", "LED", "HDR", "PCX", "PXL", "ICE", "QSC", "VIP", "VVIP", "DTS", "XE", "EPIQ", "BIGPIX", "MX4D")
+
+    private val capsWord = Regex("[A-Z]{3,}")
+    private val capsHyphenated = Regex("[A-Z]+(-[A-Z]+)+")
+
+    private fun title(w: String) = w.lowercase().replaceFirstChar { it.uppercase() }
+
+    private fun displayWord(w: String): String {
+        titleCase[w.uppercase()]?.let { return it }
+        return when {
+            w in keepCaps -> w
+            capsWord.matches(w) -> title(w)
+            capsHyphenated.matches(w) -> w.split("-").joinToString("-") { if (it in keepCaps) it else title(it) }
+            else -> w   // digits, symbols or mixed case stay as sent
+        }
+    }
+
+    /** Display text for a raw BMS format ("DOLBY CINEMA" -> "Dolby Cinema", "AIR COOLED" -> "Air Cooled"). Display only: matching and the saved alert keep the raw string. */
+    fun displayName(format: String): String = format.trim().replace(spacedScreenX, "ScreenX").split(Regex("[\\s\\u00A0]+")).joinToString(" ", transform = ::displayWord)
+
+    private val spacedScreenX = Regex("(?<![\\p{L}\\d])SCREEN[\\s\\u00A0]+X(?![\\p{L}\\d])", RegexOption.IGNORE_CASE)
 
     private val connectors = setOf("by", "with", "and", "+", "&", "-", "/")
 
@@ -59,7 +80,7 @@ object FormatLogos {
     /** Case-insensitive keyword match; null when the format has no logo (show [GENERIC_ICON]). */
     fun forFormat(format: String): FormatLogo? {
         val f = format.uppercase().replace(Regex("[\\s\\u00A0]+"), " ").trim()
-        return table.firstOrNull { (keys, _) -> keys.any { f.contains(it) } }?.second
+        return table.firstOrNull { (keys, _) -> keys.any { app.seatcue.core.bms.containsFormatKeyword(f, it) } }?.second
     }
 }
 

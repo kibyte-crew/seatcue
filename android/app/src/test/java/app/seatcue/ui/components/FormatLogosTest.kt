@@ -78,7 +78,7 @@ class FormatLogosTest {
 
     @Test fun chipTextHasNoDanglingConnectors() {
         val connectors = setOf("BY", "WITH", "AND", "+", "&", "-", "/")
-        val formats = listOf(
+        val formats = extraFormats + listOf(
             "2K DOLBY",
             "2K LASER DOLBY 7.1",
             "4DX",
@@ -159,6 +159,46 @@ class FormatLogosTest {
         assertEquals("Laser", FormatLogos.chipText("ATMOS + LASER"))
         assertEquals("", FormatLogos.chipText("DOLBY CINEMAS"))
         assertEquals("Laser 4K", FormatLogos.chipText("LASER 4K ATMOS"))
-        assertEquals("Barco FLAGSHIP", FormatLogos.chipText("BARCO FLAGSHIP  DOLBY ATMOS"))
+        assertEquals("Barco Flagship", FormatLogos.chipText("BARCO FLAGSHIP  DOLBY ATMOS"))
+    }
+
+    private val extraFormats = listOf(
+        "4K",
+            "4K RGB Dolby 7.1",
+            "Atmos",
+            "DOLBY ATMOS / 4K RGB LASER  DOLBY ATMOS / 4K RGB LASER",
+            "DOLBY ATMOS RGB LASER",
+            "distinct=119",
+    )
+
+    @Test fun screenXWithASpaceHasTheScreenXLogo() {
+        assertEquals("ScreenX", brand("SCREEN X"))
+        assertEquals("ScreenX", brand("SCREEN X 2D"))
+        assertEquals("", FormatLogos.chipText("SCREEN X"))
+        listOf("SCREEN 1", "SCREEN 7", "SCREEN XL", "SCREEN").forEach { assertNull(it, brand(it)) }
+    }
+
+    @Test fun screenXIsAFormatKeywordOnlyAsWholeWords() {
+        assertEquals("1:SCREEN X", app.seatcue.core.bms.stripScreenName("1:SCREEN X", "1:SCREEN X"))   // a screen named like a format is not stripped
+        assertEquals("2D", app.seatcue.core.bms.stripScreenName("SCREEN XL 2D", "1:SCREEN XL"))
+    }
+
+    @Test fun displayNameTitleCasesPlainCapsWords() {
+        fun d(f: String) = FormatLogos.displayName(f)
+        assertEquals("Laser Dolby Digital 7.1", d("LASER DOLBY DIGITAL 7.1"))
+        assertEquals("Chandrakala Air Cooled", d("CHANDRAKALA AIR COOLED"))
+        assertEquals("M B Luxe", d("M B LUXE"))
+        assertEquals("Dine-In", d("DINE-IN"))
+        assertEquals("PCX Screen", d("PCX Screen"))
+        assertEquals("ICE", d("ICE")); assertEquals("EPIQ", d("EPIQ")); assertEquals("HDR by Barco", d("HDR BY BARCO"))
+        assertEquals("4K RGB Laser Large Screen", d("4K RGB LASER LARGE SCREEN"))
+        assertEquals("Christie 4k Laser", d("Christie 4k Laser")); assertEquals("A/C", d("A/C")); assertEquals("DTS:X", d("DTS:X"))
+        assertEquals("ScreenX", d("SCREENX"))
+    }
+
+    @Test fun chipTextFollowsTheDisplayCasing() {
+        assertEquals("4K Smart Laser", FormatLogos.chipText("BARCO 4K SMART LASER"))
+        assertEquals("4K RGB Laser Large Screen", FormatLogos.chipText("4K RGB LASER LARGE SCREEN DOLBY ATMOS"))
+        assertEquals("Infinity Vision", FormatLogos.chipText("INFINITY VISION DOLBY ATMOS"))
     }
 }
