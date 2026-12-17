@@ -88,9 +88,9 @@ object SeatSelection {
         return names.filter { it.isNotBlank() && it.trim() != "-" }.map { CategoryChip(it, presetCategory(layout, it, includeAccessible).size) }.filter { it.seats > 0 }
     }
 
-    /** The letters the row range slider can reach: the layout's single-letter rows, sorted; A to Z without a layout. */
+    /** The letters the row range slider can reach: the layout's single-letter rows whose name is that letter (a row renamed "Area · A" is no slider stop, its range would not resolve), sorted; A to Z without a layout. */
     fun rowLetters(layout: SeatLayout?): List<Char> =
-        if (layout == null) ('A'..'Z').toList() else layout.rows.mapNotNull { rowLabel(it)?.singleOrNull() }.distinct().sorted()
+        if (layout == null) ('A'..'Z').toList() else layout.rows.filter { it.label == it.name }.mapNotNull { rowLabel(it)?.singleOrNull() }.distinct().sorted()
 
     /**
      * Whether [count] of the [marked] seats can ever be next to each other (Together): [count] marked seats in adjacent columns of one row. A
@@ -120,8 +120,8 @@ object SeatSelection {
     /** "any 2 of 14 marked": the seats an area alert needs, as Home and Match say it (Review adds " seats" and ", together"). */
     fun areaPhrase(count: Int, marked: Int) = "any $count of $marked marked"
 
-    /** The label a row carries on the map: its own name (the letter in its seat ids), or null for a spacer row. */
-    fun rowLabel(row: SeatRow): String? = row.name.trim().takeIf { it.isNotEmpty() && it != "-" }
+    /** The label a row carries on the map: its letter ([SeatRow.label], not the unique name), or null for a spacer row. */
+    fun rowLabel(row: SeatRow): String? = row.label.trim().takeIf { it.isNotEmpty() && it != "-" }
 
     /** The labels of every row that has one, in layout order. */
     fun rowLabels(layout: SeatLayout): List<String> = layout.rows.mapNotNull(::rowLabel)
@@ -139,7 +139,7 @@ object SeatSelection {
 
     /** The rows the Rows chip proposes before the user picks any: the layout's middle third, or the mock's G–K without a layout. */
     fun suggestedRows(layout: SeatLayout?): SeatPreset.Rows {
-        val middle = layout?.rows?.filter { rowLabel(it) != null && rowZone(layout, it.name) == RowZone.MIDDLE }.orEmpty()
+        val middle = layout?.rows?.filter { rowLabel(it) != null && it.label == it.name && rowZone(layout, it.name) == RowZone.MIDDLE }.orEmpty()
         return if (middle.isEmpty()) FALLBACK_ROWS else SeatPreset.Rows(middle.first().name, middle.last().name)
     }
 

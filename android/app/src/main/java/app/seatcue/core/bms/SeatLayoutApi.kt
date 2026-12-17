@@ -42,10 +42,8 @@ object SeatLayoutCodec {
     fun parse(decrypted: String): SeatLayout {
         val sections = decrypted.split("||")
         if (sections.size < 2) throw FatalBmsException("decrypted data has no \"||\" separator between legend and rows")
-        return SeatLayout(
-            categoryNames = parseCategoryNames(sections[0]),
-            rows = parseRows(sections[1]),
-        )
+        val categoryNames = parseCategoryNames(sections[0])
+        return SeatLayout(categoryNames = categoryNames, rows = uniqueRowNames(parseRows(sections[1]), categoryNames))
     }
 
     private fun parseCategoryNames(legend: String): Map<String, String> {
@@ -79,11 +77,30 @@ object SeatLayoutCodec {
     }
 
     /**
+     * Halls that restart row letters per class would give colliding seat ids and row lookups. A row whose name repeats becomes
+     * "<Area> · <letter>" (then " 2", " 3" for a letter repeated within one area); [SeatRow.label] keeps the letter.
+     */
+    private fun uniqueRowNames(rows: List<SeatRow>, categoryNames: Map<String, String>): List<SeatRow> {
+        val repeated = rows.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
+        if (repeated.isEmpty()) return rows
+        val used = HashMap<String, Int>()
+        return rows.map { row ->
+            if (row.name !in repeated) return@map row
+            val base = titleCaseArea(categoryNames[row.category] ?: row.category) + " · " + row.name
+            val n = used.merge(base, 1, Int::plus)!!
+            val name = if (n == 1) base else "$base $n"
+            row.copy(name = name, label = row.name, seats = row.seats.map { it.copy(row = name) })
+        }
+    }
+
+    /**
      * Seat tokens, `<category letter><status digit>` followed by:
-     * - classic `+`: `A201+22` = 2-digit slot, then `+` and the seat number (slot is the stated one);
+     * - classic `+`: `A201+22` = 2-digit slot, then `+` and the seat number;
      * - PVR/INOX: `B101` = seat number only (slot = token position + 1; `A000` / `A00` are gaps, number 0);
      * - zone: `A1013+1` / `A10110+7` = 2-digit zone plus area-local column, `+`, seat number; gaps are `A0+0`.
-     *   The area-local column restarts per area, so slot = token position + 1 (the physical column).
+     *
+     * [Seat.slot] is always the token position + 1 (the drawn column); the token's own slot digits are ignored because halls
+     * encode them inconsistently (some count gap tokens, some do not, the zone column restarts per area).
      */
     private fun parseRow(block: String): SeatRow {
         val fields = block.split(":")
@@ -93,14 +110,19 @@ object SeatLayoutCodec {
             val m = SEAT.matchEntire(f) ?: throw FatalBmsException("malformed seat \"$f\" in row \"$name\"")
             val (letter, status, third, fourth) = m.destructured
             if (fourth.isEmpty() && third.isEmpty()) throw FatalBmsException("malformed seat \"$f\" in row \"$name\"")
-            val slotN = if (fourth.isNotEmpty() && third.length == 2) third.toIntOrNull() else column + 1
             val numberN = (if (fourth.isEmpty()) third else fourth).toIntOrNull()
-            if (slotN == null || numberN == null) throw FatalBmsException("malformed seat \"$f\" in row \"$name\"")
-            Seat(name, slotN, numberN, letter, status[0])
+                ?: throw FatalBmsException("malformed seat \"$f\" in row \"$name\"")
+            Seat(name, column + 1, numberN, letter, status[0])
         }
         return SeatRow(fields[0], name, seats[0].category, seats)
     }
 }
+
+/** "MAHARAJA CIRCLE" -> "Maharaja Circle": words of 3+ capital letters keep only the first; "BOX A", "First Class" keep the rest as is. */
+internal fun titleCaseArea(name: String): String =
+    name.split(" ").joinToString(" ") { w ->
+        if (w.length >= 3 && w.all { it in 'A'..'Z' }) w[0] + w.substring(1).lowercase() else w
+    }
 
 class SeatLayoutApi(private val fetch: suspend (formBody: String) -> String) {
     suspend fun layout(venueCode: String, sessionId: String): SeatLayout {

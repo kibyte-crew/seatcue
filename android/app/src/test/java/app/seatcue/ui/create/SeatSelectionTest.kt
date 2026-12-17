@@ -282,4 +282,29 @@ class SeatSelectionTest {
         assertTrue(SeatSelection.canSitTogether(rows("G" to "ooo", "H" to "ooo"), setOf("G1", "H3"), 1))
         assertFalse("nothing marked, nothing to sit", SeatSelection.canSitTogether(rows("G" to "ooo"), emptySet(), 1))
     }
+
+    // ---- halls whose row letters repeat per class / whose own slot digits are unreliable ----
+
+    @Test fun sreeRamuluDragSelectsDrawnColumns() {
+        val l = layoutOf("seatlayout-SRMO-27809.decrypted.txt")
+        val b = l.rows.first { it.label == "B" }
+        val c = l.rows.first { it.label == "C" }
+        val a = b.seats[11]; val z = c.seats[11]
+        assertEquals(12, a.slot)
+        assertEquals(setOf("Balcony · B11", "Balcony · C11"), SeatSelection.rect(l, a, z))
+        assertEquals(setOf(a.id, z.id), SeatSelection.rect(l, z, a))
+    }
+
+    @Test fun rowRangeAndZoneResolveSecondAreaByUniqueName() {
+        val l = layoutOf("seatlayout-BRKH-12864.decrypted.txt")
+        val second = l.rows.first { it.name == "Maharaja Circle · A" }
+        val dress = l.rows.first { it.name == "Dress Circle · A" }
+        assertEquals("A", SeatSelection.rowLabel(dress))
+        assertEquals(l.rows.indexOf(dress), l.rows.indexOfFirst { it.name == dress.name })
+        val ids = SeatSelection.rect(l, dress.seats.first { !it.isGap }, dress.seats.last { !it.isGap })
+        assertTrue(ids.isNotEmpty() && ids.all { it.startsWith("Dress Circle · A") })
+        assertEquals(setOf(second.seats.first { !it.isGap }.id), SeatSelection.rect(l, second.seats.first { !it.isGap }, second.seats.first { !it.isGap }))
+        val range = SeatSelection.presetRows(l, dress.name, dress.name, includeAccessible = true)
+        assertEquals(dress.seats.filter { !it.isGap }.map { it.id }.toSet(), range)
+    }
 }

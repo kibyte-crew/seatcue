@@ -619,4 +619,15 @@ class SeatMatcherTest {
         assertEquals(setOf("A1", "A3", "A5", "B3", "B4"), free)
         assertTrue(SeatMatcher.eligibleIds(l, p).containsAll(free))
     }
+
+    @Test fun repeatedLettersResolveByUniqueNameInRowZoneAndRange() {
+        val l = SeatLayoutCodec.parse(resource("seatlayout-BRKH-12864.decrypted.txt").trimEnd('\n', '\r'))
+        val names = l.rows.map { it.name }
+        val last = names.indexOf("First Class · A")
+        assertTrue(last > names.indexOf("Maharaja Circle · A"))
+        assertEquals(RowZone.FRONT, rowZone(l, "First Class · E"))
+        assertEquals(RowZone.BACK, rowZone(l, "Box · A"))
+        val got = SeatMatcher.match(l, pref(1, rows = RowRange("First Class · A", "First Class · A")))!!
+        assertTrue(got.all { it.row == "First Class · A" })
+    }
 }

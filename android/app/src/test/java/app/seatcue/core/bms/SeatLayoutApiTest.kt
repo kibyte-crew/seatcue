@@ -24,7 +24,7 @@ class SeatLayoutApiTest {
         assertEquals(listOf("R", "M"), l.rows.map { it.name })
         val r = l.rows[0].seats
         assertEquals(listOf(true, false, false), r.map { it.available })
-        assertTrue(r[1].isGap); assertEquals("R5", r[2].id); assertEquals(6, r[2].slot)
+        assertTrue(r[1].isGap); assertEquals("R5", r[2].id); assertEquals(3, r[2].slot)
     }
 
     @Test fun malformedSeatIsFatal() {
@@ -141,5 +141,50 @@ class SeatLayoutApiTest {
         assertEquals(3, seats.size)
         assertTrue(seats[0].isGap && seats[1].isGap)
         assertEquals(3, seats[2].slot); assertEquals(1, seats[2].number); assertEquals('1', seats[2].status)
+    }
+
+    // ---- slot is the token position; row names are unique ----
+
+    @Test fun slotIsTokenPositionInEveryFormat() {
+        for (f in listOf("SRMO-27809", "BRKH-12864", "SRCA-3045", "ALUC-8083", "PVHM-29308", "AMBH-123293")) {
+            for (row in layoutOf("seatlayout-$f.decrypted.txt").rows)
+                row.seats.forEachIndexed { i, s -> assertEquals("$f ${row.name}${s.number}", i + 1, s.slot) }
+        }
+    }
+
+    @Test fun repeatedRowLettersGetUniqueNames() {
+        val l = layoutOf("seatlayout-BRKH-12864.decrypted.txt")
+        val ids = l.rows.flatMap { it.seats }.filter { !it.isGap }.map { it.id }
+        assertEquals(ids.size, ids.toSet().size)
+        assertEquals(l.rows.size, l.rows.map { it.name }.toSet().size)
+        val maharaja = l.rows.filter { it.category == "B" }
+        assertEquals("Maharaja Circle · A", maharaja.first().name)
+        assertEquals(listOf("A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q"), maharaja.map { it.label })
+        assertTrue(maharaja.all { r -> r.seats.all { it.row == r.name } })
+        assertEquals("Maharaja Circle · A1", maharaja.first().seats.first { !it.isGap }.id)
+        assertEquals(mapOf("A" to "BOX", "B" to "MAHARAJA CIRCLE", "C" to "DRESS CIRCLE", "D" to "FIRST CLASS"), l.categoryNames.mapValues { it.value })
+    }
+
+    @Test fun uniqueRowNamesUnchanged() {
+        for (f in listOf("ALUC-8083", "AMBH-123293")) {
+            val l = layoutOf("seatlayout-$f.decrypted.txt")
+            assertTrue(f, l.rows.all { it.label == it.name })
+        }
+        val aluc = layoutOf("seatlayout-ALUC-8083.decrypted.txt")
+        assertTrue(aluc.rows.first { it.name == "G" }.seats.any { it.id == "G10" })
+        assertEquals("A1", layoutOf("seatlayout-AMBH-124032.decrypted.txt").rows[0].seats.first { !it.isGap }.id)
+    }
+
+    @Test fun repeatedLettersSameAreaGetOrdinal() {
+        val rows = SeatLayoutCodec.parse("X:A:A:1:N:0||1:A:A101|2:A:A101").rows
+        assertEquals(listOf("X · A", "X · A 2"), rows.map { it.name })
+        assertEquals(listOf("A", "A"), rows.map { it.label })
+        assertEquals(listOf("X · A1", "X · A 21"), rows.map { it.seats[0].id })
+    }
+
+    @Test fun areaNamesAreTitleCased() {
+        assertEquals("Maharaja Circle", titleCaseArea("MAHARAJA CIRCLE"))
+        assertEquals("Box A", titleCaseArea("BOX A"))
+        assertEquals("First Class", titleCaseArea("First Class"))
     }
 }

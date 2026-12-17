@@ -8,8 +8,9 @@ data class Seat(val row: String, val slot: Int, val number: Int, val category: S
     val accessible get() = !isGap && status in "78"
     val id get() = "$row$number"
 }
+/** [name] identifies the row (unique in a layout, it is in the seat ids); [label] is the short letter drawn beside it. */
 data class SeatRow(val code: String, val name: String, val category: String, val seats: List<Seat>,
-                   val spacerBefore: Boolean = false)
+                   val spacerBefore: Boolean = false, val label: String = name)
 data class SeatLayout(val categoryNames: Map<String, String>, val rows: List<SeatRow>)
 
 /** Persisted as JSON: every new field must have a default. */
