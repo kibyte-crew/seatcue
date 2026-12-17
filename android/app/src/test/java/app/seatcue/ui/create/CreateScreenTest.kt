@@ -561,8 +561,9 @@ class CreateScreenTest {
 
     @Test fun anyHelpUsesTheRealWatchCap() {
         toShowStep(at(19, 30))
-        assertTrue(showAnyHelp().contains("earliest ${app.seatcue.core.watch.WatchEngine.MAX_WATCHED}."))
-        compose.onNodeWithText(showAnyHelp()).assertExists()
+        // what is on screen, not what the helper function returns: the cap the user reads is the one the watcher applies
+        val rendered = compose.onNode(hasText("Wait for shows", substring = true)).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text }
+        assertTrue("the help on screen: $rendered", rendered.contains("watch seats in the earliest ${app.seatcue.core.watch.WatchEngine.MAX_WATCHED}."))
     }
 
     @Test fun showsLoadFailureShowsRetry() {
