@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -48,12 +49,16 @@ class CreateScreenTest {
     // The pinned Next button may sit over a chip scrolled to the bottom edge, so click through semantics rather than at a point.
     private fun clickText(text: String) { compose.onNodeWithText(text).performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle() }
 
+    private var backDispatcher: androidx.activity.OnBackPressedDispatcher? = null
+    private var exited = 0
+
     private fun setScreen(backend: FakeBackend): CreateViewModel {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val vm = CreateViewModel(backend, scope, { TODAY }, probeDebounceMs = 0)
         compose.setContent {
+            backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
-                CreateContent(vm, Intervals(), null, onDone = {}, onExit = {}, today = TODAY)
+                CreateContent(vm, Intervals(), null, onDone = {}, onExit = { exited++ }, today = TODAY)
             }
         }
         compose.waitForIdle()
@@ -127,6 +132,35 @@ class CreateScreenTest {
         assertEquals("Mumbai", vm.state.value.draft.city!!.name)
         assertEquals("Mumbai", b.savedCity!!.name)
         compose.onNodeWithTag("city-chip").assertTextContains("Mumbai", substring = true)
+    }
+
+    @Test fun backWithTheCitySheetOpenClosesItAndStaysOnStep1() {
+        setScreen(FakeBackend())
+        click("city-chip")
+        compose.onNodeWithTag("city-sheet").assertExists()
+        compose.runOnUiThread { backDispatcher!!.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("city-sheet").assertDoesNotExist()
+        compose.onNodeWithTag("step-title").assertTextEquals("Pick a movie")
+        assertEquals(0, exited)
+    }
+
+    @Test fun typedRowStaysVisibleWithEightResults() {
+        setScreen(FakeBackend().apply { found = movies(8) })
+        focusSearch()
+        compose.onNode(hasSetTextAction()).performTextInput("mov")
+        compose.mainClock.advanceTimeBy(600); compose.waitForIdle()
+        compose.onAllNodesWithTag("movie-row").assertCountEquals(8)
+        // Pinned under the scrolling list, not inside it, so 8 results cannot push it out of reach.
+        compose.onNodeWithTag("typed-row").assertExists()
+        compose.onNode(hasTestTag("typed-row") and hasAnyAncestor(hasTestTag("movie-dropdown"))).assertDoesNotExist()
+    }
+
+    @Test fun languageGroupShowsAnyBeforeAMovieIsChosen() {
+        val vm = setScreen(FakeBackend())
+        compose.onNodeWithText("LANGUAGE").assertExists()
+        compose.onNodeWithText("Any").assertIsSelected()
+        assertEquals(null, vm.state.value.draft.movie)
     }
 
     @Test fun walksTheStepsAndSaves() {

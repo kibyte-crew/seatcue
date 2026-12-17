@@ -55,11 +55,12 @@ internal class FakeBackend : CreateBackend {
     var nowShowing: List<Movie> = listOf(MOVIE)
     var failListings = false
     var failCities = false
+    var found: List<Movie> = listOf(MOVIE)
     var searches = 0
 
     override suspend fun defaultCity() = city
     override suspend fun listings(city: City): Listings { if (failListings) throw TransientBmsException("down"); return Listings(nowShowing, emptyList()) }
-    override suspend fun searchMovies(city: City, text: String): List<Movie> { searches++; return listOf(MOVIE) }
+    override suspend fun searchMovies(city: City, text: String): List<Movie> { searches++; return found }
     override suspend fun movieDetails(city: City, eventCode: String) = MovieDetails(null, LocalDate.of(2025, 12, 12))
     override suspend fun editions(city: City, eventCode: String) = listOf(Edition("ET00100", "2D", "Telugu"), Edition("ET00101", "2D", "Hindi"))
     override suspend fun cities(): List<City> { if (failCities) throw TransientBmsException("down"); return listOf(CITY, City("Mumbai", "mumbai", "MUMBAI")) }
@@ -330,6 +331,15 @@ class CreateViewModelTest {
         assertNull(d.format); assertNull(d.fixedShow); assertTrue(d.pickedSeatIds.isEmpty())
         assertTrue(vm.state.value.formats.isEmpty()); assertTrue(vm.state.value.listedShows.isEmpty())
         assertFalse(vm.state.value.theatresLoading)   // the new city's theatres were fetched
+    }
+
+    @Test fun pickingTheCurrentCityKeepsTheMovie() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend()
+        val vm = vm(b)
+        vm.selectMovie(MOVIE)
+        vm.changeCity(CITY)
+        assertEquals(MOVIE, vm.draft.movie)
+        assertNull(b.savedCity)
     }
 
     @Test fun topMoviesIsTheFirstTenNowShowing() = runTest(UnconfinedTestDispatcher()) {

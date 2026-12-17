@@ -10,7 +10,6 @@ H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
 "$A" shot 01b-tile-selected@create1-movie
 "$A" tapid movie-search; sleep 1.5
 "$A" shot 02-dropdown-top10
-"$A" back; sleep 0.5     # closes the keyboard
 "$A" type "moon"; sleep 3
 "$A" shot 03-search-results
 "$A" tapid movie-row; sleep 2

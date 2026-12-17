@@ -16,7 +16,22 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -72,9 +87,12 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 private val SidePad = 21.dp
-private val TileWidth = 119.dp
-private val NowShowingHeight = 171.dp
-private val ComingSoonHeight = 107.dp
+private const val TallRatio = 171f / 119f     // mock tile height / width
+private const val ShortRatio = 107f / 119f
+
+/** About 2.45 tiles fit the content width (two 12 dp gaps), as in the mock where the third tile peeks in. */
+@Composable
+private fun tileWidth(): Dp = ((LocalConfiguration.current.screenWidthDp.dp - SidePad * 2 - 24.dp) / 2.45f)
 private val TileShape = RoundedCornerShape(18.dp)
 
 /** Mock spec "Placeholder artwork": 165deg, 3 stops. A tile without a poster (or whose poster fails) gets one of these by event code. */
@@ -120,7 +138,13 @@ fun MovieStep(state: CreateState, vm: CreateViewModel) {
 
     val showDropdown = focused && query != chosen
     val searching = query.isNotBlank()
-    SearchField(query, "Search movies", { query = it }, { focused = it }, Modifier.testTag("movie-search"))
+    val tileW = tileWidth()
+    val fieldBottom = remember { mutableIntStateOf(0) }
+    SearchField(
+        query, "Search movies", { query = it }, { focused = it },
+        Modifier.testTag("movie-search").onGloballyPositioned { fieldBottom.intValue = (it.positionInWindow().y + it.size.height).toInt() },
+    )
+    CompositionLocalProvider(LocalDropdownTop provides fieldBottom) {
     AnimatedVisibility(
         showDropdown && (if (searching) true else state.topMovies.isNotEmpty()),
         enter = fadeIn(tween(150)), exit = fadeOut(tween(100)),
@@ -131,20 +155,21 @@ fun MovieStep(state: CreateState, vm: CreateViewModel) {
             if (m != null) vm.selectMovie(m) else vm.useTypedQuery(query)
         }
     }
+    }
 
     if (state.listingsLoading) {
         SectionLabel("Now showing")
         Row(Modifier.padding(horizontal = SidePad), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            repeat(3) { Box(Modifier.size(TileWidth, NowShowingHeight).clip(TileShape).background(LocalSeatCueTokens.current.card).testTag("skeleton")) }
+            repeat(3) { Box(Modifier.size(tileW, tileW * TallRatio).clip(TileShape).background(LocalSeatCueTokens.current.card).testTag("skeleton")) }
         }
     } else if (state.listings == null) {
         MoviesFailed(vm::retryListings)
     } else {
-        PosterRow("Now showing", state.listings.nowShowing, NowShowingHeight, state, vm)
-        PosterRow("Coming soon", state.listings.comingSoon, ComingSoonHeight, state, vm)
+        PosterRow("Now showing", state.listings.nowShowing, tileW, tileW * TallRatio, state, vm)
+        PosterRow("Coming soon", state.listings.comingSoon, tileW, tileW * ShortRatio, state, vm)
     }
 
-    if (state.draft.hasMovie) {
+    run {
         SectionLabel("Language")
         FlowRow(
             Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 15.dp),
@@ -162,22 +187,45 @@ private fun Dropdown(state: CreateState, vm: CreateViewModel, query: String, onP
     val t = LocalSeatCueTokens.current
     val typing = query.isNotBlank()
     val movies = if (typing) state.searchResults.orEmpty() else state.topMovies
+    val showTyped = typing && isValidMovieQuery(query) && !state.searching
+    val maxList = rememberDropdownMaxHeight(reserve = if (showTyped) TypedRowHeight else 0.dp)
     Box(Modifier.padding(bottom = 15.dp)) {
         HairlineCard {
-            Column(Modifier.heightIn(max = 336.dp).verticalScroll(rememberScrollState()).testTag("movie-dropdown")) {
+            Column(Modifier.heightIn(max = maxList).verticalScroll(rememberScrollState()).testTag("movie-dropdown")) {
                 movies.forEach { m -> key(m.eventCode) { MovieRow(m, state, vm, state.draft.movie?.eventCode == m.eventCode) { onPick(m) } } }
                 if (typing && state.searching && movies.isEmpty()) Text("Searching…", Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.sp)
                 state.queryError?.let { Text(it, Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = t.warning, fontSize = 14.sp) }
-                if (typing && isValidMovieQuery(query) && !state.searching) {
-                    Text(
-                        "Use \"${query.trim()}\" as typed", Modifier.fillMaxWidth().testTag("typed-row").clickable { onPick(null) }.padding(horizontal = 15.dp, vertical = 13.dp),
-                        color = Contrast.ensure(t.muted, t.card), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
+            // Pinned under the scrolling list so it is always in view: last, and smaller than the movie rows.
+            if (showTyped) Text(
+                "Use \"${query.trim()}\" as typed", Modifier.fillMaxWidth().testTag("typed-row").clickable { onPick(null) }.height(TypedRowHeight).wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 15.dp),
+                color = Contrast.ensure(t.muted, t.card), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
+
+private val TypedRowHeight = 46.dp
+
+/**
+ * The list may grow down to the top of the keyboard. The keyboard height is read once it has settled (not every animation frame),
+ * and the card's top is read when it is placed; with no keyboard the list stops at 336 dp.
+ */
+@OptIn(FlowPreview::class)
+@Composable
+private fun rememberDropdownMaxHeight(reserve: Dp): Dp {
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    var imePx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(ime, density) { snapshotFlow { ime.getBottom(density) }.debounce(150).collect { imePx = it } }
+    val windowH = LocalWindowInfo.current.containerSize.height
+    val top = LocalDropdownTop.current.intValue
+    if (imePx == 0 || top == 0) return 336.dp
+    return with(density) { (windowH - imePx - top).toDp() - reserve - 12.dp }.coerceIn(96.dp, 336.dp)
+}
+
+/** Window-y of the search field's bottom edge, written by [MovieStep] when the field is placed. */
+private val LocalDropdownTop = staticCompositionLocalOf { mutableIntStateOf(0) }
 
 @Composable
 private fun MovieRow(m: Movie, state: CreateState, vm: CreateViewModel, selected: Boolean, onClick: () -> Unit) {
@@ -208,24 +256,24 @@ private fun MoviesFailed(onRetry: () -> Unit) {
 }
 
 @Composable
-private fun PosterRow(title: String, movies: List<Movie>, height: Dp, state: CreateState, vm: CreateViewModel) {
+private fun PosterRow(title: String, movies: List<Movie>, width: Dp, height: Dp, state: CreateState, vm: CreateViewModel) {
     if (movies.isEmpty()) return
     SectionLabel(title)
     // 3 dp above and 12 dp below leave room for the selected ring and glow, which the row would otherwise clip.
     LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(start = SidePad, end = SidePad, top = 3.dp, bottom = 12.dp)) {
         items(movies, key = { it.eventCode }) { m ->
             LaunchedEffect(m.eventCode) { if (m.posterUrl == null) vm.requestPoster(m.eventCode) }
-            MovieTile(m, m.posterUrl ?: state.posters[m.eventCode], height, state.draft.movie?.eventCode == m.eventCode) { vm.selectMovie(m) }
+            MovieTile(m, m.posterUrl ?: state.posters[m.eventCode], width, height, state.draft.movie?.eventCode == m.eventCode) { vm.selectMovie(m) }
         }
     }
 }
 
 /** Mock tile: art, a scrim over the lower half, the title (one line, ellipsis) over the scrim; selected = accent ring and glow. */
 @Composable
-private fun MovieTile(m: Movie, url: String?, height: Dp, selected: Boolean, onClick: () -> Unit) {
+private fun MovieTile(m: Movie, url: String?, width: Dp, height: Dp, selected: Boolean, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
     Box(
-        Modifier.size(TileWidth, height).testTag("poster-${m.eventCode}")
+        Modifier.size(width, height).testTag("poster-${m.eventCode}")
             .then(if (selected) Modifier.shadow(14.dp, TileShape, clip = false, ambientColor = t.accent.copy(alpha = 0.4f), spotColor = t.accent.copy(alpha = 0.4f)) else Modifier)
             .drawBehind {
                 if (selected) {

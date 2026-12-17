@@ -300,6 +300,7 @@ class CreateViewModel(
 
     /** Makes [city] the default and drops every choice that depended on the old one (movie text is kept). */
     fun changeCity(city: City) {
+        if (city == _state.value.draft.city) return
         probeJob?.cancel(); reviewJob?.cancel(); layoutJob?.cancel()
         posterRequested.clear()
         _state.update {
