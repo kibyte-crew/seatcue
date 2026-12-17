@@ -279,6 +279,14 @@ class CreateViewModelTest {
         assertEquals("MS INFVSN", FormatLogos.displayName("MS INFVSN"))
     }
 
+    @Test fun chipTextDropsBrandWords() {
+        assertEquals("", FormatLogos.chipText("4DX"))
+        assertEquals("", FormatLogos.chipText("DOLBY CINEMA"))
+        assertEquals("Laser 4K", FormatLogos.chipText("LASER 4K ATMOS"))
+        assertEquals("2D", FormatLogos.chipText("IMAX 2D"))
+        assertEquals("MS INFVSN", FormatLogos.chipText("MS INFVSN"))
+    }
+
     @Test fun dateChipLabelIsOneLine() {
         val release = LocalDate.of(2025, 12, 12)
         assertEquals("Sat 13 · Weekend", dateChipLabel(SAT, release))

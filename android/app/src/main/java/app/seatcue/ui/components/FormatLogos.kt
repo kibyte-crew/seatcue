@@ -41,6 +41,12 @@ object FormatLogos {
     /** Display text for a raw BMS format ("DOLBY CINEMA" -> "Dolby Cinema"). Display only: matching and the saved alert keep the raw string. */
     fun displayName(format: String): String = format.trim().split(Regex("[\\s\\u00A0]+")).joinToString(" ") { titleCase[it.uppercase()] ?: it }
 
+    /** Chip text next to the format's logo: the display name without the words of the shown logo's brand ("Laser 4K Atmos" with the Dolby Atmos logo -> "Laser 4K"); empty when nothing is left. Unknown formats keep their full text. */
+    fun chipText(format: String): String {
+        val brandWords = forFormat(format)?.brand?.lowercase()?.split(" ")?.toSet() ?: return displayName(format)
+        return displayName(format).split(" ").filter { it.lowercase() !in brandWords }.joinToString(" ")
+    }
+
     /** Case-insensitive keyword match; null when the format has no logo (show [GENERIC_ICON]). */
     fun forFormat(format: String): FormatLogo? {
         val f = format.uppercase().replace(Regex("[\\s\\u00A0]+"), " ").trim()

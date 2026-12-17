@@ -3,6 +3,7 @@ package app.seatcue.ui.create
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -291,6 +292,14 @@ class CreateScreenTest {
         click("next")
         assertEquals(14, dateChipCount())
         compose.onAllNodesWithTag("dates-more").assertCountEquals(0)
+    }
+
+    @Test fun logoOnlyChipHasFullName() {
+        toStep2(FakeBackend().apply { screenFormats["A"] = setOf("DOLBY CINEMA") })
+        pickTheatre("allu")
+        compose.onNodeWithTag("format-0").assertContentDescriptionContains("Dolby Cinema")
+        compose.onNodeWithTag("format-0").performScrollTo()
+        compose.onAllNodes(hasText("Dolby Cinema") and hasAnyAncestor(hasTestTag("format-0")), useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test fun theatresFailureShowsRetry() {

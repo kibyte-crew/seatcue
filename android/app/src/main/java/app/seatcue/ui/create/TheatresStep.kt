@@ -99,7 +99,7 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
             MockChip("Any", d.format == null, { vm.selectFormat(null) }, modifier = Modifier.testTag("format-any"))
             state.formatChips.forEachIndexed { i, chip ->
                 val selected = d.format == chip.label
-                MockChip(FormatLogos.displayName(chip.label), selected, { vm.selectFormat(chip.label) }, leading = { FormatMark(chip.label, chipTextColor(LocalSeatCueTokens.current, selected), markHeight(chip.label)) }, modifier = Modifier.testTag("format-$i"))
+                MockChip(FormatLogos.chipText(chip.label), selected, { vm.selectFormat(chip.label) }, leading = { FormatMark(chip.label, chipTextColor(LocalSeatCueTokens.current, selected), markHeight(chip.label)) }, modifier = Modifier.testTag("format-$i"), accessibleName = FormatLogos.displayName(chip.label))
             }
         }
     }
@@ -137,7 +137,7 @@ private fun formatsLine(f: TheatreFormats?): String? = when (f) {
 }
 
 /** The two-line Dolby marks need more height than the one-line brands to stay legible. */
-private fun markHeight(format: String): Dp = if (FormatLogos.forFormat(format)?.brand in setOf("Dolby Cinema", "Dolby Vision")) 26.dp else 16.dp
+private fun markHeight(format: String): Dp = if (FormatLogos.forFormat(format)?.brand in setOf("Dolby Cinema", "Dolby Vision")) 23.dp else 16.dp
 
 @Composable
 private fun TheatreLogo(url: String) {

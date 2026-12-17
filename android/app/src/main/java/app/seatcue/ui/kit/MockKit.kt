@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -70,21 +71,21 @@ private fun SeatCueTokens.soft(bg: Color) = Contrast.ensure(if (isDark) Color(0x
 internal fun chipTextColor(t: SeatCueTokens, selected: Boolean): Color =
     if (selected) t.primaryStops.fold(t.onPrimary) { c, stop -> Contrast.ensure(c, stop.compositeOver(t.bg)) } else t.soft(t.bg)
 
-/** Pill chip: one line, fixed 39 dp height, ellipsis. Selected = primary gradient with bold on-accent text. */
+/** Pill chip: one line, fixed 39 dp height, ellipsis. An empty [text] (logo-only chip) keeps the same padding; [accessibleName] is what screen readers say. Selected = primary gradient with bold on-accent text. */
 @Composable
-fun MockChip(text: String, selected: Boolean, onClick: () -> Unit, leading: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {
+fun MockChip(text: String, selected: Boolean, onClick: () -> Unit, leading: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, accessibleName: String? = null) {
     val t = LocalSeatCueTokens.current
     val color = chipTextColor(t, selected)
     Row(
         modifier.height(39.dp).clip(CircleShape)
             .then(if (selected) Modifier.background(t.primaryBrush) else Modifier.border(1.5.dp, t.accentLine(0.2f), CircleShape))
             .clickable(role = Role.Checkbox, onClick = onClick)
-            .semantics { this.selected = selected }
+            .semantics { this.selected = selected; if (accessibleName != null) contentDescription = accessibleName }
             .padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         leading?.invoke()
-        Text(text, color = color, fontSize = 14.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (text.isNotEmpty()) Text(text, color = color, fontSize = 14.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
