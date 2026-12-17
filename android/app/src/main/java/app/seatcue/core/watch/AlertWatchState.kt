@@ -23,7 +23,13 @@ import java.time.LocalDateTime
      * along and never rings. Kept for as long as the show can still be watched (see [AlertWatchState.everBookedByShow]), so a seat
      * that was freed, rebooked and freed again still counts, and one released while the show was outside the watched set rings too.
      */
-    val everBooked: Set<String>? = null)
+    val everBooked: Set<String>? = null,
+    /**
+     * True while the last seat check of this show was BookMyShow's "sold out" answer (every seat booked, the layout itself unavailable). The next
+     * layout that does come back has every free seat the alert is about newly opened (they were all booked), and clears this. See
+     * [AlertWatchState.soldOutShowKeys] for the shows outside the watched set.
+     */
+    val soldOut: Boolean = false)
 /** Persisted as JSON: every new field must have a default. */
 @Serializable data class AlertWatchState(val alertId: Long, val subWatches: Map<String, SubWatchState> = emptyMap(),
     val watchedShows: List<WatchedShowState> = emptyList(), val listedSessionIds: Set<String> = emptySet() /* "<venue>:<session>" */,
@@ -58,5 +64,10 @@ import java.time.LocalDateTime
      * the show is relisted. Removed when the show is back in the listings or has started.
      */
     val droppedStarts: Map<String, @Serializable(with = LocalDateTimeSerializer::class) LocalDateTime> = emptyMap(),
+    /**
+     * "<venue>:<session>" of the known shows whose last seat check was BookMyShow's "sold out" answer ([WatchedShowState.soldOut]), kept also while
+     * the show is outside the watched set, like [everBookedByShow]. Forgotten when the show starts or its date passes.
+     */
+    val soldOutShowKeys: Set<String> = emptySet(),
     /** False only for a state saved before "ring only on newly opened seats"; the engine upgrades such a state on its next tick (no baseline: the next check is the baseline). */
     val ringsOnNewlyOpened: Boolean = false)

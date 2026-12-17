@@ -8,6 +8,7 @@ import app.seatcue.core.model.AlertStatus
 import app.seatcue.core.model.FatalBmsException
 import app.seatcue.core.model.SeatPreference
 import app.seatcue.core.model.Show
+import app.seatcue.core.model.SoldOutBmsException
 import app.seatcue.core.model.TransientBmsException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -1521,5 +1522,150 @@ class WatchEngineTest {
         assertEquals(setOf("V1:2"), r.state.knownShowKeys)
         assertEquals(listOf("2"), r.watchedSessions())
         assertTrue(r.eventsOf<WatchEvent.SeatsFound>().isEmpty() && r.eventsOf<WatchEvent.ShowsListed>().isEmpty())
+    }
+
+    // ---- final review 2 C1: a show that is sold out is a successful check in which every seat is booked (ruling R32) ----
+
+    /** BookMyShow answers the layout of a fully sold-out show with an error (intExceptionEx 159); the real API turns it into this exception. */
+    private fun soldOut(h: Harness, session: String, venue: String = "V1") { h.bms.layouts[venue to session] = { throw SoldOutBmsException("sold out") } }
+
+    @Test fun soldOutAtCreationRingsOnRelease() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = marked("G10", "G11"))
+        soldOut(h, "100")
+        repeat(6) { h.tick(s); h.advance(MIN) }   // sold out for six polls: nothing to ring for, nothing wrong either
+
+        h.bms.layout("V1", "100", rowG('o', 'o'))   // a seat is released
+        val released = h.tick(s)
+        val found = released.eventsOf<WatchEvent.SeatsFound>().single()
+        assertTrue(found.firstForShow)   // the first alarm of the alert
+        assertEquals(listOf("G10", "G11"), found.seats.map { it.id })
+        assertEquals(AlertStatus.MATCH_FOUND, released.status)
+
+        h.advance(MIN)
+        assertTrue(h.tick(s).events.isEmpty())   // the seats stay free: no second ring
+        assertFalse(h.state!!.watchedShows.single().soldOut)
+    }
+
+    @Test fun anyShowAlertSoldOutAtFirstCheckRings() = runTest {
+        val h = Harness()
+        val s = spec()   // any matching show, any seat
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        soldOut(h, "1")
+        val first = h.tick(s)   // the show is known at creation and its first seat check is "sold out"
+        assertTrue(first.events.none { it is WatchEvent.SeatsFound })
+        h.advance(MIN)
+        assertTrue(h.tick(s).events.isEmpty())
+
+        h.bms.layout("V1", "1", layoutText("A" to "xox"))
+        h.advance(MIN)
+        val released = h.tick(s)
+        val found = released.eventsOf<WatchEvent.SeatsFound>().single()
+        assertTrue(found.firstForShow)
+        assertEquals(listOf("A2"), found.seats.map { it.id })
+    }
+
+    @Test fun seatFreedBookedDuringSoldOutFreedAgainRings() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = marked("G10", "G11", count = 1, together = false))
+        h.bms.layout("V1", "100", rowG('o', 'x'))   // G10 is free when the alert is made: the baseline, no ring
+        assertTrue(h.tick(s).events.isEmpty())
+        soldOut(h, "100")   // every seat gets booked
+        h.advance(MIN)
+        assertTrue(h.tick(s).events.isEmpty())
+        h.bms.layout("V1", "100", rowG('o', 'x'))   // G10 is released again
+        h.advance(MIN)
+        val found = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
+        assertEquals(listOf("G10"), found.seats.map { it.id })
+    }
+
+    @Test fun soldOutKeepsWatchingStatusAndNoFailingEvent() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = marked("G10", "G11"))
+        soldOut(h, "100")
+        repeat(8) {
+            val r = h.tick(s)
+            assertEquals(AlertStatus.WATCHING_SEATS, r.status)
+            assertTrue(r.events.none { it is WatchEvent.Failing })
+            val sub = r.state.subWatches.getValue("S2:V1:100")
+            assertEquals(0, sub.consecutiveFailures)
+            assertEquals(null, sub.lastError)
+            assertNotNull(sub.lastOkAt)   // a sold-out answer is a good check
+            h.advance(MIN)
+        }
+        assertTrue(h.state!!.watchedShows.single().soldOut)
+    }
+
+    @Test fun soldOutShowOfAnAnyShowAlertKeepsWatchingStatus() = runTest {
+        val h = Harness()
+        val s = spec()
+        h.bms.day("V1", "20261216", show("1", at(14)), show("2", at(16)))
+        soldOut(h, "1")
+        repeat(6) {
+            val r = h.tick(s)
+            assertEquals(AlertStatus.WATCHING_SEATS, r.status)
+            assertTrue(r.events.none { it is WatchEvent.Failing })
+            h.advance(MIN)
+        }
+    }
+
+    @Test fun soldOutFlagDecodesFromOldJson() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
+        val full = json.encodeToJsonElement(WatchedShowState.serializer(), WatchedShowState(show("1", at(15)), soldOut = true)).jsonObject
+        assertEquals(true, json.decodeFromJsonElement(WatchedShowState.serializer(), full).soldOut)
+        val old = JsonObject(full - "soldOut")
+        assertFalse(json.decodeFromJsonElement(WatchedShowState.serializer(), old).soldOut)
+    }
+
+    @Test fun soldOutSurvivesARestart() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = marked("G10", "G11"))
+        soldOut(h, "100")
+        h.tick(s)
+        h.state = restarted(h.state)
+        h.bms.layout("V1", "100", rowG('o', 'o'))
+        h.advance(MIN)
+        assertEquals(1, h.tick(s).eventsOf<WatchEvent.SeatsFound>().size)
+    }
+
+    @Test fun seatsReportedBeforeSoldOutRingAgainWhenReleased() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = marked("G10", "G11"))
+        h.bms.layout("V1", "100", rowG('x', 'x'))
+        h.tick(s)
+        h.bms.layout("V1", "100", rowG('o', 'o'))
+        h.advance(MIN)
+        assertTrue(h.tick(s).eventsOf<WatchEvent.SeatsFound>().single().firstForShow)   // rang once
+
+        soldOut(h, "100")   // sold out: what was reported is gone
+        h.advance(MIN)
+        val gone = h.tick(s)
+        assertTrue(gone.state.dedupe.isEmpty())
+        assertTrue(gone.state.watchedShows.single().matchedSeatIds.isEmpty())
+        assertEquals(AlertStatus.WATCHING_SEATS, gone.status)
+
+        h.bms.layout("V1", "100", rowG('o', 'o'))   // released again
+        h.advance(MIN)
+        val again = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
+        assertFalse(again.firstForShow)   // a follow-up: the show already rang once
+    }
+
+    @Test fun soldOutShowKeepsItsFlagWhileOutsideTheWatchedSet() = runTest {
+        val h = Harness()
+        val s = spec()
+        val five = (1..5).map { show("$it", at(13 + it)) }   // 14:00 .. 18:00
+        h.bms.day("V1", "20261216", *five.toTypedArray())
+        soldOut(h, "5")
+        assertEquals(listOf("1", "2", "3", "4", "5"), h.tick(s).watchedSessions())
+
+        h.bms.day("V1", "20261216", show("0", at(12)), *five.toTypedArray())   // an earlier show pushes show 5 out of the watched set
+        h.advance(5 * MIN)
+        assertEquals(listOf("0", "1", "2", "3", "4"), h.tick(s).watchedSessions())
+        h.bms.layout("V1", "5", layoutText("A" to "ooo"))   // its seats are released while it is not watched
+
+        h.moveTo(at(12, 1))   // show 0 has started: show 5 is watched again
+        val back = h.tick(s)
+        assertEquals(listOf("1", "2", "3", "4", "5"), back.watchedSessions())
+        assertEquals("5", back.eventsOf<WatchEvent.SeatsFound>().single().show.sessionId)
     }
 }

@@ -13,6 +13,7 @@ import app.seatcue.core.model.FatalBmsException
 import app.seatcue.core.model.Seat
 import app.seatcue.core.model.SeatLayout
 import app.seatcue.core.model.Show
+import app.seatcue.core.model.SoldOutBmsException
 import java.time.Clock
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -47,10 +48,16 @@ const val FAILING_AFTER = 5
  * A state saved before this rule is upgraded on its first tick: the shows it already knew are known, and each of them takes its
  * baseline at its next seat check, so an upgrade never rings for seats that were already open.
  *
+ * BookMyShow answers the seat layout of a fully sold-out show with an error ([SoldOutBmsException]). That is a good check in which
+ * every seat is booked, not a failure: the failure count is reset, what the dedupe reported is forgotten, and [WatchedShowState.soldOut]
+ * is set. The next layout that comes back has every free seat the alert is about newly opened (they were all booked), so a show that was
+ * sold out when the alert was made rings when its first seat is released, and one sold out in between rings for the seats it frees.
+ *
  * A show stays in its Stage 1 sub-watch's known shows until it has been missing from [DROP_AFTER_ABSENCES] successful
  * polls in a row (a flapping listing must not drop a show and forget its seats) or until it starts. A fatally stopped
  * Stage 1 sub-watch stops refreshing but its known shows stay until they start; a fatally stopped Stage 2 show
- * gives its watched slot to the next one. A show dropped for absence forgets its seat history: if it returns, its first check is a baseline.
+ * gives its watched slot to the next one. A show dropped for absence keeps its seat history (and dedupe, sold-out mark) until it has started:
+ * a seat released while it was away still rings when it is listed again.
  */
 class WatchEngine(
     private val venueApi: VenueShowsApi,
@@ -85,10 +92,13 @@ class WatchEngine(
      * What one fetched layout says. [opened] are the free qualifying seats that count as newly opened at this check and [matched]
      * is the match that contains one of them (what the status shows); [eligibleIds] are the seats the alert is about, free or booked.
      */
+    private sealed interface SeatCheck
     private class SeatPoll(
         val layout: SeatLayout, val candidates: List<Seat>, val availableIds: Set<String>, val eligibleIds: Set<String>,
         val opened: Set<String>, val matched: List<Seat>?,
-    )
+    ) : SeatCheck
+    /** BookMyShow's "sold out" answer instead of a layout: a successful check in which every seat is booked. */
+    private data object SoldOut : SeatCheck
 
     private inner class Tick(val alertId: Long, val spec: AlertSpec, val prev: AlertWatchState) {
         private val startedAt = clock.instant()   // one read: the same moment as epoch ms and as an IST time
@@ -107,6 +117,7 @@ class WatchEngine(
         val everBooked = LinkedHashMap(prev.everBookedByShow)   // by show key; includes the shows that are not in the watched set right now
         val absent = LinkedHashMap(prev.absentPolls)
         val droppedStarts = LinkedHashMap(prev.droppedStarts)   // shows dropped for absence that have not started: their seat history is kept
+        val soldOutKeys = LinkedHashSet(prev.soldOutShowKeys)   // shows whose last seat check was "sold out"; includes the shows outside the watched set
         val dedupe = SeatDedupe(prev.dedupe)
         var watched: List<WatchedShowState> = prev.watchedShows
         var stage1BatchAt = prev.stage1BatchAt
@@ -158,12 +169,13 @@ class WatchEngine(
             val upcoming = candidateKeys + droppedStarts.keys
             baselineKeys.removeAll(known.values.flatten().filter { it.startsAt <= nowIst }.mapTo(HashSet(), ::showKey))
             everBooked.keys.retainAll(upcoming)
+            soldOutKeys.retainAll(upcoming)
             val state = prev.copy(
                 subWatches = subs, watchedShows = watched, listedSessionIds = listed,
                 dedupe = dedupe.snapshot().filterKeys { it in upcoming }, nextDueAtMs = nextDue, status = status,
                 lastCheckedAt = now, knownShows = known, alarmedShowKeys = alarmed, absentPolls = absent,
                 stage1BatchAt = stage1BatchAt, stage2BatchAt = stage2BatchAt, knownShowKeys = baselineKeys, everBookedByShow = everBooked,
-                droppedStarts = droppedStarts,
+                droppedStarts = droppedStarts, soldOutShowKeys = soldOutKeys,
             )
             return TickResult(state, events, status, nextDue)
         }
@@ -277,16 +289,22 @@ class WatchEngine(
             val chosen = pool.filter { subs[s2Key(it)]?.stopped != true }.sortedWith(SHOW_ORDER).take(MAX_WATCHED)
             val old = watched.associateBy { showKey(it.show) }
             bankSeatHistory(watched)   // a show that leaves the watched set takes nothing with it: it comes back with its history
-            watched = chosen.map { s -> old[showKey(s)]?.copy(show = s) ?: WatchedShowState(s, everBooked = everBooked[showKey(s)]) }
+            watched = chosen.map { s ->
+                old[showKey(s)]?.copy(show = s) ?: WatchedShowState(s, everBooked = everBooked[showKey(s)], soldOut = showKey(s) in soldOutKeys)
+            }
             val watchedKeys = chosen.map(::s2Key).toSet()
             val poolKeys = pool.map(::s2Key).toSet()
             subs.keys.removeAll { it.startsWith("S2:") && it !in watchedKeys && !(subs.getValue(it).stopped && it in poolKeys) }
             watchedKeys.forEach { subs.getOrPut(it) { SubWatchState(it) } }
         }
 
-        /** Notes each watched show's seat history in [everBooked], where it stays for as long as the show is a candidate. */
+        /** Notes each watched show's seat history in [everBooked] and its sold-out mark in [soldOutKeys], where they stay for as long as the show is a candidate. */
         private fun bankSeatHistory(shows: List<WatchedShowState>) {
-            shows.forEach { ws -> ws.everBooked?.let { everBooked[showKey(ws.show)] = it } }
+            shows.forEach { ws ->
+                val key = showKey(ws.show)
+                ws.everBooked?.let { everBooked[key] = it }
+                if (ws.soldOut) soldOutKeys += key else soldOutKeys -= key
+            }
         }
 
         // ---- Stage 2 -------------------------------------------------------------------------------------------
@@ -298,27 +316,47 @@ class WatchEngine(
                 val sub = subs.getValue(key)
                 if (sub.stopped || !seatPolled.add(key)) return@map ws
                 if (seatPolled.size == 1) stage2BatchAt = completedAt()   // the batch begins with its first poll, after Stage 1 is done
-                val seats = poll(key) { pollSeats(ws) } ?: return@map ws
-                applySeats(ws, seats)
+                val check = poll(key) { pollSeats(ws) } ?: return@map ws
+                when (check) {
+                    is SeatPoll -> applySeats(ws, check)
+                    SoldOut -> applySoldOut(ws)
+                }
             }
         }
 
         /**
          * Everything the matcher says about one layout, computed before anything is remembered, so a throw changes nothing.
          * A free seat counts as newly opened when it was seen booked at an earlier check of this show; at the first check of a
-         * show that was listed after the alert was made, every free seat counts (that is the moment its seats opened).
+         * show that was listed after the alert was made, every free seat counts (that is the moment its seats opened), and so it does at the
+         * first layout after a "sold out" answer (every seat was booked meanwhile). That answer itself is [SoldOut], not an exception.
          */
-        private suspend fun pollSeats(ws: WatchedShowState): SeatPoll {
+        private suspend fun pollSeats(ws: WatchedShowState): SeatCheck {
             val show = ws.show
-            val layout = seatApi.layout(show.venueCode, show.sessionId)
+            val layout = try {
+                seatApi.layout(show.venueCode, show.sessionId)
+            } catch (e: SoldOutBmsException) {
+                return SoldOut
+            }
             val candidates = SeatMatcher.candidates(layout, spec.seats)
             val newlyListed = ws.everBooked == null && showKey(show) !in baselineKeys
             val booked = ws.everBooked.orEmpty()
-            val opened = candidates.map { it.id }.filterTo(HashSet()) { newlyListed || it in booked }
+            val opened = candidates.map { it.id }.filterTo(HashSet()) { newlyListed || ws.soldOut || it in booked }
             return SeatPoll(
                 layout, candidates, layout.rows.flatMap { row -> row.seats.filter { it.available }.map { it.id } }.toSet(),
                 SeatMatcher.eligibleIds(layout, spec.seats), opened, if (opened.isEmpty()) null else SeatMatcher.match(layout, spec.seats, opened),
             )
+        }
+
+        /**
+         * "Sold out": every seat is booked. Nothing is free, so whatever the dedupe reported is forgotten (a seat released later is news again),
+         * and the show is marked [WatchedShowState.soldOut] so that the next layout counts every free seat as newly opened (the layout of a
+         * sold-out show cannot say which seats exist, so the seats it booked cannot be listed in [WatchedShowState.everBooked] now).
+         */
+        private fun applySoldOut(ws: WatchedShowState): WatchedShowState {
+            val key = showKey(ws.show)
+            dedupe.newMatches(key, emptyList(), emptySet())
+            baselineKeys += key   // from its first check on, a show is no longer "listed after creation"
+            return ws.copy(everBooked = ws.everBooked.orEmpty(), soldOut = true, matchedSeatIds = emptyList())
         }
 
         private fun applySeats(ws: WatchedShowState, poll: SeatPoll): WatchedShowState {
@@ -333,7 +371,7 @@ class WatchEngine(
             baselineKeys += key   // from its first check on, a show is no longer "listed after creation"
             val updated = ws.copy(
                 everBooked = ws.everBooked.orEmpty() + (poll.eligibleIds - poll.availableIds) + poll.opened,
-                matchedSeatIds = (chosen ?: poll.matched)?.map { it.id }.orEmpty(),
+                matchedSeatIds = (chosen ?: poll.matched)?.map { it.id }.orEmpty(), soldOut = false,
             )
             if (chosen == null) return updated
             val first = !ws.alarmed && key !in alarmed
