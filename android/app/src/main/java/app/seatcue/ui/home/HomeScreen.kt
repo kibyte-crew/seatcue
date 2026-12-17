@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -173,8 +175,8 @@ fun HomeContent(
                     ) {
                         // Two tiles per row, each half the content width; a lone last tile leaves its right half empty.
                         state.others.chunked(2).forEachIndexed { row, pair ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(StripGap)) {
-                                pair.forEachIndexed { col, a -> Box(Modifier.weight(1f)) { StripTile(a, row * 2 + col, posters, isNew(a), onOpen, onSetPaused, deleteWithUndo) } }
+                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(StripGap)) {
+                                pair.forEachIndexed { col, a -> Box(Modifier.weight(1f).fillMaxHeight()) { StripTile(a, row * 2 + col, posters, isNew(a), onOpen, onSetPaused, deleteWithUndo) } }
                                 if (pair.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
@@ -431,7 +433,7 @@ private fun SeatCrumb(id: String) {
     )
 }
 
-/** A grid tile: the same card at half the content width, 21 dp corners; 2:1 art with the pill on it, then a one-line title. */
+/** A grid tile: the same card at half the content width, 21 dp corners; 2:1 art, then the pill and a title of up to two lines below it. Tiles in a row share a height. */
 @Composable
 private fun StripTile(
     a: AlertView, index: Int, posters: Map<String, PosterArt?>, isNew: Boolean,
@@ -441,17 +443,19 @@ private fun StripTile(
     val shape = RoundedCornerShape(21.dp)
     AlertTile(
         a, "tile-${a.id}", isNew, onOpen, onSetPaused, onDelete,
-        Modifier.fillMaxWidth().clip(shape).background(t.card.compositeOver(t.bg)).border(1.dp, t.hairline, shape),
+        Modifier.fillMaxSize().clip(shape).background(t.card.compositeOver(t.bg)).border(1.dp, t.hairline, shape),
     ) {
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(2f).testTag("tile-art-${a.id}")) {
                 Art(a.spec.eventCode?.let { posters[it] }, index + 1)
-                Box(Modifier.align(Alignment.TopStart).padding(8.dp)) { HomePill(a.pillLabel(short = true), a.effectiveStatus()) }
             }
-            Text(
-                a.spec.movieTitle, Modifier.padding(start = 10.7.dp, end = 10.7.dp, top = 7.dp, bottom = 10.dp).testTag("tile-title-${a.id}"),
-                color = t.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            Column(Modifier.padding(start = 10.7.dp, end = 10.7.dp, top = 8.dp, bottom = 10.dp)) {
+                Box(Modifier.testTag("tile-pill-${a.id}")) { HomePill(a.pillLabel(short = true), a.effectiveStatus()) }
+                Text(
+                    a.spec.movieTitle, Modifier.padding(top = 5.dp).testTag("tile-title-${a.id}"),
+                    color = t.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }

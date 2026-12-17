@@ -152,6 +152,20 @@ class HomeScreenTest {
         val tileArt = bounds("tile-art-$other")
         assertEquals(2f, tileArt.width / tileArt.height, 0.05f)
         assertTrue(bounds("tile-title-$other").top >= tileArt.bottom)
+        assertTrue("pill ${bounds("tile-pill-$other").top} below art ${tileArt.bottom}", bounds("tile-pill-$other").top >= tileArt.bottom)
+        assertTrue("title below the pill", bounds("tile-title-$other").top >= bounds("tile-pill-$other").bottom)
+    }
+
+    @Test fun longTileTitleWrapsToTwoLinesAndRowCardsAreEqualHeight() {
+        val home = loaded(alertView(1), alertView(2, title = "Avengers: Doomsday Extended Cut"), alertView(3, title = "Short"))
+        show(home)
+        revealStrip()
+        val (i, j) = home.others.map { it.id }
+        val r = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+        val long = home.others.first { it.spec.movieTitle.startsWith("Avengers") }.id
+        rule.onNodeWithTag("tile-title-$long", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+        assertEquals("the long title wraps to two lines", 2, r.single().lineCount)
+        assertEquals("cards in a row share a height", bounds("tile-$i").height.value, bounds("tile-$j").height.value, 0.5f)
     }
 
     @Test fun otherAlertsInTwoColumnGrid() {

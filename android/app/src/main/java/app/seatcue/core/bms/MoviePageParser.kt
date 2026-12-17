@@ -12,7 +12,7 @@ import java.util.Locale
 data class MoviePage(val details: MovieDetails, val posters: Map<String, String>)
 
 object MoviePageParser {
-    private val POSTER = Regex("""https://[^"'\s\\<>]*/iedb/movies/images/([^"'\s\\<>]*?)-(et\d+)-\d+\.jpg""", RegexOption.IGNORE_CASE)
+    private val POSTER = Regex("""https://[^"'\s\\<>]*/iedb/movies/images/(?:[^"'\s\\<>]*?[-/])?(et\d+)(?:-\d+)?\.jpg""", RegexOption.IGNORE_CASE)
     private val OG_IMAGE = Regex("""og:image"\s*content="([^"]+)"""")
     private val META_EVENT = Regex(""""meta":\{"event":(\{[^{}]*\})""")
     private val LD_JSON = Regex("""<script[^>]*application/ld\+json[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
@@ -38,9 +38,8 @@ object MoviePageParser {
     private fun landscape(text: String, et: String): String? {
         val code = et.lowercase()
         OG_IMAGE.findAll(text).map { it.groupValues[1] }
-            .firstOrNull { it.contains("/discovery-catalog/events/$code-") && it.endsWith("-landscape.jpg") }?.let { return it }
-        return POSTER.findAll(text).map { it.value }
-            .firstOrNull { "/mobile/listing/xxlarge/" in it && it.contains("-$code-", ignoreCase = true) }
+            .firstOrNull { it.contains("/discovery-catalog/events/$code-", ignoreCase = true) && it.endsWith("-landscape.jpg", ignoreCase = true) }?.let { return it }
+        return POSTER.findAll(text).firstOrNull { "/mobile/listing/xxlarge/" in it.value && it.groupValues[1].equals(et, ignoreCase = true) }?.value
     }
 
     fun parse(html: String, eventCode: String): MoviePage {
@@ -49,7 +48,7 @@ object MoviePageParser {
         val text = html.replace("\\/", "/")
         val posters = HashMap<String, String>()
         for (m in POSTER.findAll(text)) {
-            val code = m.groupValues[2].uppercase()
+            val code = m.groupValues[1].uppercase()
             val url = m.value
             val best = posters[code]
             if (best == null || rank(url) < rank(best)) posters[code] = url

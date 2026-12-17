@@ -31,6 +31,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class PosterTileTest {
     @get:Rule val rule = createComposeRule()
+    @get:Rule val images = app.seatcue.testutil.ImagesNeverLoadRule()
 
     @Test fun posterTileHasNoClickableChildren() {
         rule.setContent {
@@ -66,6 +67,20 @@ class PosterTileTest {
         rule.onNodeWithTag("art-fit", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("art-backdrop", useUnmergedTree = true).assertExists()
         rule.onAllNodesWithTag("art-landscape", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test fun bannerLandscapeLoadErrorFallsBackToPortraitFit() {
+        app.seatcue.testutil.ImagesNeverLoadRule.install(setOf("http://x/l.jpg"))
+        banner("http://x/l.jpg", "http://x/p.jpg")
+        rule.waitUntil(2_000) { rule.onAllNodesWithTag("art-fit", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("art-fit", useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithTag("art-gradient", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test fun bannerPortraitLoadErrorFallsBackToGradient() {
+        app.seatcue.testutil.ImagesNeverLoadRule.install(setOf("http://x/p.jpg"))
+        banner(null, "http://x/p.jpg")
+        rule.waitUntil(2_000) { rule.onAllNodesWithTag("art-gradient", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun bannerFallsBackToGradientWithoutAnyPoster() {

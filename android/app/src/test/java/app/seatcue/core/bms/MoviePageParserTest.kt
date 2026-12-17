@@ -34,4 +34,17 @@ class MoviePageParserTest {
         assertNull(d.landscapeUrl)
         assertEquals("$base/iedb/movies/images/mobile/thumbnail/xlarge/film-et00000001-123.jpg", d.posterUrl)
     }
+
+    @Test fun portraitWithoutSlugOrTimestampForOldTitles() {
+        val thumb = "$base/iedb/movies/images/mobile/thumbnail/xlarge/et00022909.jpg"
+        val html = "<html>ET00022909 <img src=\"$thumb\"/><img src=\"$base/iedb/movies/images/mobile/listing/xxlarge/et00022909.jpg\"/></html>"
+        val d = MoviePageParser.parse(html, "ET00022909").details
+        assertEquals(thumb, d.posterUrl)
+        assertEquals("$base/iedb/movies/images/mobile/listing/xxlarge/et00022909.jpg", d.landscapeUrl)
+    }
+
+    @Test fun ogImageEtMatchIgnoresCase() {
+        val url = "$base/discovery-catalog/events/ET00000001-abcdefghij-landscape.jpg"
+        assertEquals(url, MoviePageParser.parse(page(og(url)), "et00000001").details.landscapeUrl)
+    }
 }

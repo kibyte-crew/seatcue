@@ -10,7 +10,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import android.os.Build
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,9 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -85,30 +99,54 @@ private fun TitleCard(title: String, hero: Boolean, titleModifier: Modifier) {
 
 /**
  * Movie art filling its parent (BookMyShow's 2:1 banner art). The banner when [landscapeUrl] loads; else the portrait shown whole
- * over a darkened copy of itself (blurred on Android 12+, where `Modifier.blur` renders; plain darkened on 11); else [fallback].
- * The blur sits on a static layer, so scrolling does not redo it. The tags name the branch for tests.
+ * over a soft, darkened copy of itself; else [fallback]. The tags name the branch for tests.
+ *
+ * Without a banner there is ONE image request: its painter draws the portrait (Fit) and, once loaded, is also drawn a single time
+ * into a 64x32 bitmap. That bitmap, stretched to the art area with bilinear filtering, is the blurred backdrop: a blur that costs
+ * one tiny draw on load and one bitmap blit per frame (no RenderEffect, so nothing is re-run on the GPU while scrolling), and it
+ * looks the same on Android 11 as on 12+.
  */
 @Composable
 fun BannerArt(landscapeUrl: String?, posterUrl: String?, modifier: Modifier = Modifier, fallback: @Composable () -> Unit) {
     var landscapeFailed by remember(landscapeUrl) { mutableStateOf(false) }
-    var posterFailed by remember(posterUrl) { mutableStateOf(false) }
     when {
         landscapeUrl != null && !landscapeFailed -> AsyncImage(
             model = landscapeUrl, contentDescription = null, contentScale = ContentScale.Crop,
             modifier = modifier.fillMaxSize().testTag("art-landscape"), onError = { landscapeFailed = true },
         )
-        posterUrl != null && !posterFailed -> Box(modifier.fillMaxSize()) {
-            val backdrop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(18.dp, BlurredEdgeTreatment.Unbounded) else Modifier
-            AsyncImage(
-                model = posterUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().then(backdrop).testTag("art-backdrop"), onError = { posterFailed = true },
-            )
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
-            AsyncImage(
-                model = posterUrl, contentDescription = null, contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().testTag("art-fit"), onError = { posterFailed = true },
-            )
-        }
+        posterUrl != null -> PortraitOverBackdrop(posterUrl, modifier, fallback)
         else -> Box(modifier.fillMaxSize().testTag("art-gradient")) { fallback() }
+    }
+}
+
+private const val BACKDROP_W = 64
+private const val BACKDROP_H = 32
+
+@Composable
+private fun PortraitOverBackdrop(posterUrl: String, modifier: Modifier, fallback: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    // Software bitmaps only: the painter is drawn into an off-screen canvas, which cannot take hardware bitmaps.
+    val painter = rememberAsyncImagePainter(remember(posterUrl) { ImageRequest.Builder(context).data(posterUrl).allowHardware(false).build() })
+    val state by painter.state.collectAsState()
+    if (state is AsyncImagePainter.State.Error) {
+        Box(modifier.fillMaxSize().testTag("art-gradient")) { fallback() }
+        return
+    }
+    val backdrop = remember(state is AsyncImagePainter.State.Success) {
+        if (state !is AsyncImagePainter.State.Success) null else ImageBitmap(BACKDROP_W, BACKDROP_H).also { bmp ->
+            CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(bmp), Size(BACKDROP_W.toFloat(), BACKDROP_H.toFloat())) {
+                with(painter) { draw(size) }
+            }
+        }
+    }
+    Box(modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().testTag("art-backdrop").drawBehind {
+                if (backdrop != null) drawImage(backdrop, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium)
+                drawRect(Color.Black.copy(alpha = 0.5f))
+            },
+        )
+        Image(painter, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().testTag("art-fit"))
     }
 }

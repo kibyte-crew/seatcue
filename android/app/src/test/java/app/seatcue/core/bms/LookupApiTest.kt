@@ -281,6 +281,15 @@ class LookupApiTest {
         assertEquals("refetched once, then cached", 1, hits.count { it.startsWith("/movies/hyderabad/x/") })
     }
 
+    @Test fun pageWithoutLandscapeIsCachedFullAndNotRefetched() = runBlocking {
+        serve("/movies/hyderabad/x/ET00000001", "<html>ET00000001 https://assets-in.bmscdn.com/iedb/movies/images/mobile/thumbnail/xlarge/film-et00000001-123.jpg</html>")
+        val dir = tmp.newFolder()
+        val d = api(dir).movieDetails(hyd, "ET00000001")
+        assertNull(d.landscapeUrl)
+        assertEquals(d, api(dir).movieDetails(hyd, "ET00000001"))
+        assertEquals(1, hits.count { it.startsWith("/movies/hyderabad/x/") })
+    }
+
     @Test fun releaseDateFormats() {
         assertEquals(LocalDate.of(2026, 12, 11), MoviePageParser.parseDate("2026-12-11T00:00:00"))
         assertEquals(LocalDate.of(2026, 12, 11), MoviePageParser.parseDate("Dec 11, 2026"))
