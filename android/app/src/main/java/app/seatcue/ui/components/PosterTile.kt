@@ -27,6 +27,11 @@ import coil3.compose.rememberAsyncImagePainter
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -99,12 +104,11 @@ private fun TitleCard(title: String, hero: Boolean, titleModifier: Modifier) {
 
 /**
  * Movie art filling its parent (BookMyShow's 2:1 banner art). The banner when [landscapeUrl] loads; else the portrait shown whole
- * over a soft, darkened copy of itself; else [fallback]. The tags name the branch for tests.
+ * over a blurred, darkened copy of itself; else [fallback]. The tags name the branch for tests.
  *
  * Without a banner there is ONE image request: its painter draws the portrait (Fit) and, once loaded, is also drawn a single time
- * into a 64x32 bitmap. That bitmap, stretched to the art area with bilinear filtering, is the blurred backdrop: a blur that costs
- * one tiny draw on load and one bitmap blit per frame (no RenderEffect, so nothing is re-run on the GPU while scrolling), and it
- * looks the same on Android 11 as on 12+.
+ * into a small cropped bitmap that is blurred in software ([blurredBackdrop]). Drawing that bitmap scaled up is the backdrop: one
+ * bitmap blit per frame (no RenderEffect, so nothing is re-run on the GPU while scrolling), the same on Android 11 as on 12+.
  */
 @Composable
 fun BannerArt(landscapeUrl: String?, posterUrl: String?, modifier: Modifier = Modifier, fallback: @Composable () -> Unit) {
@@ -119,8 +123,54 @@ fun BannerArt(landscapeUrl: String?, posterUrl: String?, modifier: Modifier = Mo
     }
 }
 
-private const val BACKDROP_W = 64
-private const val BACKDROP_H = 32
+private const val BACKDROP_W = 48
+private const val BACKDROP_H = 24
+
+/**
+ * [painter] (loaded) covering a [w]x[h] bitmap, centre-cropped without stretching, then blurred (3 box passes of radius 3 at that
+ * size, a few microseconds). Built once per loaded image; scaled up smoothly when drawn, so no block edges show at any card size.
+ */
+private fun blurredBackdrop(painter: Painter, density: Density, w: Int, h: Int): ImageBitmap {
+    val bmp = ImageBitmap(w, h)
+    val intrinsic = painter.intrinsicSize
+    val (dw, dh) = if (intrinsic.isSpecified && intrinsic.width > 0f && intrinsic.height > 0f) {
+        val scale = maxOf(w / intrinsic.width, h / intrinsic.height)
+        intrinsic.width * scale to intrinsic.height * scale
+    } else w.toFloat() to h.toFloat()
+    CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(bmp), Size(w.toFloat(), h.toFloat())) {
+        translate((w - dw) / 2f, (h - dh) / 2f) { with(painter) { draw(Size(dw, dh)) } }
+    }
+    val px = IntArray(w * h)
+    bmp.readPixels(px, 0, 0, w, h)
+    return android.graphics.Bitmap.createBitmap(boxBlur(px, w, h, radius = 3, passes = 3), w, h, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap()
+}
+
+/** Separable box blur of ARGB [px] ([w]x[h]), [passes] times, edges clamped. Returns a new array; the input is left alone. */
+internal fun boxBlur(px: IntArray, w: Int, h: Int, radius: Int, passes: Int): IntArray {
+    var src = px.copyOf()
+    var dst = IntArray(px.size)
+    val n = 2 * radius + 1
+    repeat(passes) {
+        for (horizontal in booleanArrayOf(true, false)) {
+            val lines = if (horizontal) h else w
+            val len = if (horizontal) w else h
+            for (line in 0 until lines) {
+                fun idx(i: Int) = (if (horizontal) line * w + i else i * w + line)
+                for (shift in intArrayOf(24, 16, 8, 0)) {
+                    var sum = 0
+                    for (k in -radius..radius) sum += (src[idx(k.coerceIn(0, len - 1))] ushr shift) and 0xFF
+                    for (i in 0 until len) {
+                        val d = idx(i)
+                        dst[d] = if (shift == 24) (sum / n) shl shift else dst[d] or ((sum / n) shl shift)
+                        sum += ((src[idx((i + radius + 1).coerceIn(0, len - 1))] ushr shift) and 0xFF) - ((src[idx((i - radius).coerceIn(0, len - 1))] ushr shift) and 0xFF)
+                    }
+                }
+            }
+            val t = src; src = dst; dst = t
+        }
+    }
+    return src
+}
 
 @Composable
 private fun PortraitOverBackdrop(posterUrl: String, modifier: Modifier, fallback: @Composable () -> Unit) {
@@ -133,18 +183,13 @@ private fun PortraitOverBackdrop(posterUrl: String, modifier: Modifier, fallback
         Box(modifier.fillMaxSize().testTag("art-gradient")) { fallback() }
         return
     }
-    val backdrop = remember(state is AsyncImagePainter.State.Success) {
-        if (state !is AsyncImagePainter.State.Success) null else ImageBitmap(BACKDROP_W, BACKDROP_H).also { bmp ->
-            CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(bmp), Size(BACKDROP_W.toFloat(), BACKDROP_H.toFloat())) {
-                with(painter) { draw(size) }
-            }
-        }
-    }
+    val loaded = state is AsyncImagePainter.State.Success
+    val backdrop = remember(posterUrl, loaded) { if (loaded) blurredBackdrop(painter, density, BACKDROP_W, BACKDROP_H) else null }
     Box(modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize().testTag("art-backdrop").drawBehind {
-                if (backdrop != null) drawImage(backdrop, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium)
-                drawRect(Color.Black.copy(alpha = 0.5f))
+                if (backdrop != null) drawImage(backdrop, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.High)
+                drawRect(Color.Black.copy(alpha = 0.55f))
             },
         )
         Image(painter, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().testTag("art-fit"))
