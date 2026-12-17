@@ -130,6 +130,30 @@ Battery set to Unrestricted, notifications allowed. Three real alerts at ALLU Ci
 
 Notes: after two crashes in a row Android ignored background broadcasts to the app until it was opened once. Follow-up notifications fired 6 times in 20 min for a show with ~400 free seats (released payment holds); kept as designed.
 
+## Measuring smoothness (bench build)
+
+The debug build runs unoptimised Compose and overstates jank, so measure on the `bench` build: R8 + resource shrinking like
+release, not debuggable, signed with the debug key (not the release key), package `app.seatcue.bench`, label "SeatCue bench".
+It installs next to `app.seatcue` and `app.seatcue.debug` and has no debug receiver.
+
+```
+./gradlew :app:installBench
+adb shell dumpsys gfxinfo app.seatcue.bench reset
+adb shell input tap <x> <y>        # e.g. the Home gear, wait ~2.5 s, then: adb shell input keyevent 4
+adb shell dumpsys gfxinfo app.seatcue.bench   # Janky frames %, 50th/90th/99th percentile
+```
+
+Target: janky frames <= 5%. Report the 90th/99th percentile. Use direct `adb shell input tap`, not tools that stall the UI thread.
+
+Results, 2026-12-17, Samsung SM-S948B, 3 runs each (janky %, 90th / 99th percentile ms):
+
+| Transition | debug | bench |
+|---|---|---|
+| Home -> Settings -> back | 6.8, 6.8, 5.4 %; p90 11-12; p99 53-65 | 3.8, 2.5, 3.9 %; p90 9; p99 20-22 |
+| City sheet open -> back | 4.0, 3.9, 2.6 %; p90 11-14; p99 17-150 | 4.0, 1.3, 2.6 %; p90 6-12; p99 12-113 |
+
+The occasional 100+ ms p99 is a single first-frame outlier (sheet first composition), present on both builds.
+
 ## Sharing with friends
 
 ### Build the APK

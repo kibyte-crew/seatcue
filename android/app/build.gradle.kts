@@ -54,6 +54,14 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
+        // Release-like (R8, not debuggable) build for smoothness measurements; signed with the debug key, installs next to the others.
+        create("bench") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".bench"
+            manifestPlaceholders["appLabel"] = "SeatCue bench"
+            matchingFallbacks += listOf("release")
+        }
     }
 
     compileOptions {

@@ -1,5 +1,5 @@
 #!/bin/bash
-# run.sh <flow> [--app app.seatcue.debug|app.seatcue]
+# run.sh <flow> [--app app.seatcue.debug|app.seatcue.bench|app.seatcue]
 # Runs flows/<flow>.yaml with Maestro (falls back to flows/<flow>.sh driven by adb.sh), writes screenshots to out/<flow>/,
 # then pair.sh builds the NN-<what>-vs-<mock>.png side-by-sides. See README.md.
 set -e

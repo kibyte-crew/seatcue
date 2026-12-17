@@ -16,7 +16,7 @@ guard(){
   [ "${E2E_ALLOW_ANY_APP:-}" = 1 ] && return 0
   local f; f=$(a shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus' | head -1)
   case "$f" in
-    *" app.seatcue.debug/"*|*" app.seatcue/"*) return 0;;
+    *" app.seatcue.debug/"*|*" app.seatcue.bench/"*|*" app.seatcue/"*) return 0;;
   esac
   echo "adb.sh: refusing $1: foreground is not app.seatcue(.debug) [${f:-no focus}]. Run 'adb.sh launch' or set E2E_ALLOW_ANY_APP=1." >&2; exit 1
 }
