@@ -108,4 +108,38 @@ class SeatLayoutApiTest {
         val s = SeatLayoutCodec.parse("A:A:A:1:N:0||1:R:A201+22").rows[0].seats[0]
         assertEquals(1, s.slot); assertEquals(22, s.number); assertEquals('2', s.status)
     }
+
+    @Test fun parsesZoneFormat() {
+        val l = layoutOf("seatlayout-AMBH-124032.decrypted.txt")
+        assertEquals(listOf("A", "B", "C", "D", "E"), l.rows.map { it.name })
+        assertEquals(listOf(false, true, true, true, true), l.rows.map { it.spacerBefore })
+        assertTrue(l.rows.none { it.name.isEmpty() })
+        val a = l.rows[0].seats
+        val first = a.first { !it.isGap }
+        assertEquals("A1", first.id)
+        assertEquals(a.indexOf(first) + 1, first.slot)
+        assertEquals('1', first.status)
+        assertEquals((1..10).map { "A$it" }, a.filter { !it.isGap }.map { it.id })
+    }
+
+    @Test fun zoneFormatSlotIsPhysicalColumn() {
+        val l = layoutOf("seatlayout-AMBH-123293.decrypted.txt")
+        for (row in l.rows) row.seats.forEachIndexed { i, s -> assertEquals("${row.name}${s.number}", i + 1, s.slot) }
+        assertEquals(6, l.rows.first { it.name == "A" }.seats.first { !it.isGap }.slot)
+        assertTrue(l.rows.map { it.category }.containsAll(listOf("A", "B", "C")))
+        assertEquals(mapOf("A" to "PLATINUM", "B" to "GOLD", "C" to "LOUNGERS"), l.categoryNames)
+    }
+
+    @Test fun parsesCinepolisZoneFormat() {
+        val l = layoutOf("seatlayout-CPMH-9894.decrypted.txt")
+        assertEquals(mapOf("A" to "VIP", "B" to "NORMAL"), l.categoryNames)
+        assertTrue(l.rows.flatMap { it.seats }.any { it.available })
+    }
+
+    @Test fun zoneGapToken() {
+        val seats = SeatLayoutCodec.parse("A:A:A:1:N:0||1:R:A000:A0+0:A1013+1").rows[0].seats
+        assertEquals(3, seats.size)
+        assertTrue(seats[0].isGap && seats[1].isGap)
+        assertEquals(3, seats[2].slot); assertEquals(1, seats[2].number); assertEquals('1', seats[2].status)
+    }
 }

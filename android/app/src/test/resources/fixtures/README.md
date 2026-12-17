@@ -20,6 +20,9 @@ Command: `node tools/capture-fixtures.js --city=hyderabad --venue=ALUC`
 | `seatlayout-PVHM-29308.decrypted.txt` | derived AES-CBC decryption of strData in seatlayout-PVHM-29308.json | 2435 |
 | `seatlayout-IGMH-90587.json` | POST https://services-in.bookmyshow.com/doTrans.aspx (same form as above, strVenueCode=IGMH&strParam1=90587; second seat-layout format, PVR/INOX) | 3909 |
 | `seatlayout-IGMH-90587.decrypted.txt` | derived AES-CBC decryption of strData in seatlayout-IGMH-90587.json | 2839 |
+| `seatlayout-AMBH-124032.decrypted.txt` | derived decrypted GETSEATLAYOUT layout: POST https://services-in.bookmyshow.com/doTrans.aspx (same form as above, strVenueCode=AMBH&strParam1=124032; third seat-layout format (zone), captured 2026-12-17) | 654 |
+| `seatlayout-AMBH-123293.decrypted.txt` | derived decrypted GETSEATLAYOUT layout: POST https://services-in.bookmyshow.com/doTrans.aspx (same form as above, strVenueCode=AMBH&strParam1=123293; third seat-layout format (zone), captured 2026-12-17) | 3351 |
+| `seatlayout-CPMH-9894.decrypted.txt` | derived decrypted GETSEATLAYOUT layout: POST https://services-in.bookmyshow.com/doTrans.aspx (same form as above, strVenueCode=CPMH&strParam1=9894; third seat-layout format (zone), captured 2026-12-17) | 2734 |
 | `movies-hyderabad.html` | GET https://in.bookmyshow.com/explore/movies-hyderabad | 109408 |
 | `upcoming-movies-hyderabad.html` | GET https://in.bookmyshow.com/explore/upcoming-movies-hyderabad | 81980 |
 

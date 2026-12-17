@@ -25,7 +25,7 @@ fun formBody(venueCode: String, sessionId: String): String =
 object SeatLayoutCodec {
     private val KEY = "kYp3s6v9y\$B&E)H+MbQeThWmZq4t7w!z".toByteArray(Charsets.UTF_8)
     private val IV = ByteArray(16)
-    private val SEAT = Regex("^([A-Za-z])(\\d)(\\d+)(?:\\+(\\d+))?$")
+    private val SEAT = Regex("^([A-Za-z])(\\d)(\\d*)(?:\\+(\\d+))?$")
 
     fun decrypt(base64: String): String {
         val decrypted = try {
@@ -78,7 +78,13 @@ object SeatLayoutCodec {
         return result
     }
 
-    /** Seat token: `A201+22` (category, status, slot, number) or `B101` (category, status, number; slot = column). */
+    /**
+     * Seat tokens, `<category letter><status digit>` followed by:
+     * - classic `+`: `A201+22` = 2-digit slot, then `+` and the seat number (slot is the stated one);
+     * - PVR/INOX: `B101` = seat number only (slot = token position + 1; `A000` / `A00` are gaps, number 0);
+     * - zone: `A1013+1` / `A10110+7` = 2-digit zone plus area-local column, `+`, seat number; gaps are `A0+0`.
+     *   The area-local column restarts per area, so slot = token position + 1 (the physical column).
+     */
     private fun parseRow(block: String): SeatRow {
         val fields = block.split(":")
         if (fields.size < 3) throw FatalBmsException("malformed row \"$block\"")
@@ -86,7 +92,8 @@ object SeatLayoutCodec {
         val seats = fields.drop(2).mapIndexed { column, f ->
             val m = SEAT.matchEntire(f) ?: throw FatalBmsException("malformed seat \"$f\" in row \"$name\"")
             val (letter, status, third, fourth) = m.destructured
-            val slotN = if (fourth.isEmpty()) column + 1 else third.toIntOrNull()
+            if (fourth.isEmpty() && third.isEmpty()) throw FatalBmsException("malformed seat \"$f\" in row \"$name\"")
+            val slotN = if (fourth.isNotEmpty() && third.length == 2) third.toIntOrNull() else column + 1
             val numberN = (if (fourth.isEmpty()) third else fourth).toIntOrNull()
             if (slotN == null || numberN == null) throw FatalBmsException("malformed seat \"$f\" in row \"$name\"")
             Seat(name, slotN, numberN, letter, status[0])
