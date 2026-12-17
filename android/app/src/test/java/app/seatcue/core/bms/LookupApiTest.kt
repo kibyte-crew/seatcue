@@ -372,4 +372,17 @@ class LookupApiTest {
         a.theatreFormats(t)
         assertEquals(2, hits.count { it.contains("byvenue") })
     }
+
+    @Test fun oldFormatCacheIsIgnored() = runBlocking {
+        serveFixtures()
+        val dir = tmp.newFolder()
+        val old = java.io.File(dir, "venue-ALUC.json")
+        old.writeText("""{"fetchedAt":$now,"formats":["SCREEN 1 RAW SCREEN FORMAT"]}""")
+        val formats = api(dir).theatreFormats(Theatre("ALUC", "x", "", listOf("20261216")))
+        assertTrue("fetched afresh", hits.any { it.contains("byvenue") })
+        assertFalse(formats.toString(), "SCREEN 1 RAW SCREEN FORMAT" in formats)
+        assertTrue("DOLBY CINEMA" in formats)
+        assertFalse("the old-name file is removed once the new one is written", old.exists())
+        assertTrue(java.io.File(dir, "venue-formats2-ALUC.json").exists())
+    }
 }

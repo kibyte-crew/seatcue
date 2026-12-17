@@ -383,6 +383,8 @@ class LookupApi(
     private class FormatsEntry(val fetchedAt: Long, val formats: Set<String>)
     private val formatsCache = ConcurrentHashMap<String, FormatsEntry>()
     private fun formatsFile(code: String) = cacheDir?.let { File(it, "venue-formats2-${code.uppercase()}.json") }
+    /** The cache file before screen names were stripped from formats; never read, removed once the new one is written. */
+    private fun oldFormatsFile(code: String) = cacheDir?.let { File(it, "venue-${code.uppercase()}.json") }
 
     private fun cachedFormats(code: String): Set<String>? {
         val entry = formatsCache[code] ?: formatsFile(code)?.let { f ->
@@ -405,6 +407,7 @@ class LookupApi(
                 put("fetchedAt", entry.fetchedAt)
                 put("formats", JsonArray(formats.map { JsonPrimitive(it) }))
             }.toString())
+            oldFormatsFile(code)?.delete()
         } catch (_: Exception) { /* the cache is best effort */ }
     }
 
