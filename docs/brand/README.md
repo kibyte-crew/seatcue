@@ -19,4 +19,4 @@ A **magnifying glass with an armchair in the lens**: "SeatCue searches for your 
 "SeatCue", Manrope ExtraBold (800), letter-spacing −0.5 to −1 at display sizes, set to the right of the mark. Use dark `#141817` on light and `#E6EEEB` on dark.
 
 ## Credits
-The armchair glyph is Lucide Extended "armchair-filled", under the ISC licence. Credit it in About & licences and in the site footer: "Armchair icon from Lucide (ISC)".
+The armchair glyph is Lucide Extended "armchair-filled" by Applifted (https://github.com/applifted/lucide-extended), under the ISC licence. ISC requires its copyright and permission notice to ship with every copy, not a visible credit: keep `LICENSE-lucide-extended.txt` next to the brand files (also in `site/assets/brand/`), and show the notice in the app's About & licences screen. The website links its licences from the privacy page; no footer credit is needed.
