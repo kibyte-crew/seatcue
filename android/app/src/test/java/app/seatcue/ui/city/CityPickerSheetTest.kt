@@ -4,7 +4,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +14,7 @@ import app.seatcue.data.Appearance
 import app.seatcue.testutil.SeatCueTestRunner
 import app.seatcue.ui.theme.SeatCueTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 @RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34])
 class CityPickerSheetTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = androidx.compose.ui.test.junit4.createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private val hyd = City("Hyderabad", "hyderabad", "HYD")
     private val blr = City("Bengaluru", "bengaluru", "BANG")
@@ -86,5 +86,20 @@ class CityPickerSheetTest {
     @Test fun emptyListSaysSo() {
         show(CityListState.Ready(emptyList()), current = null)
         rule.onNodeWithTag("city-empty").assertExists()
+    }
+
+    @Test fun backStaysConsumedDuringTheCloseSlide() {
+        var dismissed = 0
+        rule.setContent { SeatCueTheme(Appearance()) { CityPickerSheet(hyd, CityListState.Ready(listOf(hyd)), {}, {}, { dismissed++ }) } }
+        rule.mainClock.advanceTimeBy(500)
+        val dispatcher = rule.activity.onBackPressedDispatcher
+        rule.runOnUiThread { dispatcher.onBackPressed() }
+        rule.mainClock.autoAdvance = false
+        rule.mainClock.advanceTimeBy(100)   // mid-slide
+        assertEquals(0, dismissed)
+        assertTrue("Back must still be consumed by the sheet while it slides out", dispatcher.hasEnabledCallbacks())
+        rule.mainClock.autoAdvance = true
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals(1, dismissed)
     }
 }

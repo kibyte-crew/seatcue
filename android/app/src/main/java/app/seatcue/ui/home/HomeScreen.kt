@@ -28,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -282,13 +281,14 @@ private fun RiskPill(issues: List<String>, onOpenSetup: () -> Unit) {
     val label = if (issues.size == 1) issues[0] else "${issues.size} setup issues"
     // The touch target is 48 dp tall; the capsule inside it is ~36 dp.
     Box(
-        Modifier.fillMaxWidth().padding(bottom = 4.dp).minimumInteractiveComponentSize().testTag("risk-banner"),
+        Modifier.fillMaxWidth().padding(bottom = 4.dp).testTag("risk-banner").heightIn(min = 48.dp)
+            .clickable(role = Role.Button, onClickLabel = "Fix setup issue", onClick = onOpenSetup),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier.shadow(10.dp, CircleShape, ambientColor = Amber.copy(alpha = 0.12f), spotColor = Amber.copy(alpha = 0.12f))
                 .background(Color.Black, CircleShape).border(1.dp, Amber.copy(alpha = 0.25f), CircleShape).clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onOpenSetup).heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+                .heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.padding(horizontal = 4.dp).size(8.dp).drawBehind { drawCircle(Amber.copy(alpha = 0.2f), radius = size.width / 2 + 4.dp.toPx()) }.background(Amber, CircleShape))

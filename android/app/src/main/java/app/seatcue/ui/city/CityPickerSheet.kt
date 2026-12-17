@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.layout.onSizeChanged
@@ -97,9 +98,9 @@ fun CityPickerSheet(
         closing = true
         scope.launch { hidden.animateTo(1f, tween(250, easing = FastOutLinearInEasing)); after() }
     }
-    BackHandler(enabled = visible && !closing) { close(onDismiss) }
+    BackHandler(enabled = visible) { close(onDismiss) }   // stays enabled (and consumes Back) during the close slide
 
-    Box(Modifier.fillMaxSize().then(if (visible) Modifier else Modifier.clearAndSetSemantics { })) {
+    Box(Modifier.fillMaxSize().then(if (visible) Modifier else Modifier.clearAndSetSemantics { }.focusProperties { canFocus = false })) {
         Box(
             Modifier.fillMaxSize().graphicsLayer { alpha = 1f - hidden.value }.background(Color.Black.copy(alpha = 0.32f))
                 .then(if (visible) Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close(onDismiss) } else Modifier),

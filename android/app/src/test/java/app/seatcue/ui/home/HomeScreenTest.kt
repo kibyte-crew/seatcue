@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import app.seatcue.core.bms.City
 import app.seatcue.core.model.AlertStatus
 import app.seatcue.ui.city.CityListState
@@ -212,6 +213,13 @@ class HomeScreenTest {
     @Test fun twoIssuesCollapseToACount() {
         show(buildHomeState(listOf(alertView(1)), true, NOW, listOf("Battery restricted", "Notifications off")))
         rule.onNodeWithText("2 setup issues").assertExists()
+    }
+
+    @Test fun riskPillTouchTargetIsAtLeast48dp() {
+        show(buildHomeState(listOf(alertView(1)), true, NOW, listOf("Battery restricted")))
+        val node = rule.onNodeWithTag("risk-banner")
+        node.assert(hasClickAction())
+        assertTrue("height ${node.getUnclippedBoundsInRoot().let { it.bottom - it.top }}", node.getUnclippedBoundsInRoot().let { it.bottom - it.top } >= 48.dp)
     }
 
     @Test fun riskPillOpensSetup() {
