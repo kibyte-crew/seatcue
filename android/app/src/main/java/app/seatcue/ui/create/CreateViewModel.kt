@@ -708,13 +708,15 @@ class CreateViewModel(
 
     /**
      * The map arrived (or did not). Rows / Centre / category flags picked while there was no map become the marked area now: with a map
-     * the chips are marks, and a flag the chips cannot show would be a hidden part of the alert.
+     * the chips are marks, and a flag the chips cannot show would be a hidden part of the alert. Flags that match no seat of this map stay flags:
+     * an empty marked set would mean "any seat", an alert that rings for seats the user did not ask for.
      */
     private fun CreateState.withLayout(layout: SeatLayout?, soldOut: Boolean): CreateState {
         val s = copy(layout = layout, layoutLoading = false, layoutFailed = layout == null && !soldOut, layoutSoldOut = soldOut)
         val d = draft
         if (layout == null || (!d.centre && d.rows == null && d.category == null)) return s
         val area = SeatSelection.areaOfFlags(layout, d.rows, d.centre, d.category, d.includeAccessible)
+        if (area.isEmpty()) return s
         return s.copy(draft = d.withMarks(area))
     }
 

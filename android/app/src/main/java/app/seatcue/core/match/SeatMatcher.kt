@@ -44,8 +44,12 @@ fun rowZone(layout: SeatLayout, seat: Seat): RowZone {
  * or a taken seat between them breaks adjacency.
  *
  * Candidates ([candidates]): free seats ([Seat.available]) that satisfy every constraint that is set (AND):
- *  - `rows`: inclusive range resolved by the position of the two row names in the layout (either order), never by
- *    alphabet. A bound that is not a row of this layout leaves no allowed rows, so nothing matches.
+ *  - `rows`: inclusive range. A bound is a row name; when both bounds are names of rows of this layout the range is resolved by the position
+ *    of the two rows in the layout (either order), never by alphabet. A bound that is no row's name but the letter ([SeatRow.label]) of
+ *    some rows (a hall that restarts its row letters per class names them "Area · C", while a range made without a seat map holds plain
+ *    letters) is a letter, and a range with such a bound is a letter range: every row, of every class, whose single-letter label lies
+ *    between the two letters (either order; a bound that is a row's name stands for that row's letter). A bound that is neither a row's
+ *    name nor a row's label leaves no allowed rows, so nothing matches.
  *  - `centre`: the seat's midpoint lies in the middle half of its row's non-gap column span, bounds inclusive.
  *    The span runs from the first to the last non-gap column (aisles inside it count, leading and trailing gap
  *    entries do not). With `p` the seat's offset in the span and `w` the span width, a seat is centre when
@@ -147,7 +151,7 @@ object SeatMatcher {
         require(pref.count in 1..MAX_COUNT) { "seat count must be 1..$MAX_COUNT, got ${pref.count}" }
         val rows = layout.rows
         val picked = pref.pickedSeatIds
-        val allowed = if (picked != null) rows.indices else allowedRows(rows, pref.rows) ?: IntRange.EMPTY
+        val allowed = if (picked != null) rows.indices.toList() else allowedRows(rows, pref.rows).orEmpty()
         val category = if (picked == null) pref.category?.trim()?.takeIf { it.isNotEmpty() } else null
         val centreOnly = picked == null && pref.centre
 
@@ -169,17 +173,24 @@ object SeatMatcher {
             }
             perRow += RowCandidates(r, first, last, candidate)
         }
-        return Qualifying(if (allowed.isEmpty()) 0 else allowed.first + allowed.last, perRow)
+        return Qualifying(if (allowed.isEmpty()) 0 else allowed.first() + allowed.last(), perRow)
     }
 
-    /** Positions of the allowed rows, or null when a bound of the range is not a row of this layout. */
-    private fun allowedRows(rows: List<SeatRow>, range: RowRange?): IntRange? {
-        if (range == null) return rows.indices
+    /** Positions of the allowed rows in layout order, or null when a bound of the range is neither a row's name nor the letter of some row (see the class doc). */
+    private fun allowedRows(rows: List<SeatRow>, range: RowRange?): List<Int>? {
+        if (range == null) return rows.indices.toList()
         val from = rows.indexOfFirst { it.name == range.from }
         val to = rows.indexOfFirst { it.name == range.to }
-        if (from < 0 || to < 0) return null
-        return minOf(from, to)..maxOf(from, to)
+        if (from >= 0 && to >= 0) return (minOf(from, to)..maxOf(from, to)).toList()
+        val a = boundLetter(rows, from, range.from) ?: return null
+        val b = boundLetter(rows, to, range.to) ?: return null
+        val letters = minOf(a, b)..maxOf(a, b)
+        return rows.indices.filter { r -> rows[r].label.singleOrNull()?.let { it in letters } == true }
     }
+
+    /** The letter a bound stands for: that of the row it names ([index] >= 0), else the bound itself when it is the label of some row; null when it is neither. */
+    private fun boundLetter(rows: List<SeatRow>, index: Int, bound: String): Char? =
+        if (index >= 0) rows[index].label.singleOrNull() else bound.singleOrNull()?.takeIf { rows.any { r -> r.label == bound } }
 
     /** [offset] is the seat's 0-based offset from the first non-gap column of a span [width] columns wide. */
     private fun inMiddleHalf(offset: Int, width: Int) = 4 * offset + 2 in width..3 * width

@@ -92,7 +92,7 @@ object SeatSelection {
         return names.filter { it.isNotBlank() && it.trim() != "-" }.map { CategoryChip(it, presetCategory(layout, it, includeAccessible).size) }.filter { it.seats > 0 }
     }
 
-    /** The letters the row range slider can reach: the layout's single-letter rows whose name is that letter (a row renamed "Area · A" is no slider stop, its range would not resolve), sorted; A to Z without a layout. */
+    /** The letters the row range slider can reach: the layout's single-letter rows whose name is that letter (a row renamed "Area · A" is no slider stop: its letter stands for the rows of every class, not for that one), sorted; A to Z without a layout. */
     fun rowLetters(layout: SeatLayout?): List<Char> =
         if (layout == null) ('A'..'Z').toList() else layout.rows.filter { it.label == it.name }.mapNotNull { rowLabel(it)?.singleOrNull() }.distinct().sorted()
 

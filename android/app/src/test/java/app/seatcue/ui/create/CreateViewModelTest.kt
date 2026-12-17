@@ -997,6 +997,35 @@ class CreateViewModelTest {
         assertEquals(SeatPreset.Rows("G", "K"), vm.selectedPreset())
     }
 
+    private val brkhLayout get() = SeatLayoutCodec.parse(javaClass.getResource("/fixtures/seatlayout-BRKH-12864.decrypted.txt")!!.readText().trimEnd('\n', '\r'))
+
+    @Test fun lettersPickedWithoutAMapBecomeEveryClassesRowsWhenTheMapArrives() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { layout = brkhLayout }   // letters restart per class: rows are "Maharaja Circle · C" and so on
+        val vm = vm(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        vm.applyPreset(SeatPreset.Rows("C", "E"))           // picked while "Any matching show": plain letters
+        vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next()
+        val expected = b.layout.rows.filter { it.label in setOf("C", "D", "E") }.flatMap { r -> r.seats.filter { !it.isGap }.map { it.id } }.toSet()
+        assertEquals(278, expected.size)
+        assertEquals("rows C-E of every class, not an empty set (= any seat)", expected, vm.marked)
+        assertNull(vm.draft.rows)
+        assertEquals(expected, vm.pref().pickedSeatIds)
+    }
+
+    @Test fun aRangeThatResolvesNothingStaysARangeWhenTheMapArrives() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { layout = alucLayout }   // rows A..S
+        val vm = vm(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        vm.applyPreset(SeatPreset.Rows("U", "Z"))
+        vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next()
+        assertTrue("an empty marked set would mean any seat", vm.marked.isEmpty())
+        assertEquals(RowRange("U", "Z"), vm.draft.rows)
+        assertEquals(RowRange("U", "Z"), vm.pref().rows)
+        assertNull(vm.pref().pickedSeatIds)
+    }
+
     // ---- Review: seats that are open right now (design 5.4.1, "ring only on newly opened seats") ----
 
     private fun kotlinx.coroutines.test.TestScope.atReview(b: FakeBackend, vararg marks: String, needed: Int? = null, together: Boolean = false): CreateViewModel {

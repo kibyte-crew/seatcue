@@ -638,4 +638,85 @@ class SeatMatcherTest {
         val last = l.rows.last().seats.first { !it.isGap }
         assertEquals(RowZone.FRONT, rowZone(l, last))
     }
+
+    // ---- Rows given as letters at halls that restart the letters per class (final review 2 C2) ----
+
+    private fun parsed(file: String) = SeatLayoutCodec.parse(resource(file).trimEnd('\n', '\r'))
+    private fun everySeat(rows: RowRange) = SeatPreference(1, false, rows, false, null, null, true, includeAccessible = true)
+    private fun seatsOf(l: SeatLayout, rows: List<SeatRow>) = rows.flatMap { it.seats }.filter { !it.isGap }.map { it.id }.toSet()
+    private fun letterRows(l: SeatLayout, from: Char, to: Char) = l.rows.filter { r -> r.label.singleOrNull()?.let { it in from..to } == true }
+
+    @Test fun letterRangeMeansThoseRowsOfEveryClassAtBrkh() {
+        val l = parsed("seatlayout-BRKH-12864.decrypted.txt")
+        val rows = letterRows(l, 'C', 'E')
+        assertEquals(9, rows.size)   // C, D, E of Maharaja Circle, Dress Circle and First Class (Box has only A)
+        assertEquals(setOf("Maharaja Circle", "Dress Circle", "First Class"), rows.map { it.name.substringBefore(" · ") }.toSet())
+        val eligible = SeatMatcher.eligibleIds(l, everySeat(RowRange("C", "E")))
+        assertEquals(278, eligible.size)
+        assertEquals(seatsOf(l, rows), eligible)
+        assertEquals(eligible, SeatMatcher.eligibleIds(l, everySeat(RowRange("E", "C"))))   // either order
+    }
+
+    @Test fun letterRangeMeansThoseRowsOfEveryClassAtSrca() {
+        val l = parsed("seatlayout-SRCA-3045.decrypted.txt")
+        val rows = letterRows(l, 'C', 'E')
+        assertEquals(13, rows.size)   // two Box classes have C and D only; Balcony, Dress Circle and Second Class have C, D, E
+        val eligible = SeatMatcher.eligibleIds(l, everySeat(RowRange("C", "E")))
+        assertEquals(416, eligible.size)
+        assertEquals(seatsOf(l, rows), eligible)
+    }
+
+    @Test fun oneBoundByNameAndOneByLetterResolvesAsLetters() {
+        val l = parsed("seatlayout-BRKH-12864.decrypted.txt")
+        // "B" is a letter of renamed rows ("Maharaja Circle · B" ...), "H" the plain name of a unique row
+        val rows = letterRows(l, 'B', 'H')
+        assertEquals(16, rows.size)
+        val eligible = SeatMatcher.eligibleIds(l, everySeat(RowRange("B", "H")))
+        assertEquals(491, eligible.size)
+        assertEquals(seatsOf(l, rows), eligible)
+    }
+
+    @Test fun letterRangesAllowSeatsAtEveryRepeatedLetterHall() {
+        for (file in listOf("BRKH-12864", "SRCA-3045", "SRMO-27809", "CPHY-82466")) {
+            val l = parsed("seatlayout-$file.decrypted.txt")
+            for ((from, to) in listOf("A" to "C", "C" to "E", "B" to "H")) {
+                val expected = seatsOf(l, letterRows(l, from[0], to[0]))
+                assertTrue("$file $from-$to has rows", expected.isNotEmpty())
+                assertEquals("$file $from-$to", expected, SeatMatcher.eligibleIds(l, everySeat(RowRange(from, to))))
+                assertTrue("$file $from-$to", expected.containsAll(SeatMatcher.candidates(l, everySeat(RowRange(from, to))).map { it.id }))
+            }
+        }
+    }
+
+    @Test fun letterRangeChoosesOnlyFromItsRows() {
+        val l = parsed("seatlayout-BRKH-12864.decrypted.txt")
+        val rows = letterRows(l, 'C', 'E').map { it.name }.toSet()
+        val got = SeatMatcher.match(l, SeatPreference(2, true, RowRange("C", "E"), false, null, null, true))!!
+        assertEquals(2, got.size)
+        assertTrue(got.all { seat -> l.rows.first { it.name == seat.row }.name in rows })
+    }
+
+    @Test fun uniqueLetterHallsStayPositional() {
+        val l = fixture()   // ALUC: every row letter is unique, so the letters are the row names
+        val aluc = l.rows.map { it.name }
+        assertEquals(aluc, l.rows.map { it.label })
+        val c = aluc.indexOf("C"); val e = aluc.indexOf("E")
+        val expected = seatsOf(l, l.rows.subList(minOf(c, e), maxOf(c, e) + 1))
+        assertEquals(expected, SeatMatcher.eligibleIds(l, everySeat(RowRange("C", "E"))))
+        assertEquals(expected, SeatMatcher.eligibleIds(l, everySeat(RowRange("E", "C"))))
+    }
+
+    @Test fun bothBoundsByNameStayPositionalAtRepeatedLetterHalls() {
+        val l = parsed("seatlayout-BRKH-12864.decrypted.txt")
+        val names = l.rows.map { it.name }
+        val from = names.indexOf("Maharaja Circle · C"); val to = names.indexOf("Maharaja Circle · E")
+        assertEquals(seatsOf(l, l.rows.subList(from, to + 1)), SeatMatcher.eligibleIds(l, everySeat(RowRange("Maharaja Circle · C", "Maharaja Circle · E"))))
+    }
+
+    @Test fun aBoundThatIsNeitherANameNorALetterOfAnyRowAllowsNothing() {
+        val l = parsed("seatlayout-BRKH-12864.decrypted.txt")
+        assertTrue(SeatMatcher.eligibleIds(l, everySeat(RowRange("C", "Z"))).isEmpty())
+        assertTrue(SeatMatcher.eligibleIds(l, everySeat(RowRange("Z", "C"))).isEmpty())
+        assertTrue(SeatMatcher.match(l, SeatPreference(1, false, RowRange("C", "Z"), false, null, null, true)) == null)
+    }
 }

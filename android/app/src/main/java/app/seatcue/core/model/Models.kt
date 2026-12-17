@@ -23,7 +23,7 @@ data class VenueDay(val venueCode: String, val venueName: String, val date: Stri
                    val openDates: List<String> = emptyList())
 
 /** Persisted as JSON: every new field must have a default. */
-@Serializable data class RowRange(val from: String, val to: String)   // row names; resolved by layout order (ruling R2)
+@Serializable data class RowRange(val from: String, val to: String)   // row names, resolved by layout order (ruling R2), or row letters (see SeatMatcher)
 /** Persisted as JSON: every new field must have a default. */
 @Serializable data class TimeWindow(@Serializable(with = LocalTimeSerializer::class) val from: java.time.LocalTime?,
                       @Serializable(with = LocalTimeSerializer::class) val to: java.time.LocalTime?)
