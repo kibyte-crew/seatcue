@@ -65,4 +65,19 @@ ok "alarm.sh runs on a .debug build" '[ $RC -eq 0 ] && logged "DEBUG_ALARM"'
 ok "...its cleanup force-stops \$APP" 'logged "force-stop app\.seatcue\.debug\$"'
 ok "...and never the real app" '! logged "force-stop app\.seatcue\$"'
 
+# flows/create.sh: the coming weekend's dates (weekend.py), and when the second day is behind "More dates" (the 8th date on screen)
+for offset in 0 1 2 3 4 5 6; do
+  today=$(python3 -c "import datetime as d;print(d.date(2026,12,14)+d.timedelta($offset))")   # a Monday, then the days after it
+  out=$(python3 "$HERE/weekend.py" "$today" 2>&1)
+  ok "weekend.py $today ($(python3 -c "import datetime as d;print(d.date.fromisoformat('$today').strftime('%A'))")): '$out'" 'python3 - "$today" "$out" <<PY
+import sys,datetime as d
+t=d.date.fromisoformat(sys.argv[1]); sat,sun,more=sys.argv[2].split()
+sat=d.date.fromisoformat(sat); sun=d.date.fromisoformat(sun)
+assert sat.weekday()==5 and 0<=(sat-t).days<=6, "first is the coming Saturday (today if it is one)"
+assert sun==sat+d.timedelta(1), "second is the Sunday after it"
+assert more==("1" if (sun-t).days>=7 else "0") and (more=="1")==(t.weekday()==6), "More dates is needed exactly when the Sunday is the 8th date: only on a Sunday"
+PY'
+done
+bash -n "$HERE/flows/create.sh" && ok "flows/create.sh parses" true
+
 [ $FAILS -eq 0 ] && echo "all guard checks passed" || { echo "$FAILS guard check(s) failed"; exit 1; }

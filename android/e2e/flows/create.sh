@@ -79,8 +79,10 @@ if [ -n "$FITTED" ]; then "$A" shot 02c-format-fit@create2-theatres; echo "forma
 else echo "SKIP format-fit: ticked theatres share all formats"; fi
 tapsc format-any; sleep 0.8
 tapsc format-0; sleep 1
-SAT=$(python3 -c 'import datetime as d;t=d.datetime.now(d.timezone(d.timedelta(hours=5,minutes=30))).date();s=t+d.timedelta((5-t.weekday())%7);print(s,s+d.timedelta(1))')
-for D in $SAT; do tapsc "date-$D"; sleep 0.6; done
+# The coming weekend. On a Sunday its second day is the 8th date, behind "More dates" (weekend.py says so): open that first.
+read -r SAT SUN NEEDMORE < <(python3 "$H/weekend.py")
+if [ "$NEEDMORE" = 1 ]; then tapsc dates-more nocheck; sleep 1; fi
+for D in $SAT $SUN; do tapsc "date-$D"; sleep 0.6; done
 tapsc time-evening; sleep 1
 for _ in 1 2 3 4 5 6; do "$A" swipe 700 1000 700 2300 250; done; sleep 0.8   # back to the top so the shot lines up with the mock
 # Each chip was verified selected right after its tap (above). Fail loudly if the top of the page is not the mock's state: two ticked theatre rows and Next enabled.
@@ -220,7 +222,7 @@ if not t or not t[0].startswith("Alert me when"): print("FLOW STATE WRONG: revie
 "$A" shot 05-review@create5-review
 for _ in 1 2 3; do "$A" back; sleep 1.5; done
 need step-theatres
-tapsc dates-more nocheck; sleep 1
+if [ "$NEEDMORE" != 1 ]; then tapsc dates-more nocheck; sleep 1; fi   # on a Sunday the list is already open: a date past the first week starts it expanded
 "$A" shot 10-more-dates
 # More chains ticked, to see their logos in the rows (not a mock state).
 for _ in 1 2 3 4 5 6; do "$A" swipe 700 1000 700 2300 250; done; sleep 0.8

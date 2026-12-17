@@ -10,7 +10,7 @@ android/e2e/run.sh smoke --app app.seatcue.bench # the bench (release-like) app
 **The owner's real app (`app.seatcue`) is never driven.** `run.sh` and `adb.sh` refuse `APP=app.seatcue` (exit 1 / 2, nothing sent to the
 phone) unless `E2E_REAL_APP=1` is set on purpose; even then `launch` and `run.sh` print a loud warning, because they force-stop and restart the
 real app. `flows/alarm.sh` is stricter: it rings an alarm, so it only runs on a `*.debug` build, with no override, and its cleanup force-stops
-only `$APP`. `bash android/e2e/guards-test.sh` checks these rules with a fake adb (no phone needed).
+only `$APP`. `bash android/e2e/guards-test.sh` checks these rules with a fake adb, and the weekend dates `flows/create.sh` ticks (`weekend.py`), without a phone.
 
 Needs the debug app installed (`cd android && ./gradlew :app:installDebug`), the phone unlocked and connected, Maestro
 (`/opt/homebrew/bin/maestro`, run with Java 17 from `/opt/homebrew/opt/openjdk@17`; `run.sh` sets that) and ffmpeg.
