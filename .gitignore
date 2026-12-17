@@ -6,3 +6,6 @@ config.json
 formats.json
 .superpowers/
 .claude/worktrees/
+
+# Design history, plans and mocks stay local; the repo ships docs/SPEC.md only
+docs/design/
