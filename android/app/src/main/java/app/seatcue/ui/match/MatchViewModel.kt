@@ -40,7 +40,7 @@ import java.util.Locale
  * The one line under the seat map. [head] is the whole line unless seats of the last match were taken since ([takenSeats], taken
  * [takenAt] ms ago: the match time, as that is when they were last known free). The screen rolls the seconds of that age.
  */
-data class Freshness(val head: String, val takenSeats: List<String> = emptyList(), val takenAt: Long? = null, val failed: Boolean = false) {
+data class Freshness(val head: String, val takenSeats: List<String> = emptyList(), val takenAt: Long? = null, val failed: Boolean = false, val retrying: Boolean = false) {
     fun text(now: Long): String = if (takenSeats.isEmpty() || takenAt == null) head else "$head · ${takenPart()} ${relativeAgo(takenAt, now)}"
     fun takenPart(): String = takenSeats.joinToString(", ") + if (takenSeats.size == 1) " was taken" else " were taken"
 }
@@ -73,7 +73,7 @@ fun orderSeatIds(ids: Collection<String>, layout: SeatLayout?): List<String> {
     return rows.flatMap { r -> byRow.getValue(r).sortedBy(::numberOf) }
 }
 
-private class Good(val layout: SeatLayout, val matched: Set<String>, val taken: List<String>)
+private class Good(val layout: SeatLayout, val matched: Set<String>, val taken: List<String>, val at: Long)
 private class Check(val good: Good? = null, val error: String? = null)
 
 /** Debug builds set this (src/debug) to give their own stored alert a seat layout without the network; null in every other build, so Match always fetches the live layout. */
@@ -93,13 +93,15 @@ class MatchViewModel(
     private var alert: AlertView? = null
     private val selected = MutableStateFlow<String?>(null)
     private val checks = MutableStateFlow<Map<String, Check>>(emptyMap())
+    /** The show whose re-check is running now (with a token, so a cancelled check cannot clear its successor), so a failed card can show progress and a second Retry cannot restart it. */
+    private val inFlight = MutableStateFlow<Pair<String, Any>?>(null)
     private var job: Job? = null
 
     val poster = MutableStateFlow<String?>(null)
 
     val state: StateFlow<MatchState> =
-        combine(alerts.onEach { list -> alert = list.firstOrNull { it.id == alertId } }, selected, checks) { list, key, done ->
-            build(list.firstOrNull { it.id == alertId }, key, done)
+        combine(alerts.onEach { list -> alert = list.firstOrNull { it.id == alertId } }, selected, checks, inFlight) { list, key, done, running ->
+            build(list.firstOrNull { it.id == alertId }, key, done, running)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, MatchState.Loading)
 
     init {
@@ -133,18 +135,20 @@ class MatchViewModel(
     /** Re-check the displayed show again (the "Retry" in the amber card after a failed re-check). */
     fun retry() {
         val a = alert ?: return
-        displayed(a, selected.value)?.let(::recheck)
+        displayed(a, selected.value)?.takeIf { showKey(it.show) != inFlight.value?.first }?.let(::recheck)
     }
 
     private fun recheck(w: WatchedShowState) {
         val key = showKey(w.show)
         job?.cancel()
+        val token = Any()
+        inFlight.value = key to token
         job = viewModelScope.launch {
             val before = checks.value[key]?.good
             val result = try {
                 val layout = layoutFor(w.show)
                 val free = w.told().filter { id -> layout.rows.any { r -> r.seats.any { it.id == id && it.available } } }
-                Check(Good(layout, free.toSet(), w.told() - free.toSet()))
+                Check(Good(layout, free.toSet(), w.told() - free.toSet(), now()))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -152,10 +156,10 @@ class MatchViewModel(
                 Check(before, e.message ?: e::class.java.simpleName)
             }
             checks.value = checks.value + (key to result)
-        }
+        }.also { j -> j.invokeOnCompletion { if (inFlight.value?.second === token) inFlight.value = null } }
     }
 
-    private fun build(a: AlertView?, key: String?, done: Map<String, Check>): MatchState {
+    private fun build(a: AlertView?, key: String?, done: Map<String, Check>, running: Pair<String, Any>?): MatchState {
         if (a == null) return MatchState(null, null, emptySet(), "")
         val ws = matchedShows(a)
         val w = displayed(a, key)
@@ -168,8 +172,9 @@ class MatchViewModel(
             check == null -> Freshness("Re-checking…")
             check.error != null -> {
                 val seen = orderSeatIds(matched, good?.layout)
-                val at = w.toldAt()?.let { " at " + TIME.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) }.orEmpty()
-                Freshness("Couldn't re-check just now" + if (seen.isEmpty()) "" else ". Last seen free: ${seen.joinToString(", ")}$at", failed = true)
+                // The time is of the last re-check that worked in this session, else of the notification.
+                val at = (good?.at ?: w.toldAt())?.let { " at " + TIME.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) }.orEmpty()
+                Freshness("Couldn't re-check just now" + if (seen.isEmpty()) "" else ". Last seen free: ${seen.joinToString(", ")}$at", failed = true, retrying = showKey(w.show) == running?.first)
             }
             else -> {
                 val free = orderSeatIds(matched, good?.layout)

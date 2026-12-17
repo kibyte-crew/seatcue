@@ -9,7 +9,6 @@ H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
 ADB=${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}; SERIAL=${SERIAL:-adb-RZGL11T2CLX-5xmNgf._adb-tls-connect._tcp}
 APP=${APP:-app.seatcue.debug}
 a(){ "$ADB" -s "$SERIAL" "$@"; }
-service_up(){ a shell dumpsys activity services "$APP" 2>/dev/null | grep -q "AlarmService"; }
 
 # Fail before ringing anything if the alarm screen could not show: without this permission the ring runs with no screen to dismiss it.
 fsi=$(a shell appops get "$APP" USE_FULL_SCREEN_INTENT 2>/dev/null | tr -d '\r')
@@ -21,13 +20,21 @@ case "$fsi" in
 esac
 
 cleanup(){
-  local rc=$?
+  local rc=$? out
   trap - EXIT
   "$A" tapt "Dismiss · stop ringing" >/dev/null 2>&1 || true
   sleep 1
-  # No alarm screen may have appeared (or the tap missed): stopping the app stops the service, the sound and the notification.
-  if service_up; then a shell am force-stop "$APP" >/dev/null 2>&1 || true; sleep 1; fi
-  if service_up; then echo "alarm.sh: AlarmService is STILL running; stop it with: $ADB -s $SERIAL shell am force-stop $APP" >&2; rc=1; fi
+  # Always stop the app (that ends the service, the sound and the notification), whether or not an alarm screen ever appeared.
+  a shell am force-stop "$APP" >/dev/null 2>&1 || true
+  sleep 1
+  # Then check. If adb itself fails the state is UNKNOWN, never "stopped".
+  if out=$(a shell dumpsys activity services "$APP" 2>/dev/null); then
+    if printf '%s' "$out" | grep -q "AlarmService"; then
+      echo "alarm.sh: AlarmService is STILL running; stop it with: $ADB -s $SERIAL shell am force-stop $APP" >&2; rc=1
+    fi
+  else
+    echo "alarm.sh: !!! Could not confirm the ring stopped — check the phone and stop it manually !!!" >&2; rc=1
+  fi
   echo "alarm.sh: the phone screen was turned off for this flow; unlock it now." >&2
   exit $rc
 }
@@ -52,5 +59,5 @@ if a shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus' | grep -q "$APP/
   "$A" shot 02-match@match
   "$A" back; sleep 1
 else
-  echo "alarm.sh: Match is not in front (phone still locked), so no 02-match shot. Unlock, then: run.sh-less check with adb.sh launch / the seatcue://match link." >&2
+  echo "alarm.sh: Match is not in front (phone still locked), so no 02-match shot. Unlock the phone, then open the app (adb.sh launch) to look at Match." >&2
 fi

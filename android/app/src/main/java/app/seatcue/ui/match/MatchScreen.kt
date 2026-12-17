@@ -222,7 +222,8 @@ private fun Freshness(line: Freshness, now: Long, onRetry: () -> Unit) {
             .padding(horizontal = 13.7.dp, vertical = 9.dp),
     ) {
         Text(line.text(now), color = colour, fontSize = 13.7.sp)
-        if (line.failed) Text(
+        if (line.retrying) Text("Re-checking…", Modifier.testTag("retrying").padding(vertical = 6.dp), color = colour, fontSize = 13.7.sp, fontWeight = FontWeight.Bold)
+        else if (line.failed) Text(
             "Retry", Modifier.testTag("retry").clickable(role = Role.Button, onClick = onRetry).padding(top = 6.dp, bottom = 6.dp, end = 12.dp),
             color = colour, fontSize = 13.7.sp, fontWeight = FontWeight.Bold,
         )

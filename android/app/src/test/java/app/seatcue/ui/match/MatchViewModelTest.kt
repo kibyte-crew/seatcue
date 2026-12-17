@@ -116,6 +116,32 @@ class MatchViewModelTest {
         assertNotNull(v.state.value.layout)
     }
 
+    @Test fun retryShowsProgress() {
+        var fail = true
+        var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        var asked = 0
+        val v = vm(alertOf(matched)) { asked++; gate?.await(); if (fail) throw java.io.IOException("offline") else layout() }
+        assertTrue(v.state.value.line.failed); assertFalse(v.state.value.line.retrying)
+        gate = kotlinx.coroutines.CompletableDeferred(); fail = false
+        v.retry()
+        assertTrue(v.state.value.line.retrying)
+        v.retry(); v.retry()                       // taps while it runs do not start another check
+        assertEquals(2, asked)
+        gate.complete(Unit)
+        assertFalse(v.state.value.line.retrying); assertFalse(v.state.value.line.failed)
+    }
+
+    @Test fun lastSeenTimeFollowsLatestSuccess() {
+        var clock = NOW
+        var fail = false
+        val v = MatchViewModel(5, MutableStateFlow(listOf(alertOf(matched))), { if (fail) throw java.io.IOException("offline") else layout() }, posterFor = { null }, now = { clock })
+        clock = NOW + 3_600_000; fail = false; v.retry()      // a re-check that works, an hour later
+        clock = NOW + 7_200_000; fail = true; v.retry()       // then one that fails
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH)
+        fun at(ms: Long) = fmt.format(java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()))
+        assertTrue(v.state.value.freshness, v.state.value.freshness.endsWith(" at " + at(NOW + 3_600_000)))
+    }
+
     @Test fun serverTextGoesToTheLogOnly() {
         val logged = mutableListOf<String>()
         val v = MatchViewModel(5, MutableStateFlow(listOf(alertOf(matched))), { throw java.io.IOException("BookMyShow reported failure (#-1500)") }, posterFor = { null }, now = { NOW }, log = { logged += it })

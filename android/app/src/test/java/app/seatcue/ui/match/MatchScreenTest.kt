@@ -120,6 +120,12 @@ class MatchScreenTest {
         assertEquals(1, retried)
     }
 
+    @Test fun retryShowsProgress() {
+        show(failed.copy(line = failed.line.copy(retrying = true)))
+        compose.onNodeWithText("Re-checking…").assertExists()
+        compose.onNodeWithText("Retry").assertDoesNotExist()
+    }
+
     @Test fun noRetryWhenTheCheckWorked() {
         show()
         compose.onNodeWithText("Retry").assertDoesNotExist()
