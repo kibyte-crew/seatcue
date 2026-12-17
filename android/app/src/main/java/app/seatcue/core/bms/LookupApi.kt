@@ -382,7 +382,7 @@ class LookupApi(
 
     private class FormatsEntry(val fetchedAt: Long, val formats: Set<String>)
     private val formatsCache = ConcurrentHashMap<String, FormatsEntry>()
-    private fun formatsFile(code: String) = cacheDir?.let { File(it, "venue-${code.uppercase()}.json") }
+    private fun formatsFile(code: String) = cacheDir?.let { File(it, "venue-formats2-${code.uppercase()}.json") }
 
     private fun cachedFormats(code: String): Set<String>? {
         val entry = formatsCache[code] ?: formatsFile(code)?.let { f ->
