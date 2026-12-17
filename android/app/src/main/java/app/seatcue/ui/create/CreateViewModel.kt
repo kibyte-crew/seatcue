@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.seatcue.AppGraph
 import app.seatcue.appGraph
 import app.seatcue.core.bms.City
+import app.seatcue.core.bms.DEFAULT_VENUE_LOGO
 import app.seatcue.core.bms.Edition
 import app.seatcue.core.bms.Listings
 import app.seatcue.core.bms.Movie
@@ -135,6 +136,8 @@ data class CreateState(
     val posters: Map<String, String?> = emptyMap(),
     val searchResults: List<Movie>? = null, val searching: Boolean = false, val queryError: String? = null,
     val editionLanguages: List<String> = emptyList(), val releaseDate: LocalDate? = null,
+    /** Venue code -> chain logo URL, filled after a movie is chosen. */
+    val venueLogos: Map<String, String> = emptyMap(),
     val theatres: List<Theatre> = emptyList(), val theatresLoading: Boolean = true,
     val theatresFromSearch: Boolean = false, val theatresFailed: Boolean = false, val theatreQuery: String = "",
     val formats: Map<String, TheatreFormats> = emptyMap(),
@@ -146,6 +149,8 @@ data class CreateState(
     val cityError: String? = null, val cityChanging: Boolean = false,
     val saving: Boolean = false, val saved: Boolean = false, val saveFailed: Boolean = false,
 ) {
+    fun logoFor(venueCode: String): String = venueLogos[venueCode] ?: DEFAULT_VENUE_LOGO
+
     /** Format chips from the selected theatres whose formats are known (spec 5.7). Each chip's count is "N of [draft.theatres].size". */
     val formatChips: List<FormatChip>
         get() = FormatChips.build(
@@ -179,6 +184,8 @@ interface CreateBackend {
     suspend fun searchMovies(city: City, text: String): List<Movie>
     suspend fun movieDetails(city: City, eventCode: String): MovieDetails
     suspend fun editions(city: City, eventCode: String): List<Edition>
+    suspend fun cities(): List<City>
+    suspend fun venueLogos(city: City, eventCode: String): Map<String, String>
     suspend fun theatres(city: City): TheatreList
     suspend fun resolveCity(name: String): City
     suspend fun setDefaultCity(city: City)
@@ -196,6 +203,8 @@ class GraphBackend(private val graph: AppGraph, private val context: Context) : 
     override suspend fun searchMovies(city: City, text: String) = graph.lookupApi.searchMovies(city, text)
     override suspend fun movieDetails(city: City, eventCode: String) = graph.lookupApi.movieDetails(city, eventCode)
     override suspend fun editions(city: City, eventCode: String) = graph.lookupApi.editions(city, eventCode, null)
+    override suspend fun cities() = graph.lookupApi.cities()
+    override suspend fun venueLogos(city: City, eventCode: String) = graph.lookupApi.venueLogos(city, eventCode)
     override suspend fun theatres(city: City) = graph.lookupApi.theatres(city)
     override suspend fun resolveCity(name: String) = graph.lookupApi.resolveCity(name)
     override suspend fun setDefaultCity(city: City) = graph.prefs.setDefaultCity(city)
@@ -345,6 +354,10 @@ class CreateViewModel(
         scope.launch {
             val langs = try { backend.editions(city, movie.eventCode).map { e -> e.language }.filter { l -> l.isNotBlank() }.distinct() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
             _state.update { if (it.draft.movie == movie) it.copy(editionLanguages = langs) else it }
+        }
+        scope.launch {
+            val logos = try { backend.venueLogos(city, movie.eventCode) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyMap() }
+            _state.update { it.copy(venueLogos = it.venueLogos + logos) }
         }
         scope.launch {
             val release = try { backend.movieDetails(city, movie.eventCode).releaseDate } catch (e: CancellationException) { throw e } catch (e: Exception) { null }

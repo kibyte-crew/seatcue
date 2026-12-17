@@ -17,10 +17,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val CITY_ALIASES = mapOf("bangalore" to "bengaluru", "calcutta" to "kolkata")
 private const val DETAILS_TTL_MS = 24 * 60 * 60 * 1000L
 private const val MAX_VENUE_REQUESTS = 10
+private const val MOVIE_DAY_REUSE_MS = 60_000L
 private val IST = ZoneId.of("Asia/Kolkata")
 
 internal fun normalize(text: String) = text.lowercase().replace(Regex("\\s+"), " ").trim()
@@ -44,7 +47,7 @@ class LookupApi(
     private class CacheEntry(val fetchedAt: Long, val posterUrl: String?, val releaseDate: LocalDate?, val full: Boolean)
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
-    private var regions: List<JsonObject>? = null
+    private var regionLists: Pair<List<JsonObject>, List<JsonObject>>? = null
 
     private fun url(path: String, vararg query: Pair<String, String>): String =
         baseUrl.newBuilder().addPathSegments(path).apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build().toString()
@@ -66,12 +69,23 @@ class LookupApi(
 
     // ---- Cities ----
 
-    private suspend fun regions(): List<JsonObject> = regions ?: api(url("api/explore/v1/discover/regions"), null) { data ->
+    private suspend fun regionLists(): Pair<List<JsonObject>, List<JsonObject>> = regionLists ?: api(url("api/explore/v1/discover/regions"), null) { data ->
         val bms = data["BookMyShow"].obj()
         val top = bms?.get("TopCities").arr() ?: throw FatalBmsException("unexpected response from the BookMyShow regions API")
-        (top + (bms?.get("OtherCities").arr() ?: JsonArray(emptyList()))).mapNotNull { it.obj() }
+        fun valid(a: JsonArray?) = a.orEmpty().mapNotNull { it.obj() }
             .filter { it["RegionCode"].str() != null && it["RegionName"].str() != null && it["RegionSlug"].str() != null }
-    }.also { regions = it }
+        valid(top) to valid(bms?.get("OtherCities").arr())
+    }.also { regionLists = it }
+
+    private suspend fun regions(): List<JsonObject> = regionLists().let { it.first + it.second }
+
+    /** Every region BookMyShow lists: the top cities in its order, then the others by name; one entry per slug. Throws when the list can't be loaded. */
+    suspend fun cities(): List<City> {
+        val (top, other) = regionLists()
+        return (top + other.sortedBy { normalize(it["RegionName"].str()!!) })
+            .map { City(it["RegionName"].str()!!, it["RegionSlug"].str()!!, it["RegionCode"].str()!!) }
+            .distinctBy { it.slug }
+    }
 
     private fun cityNames(c: JsonObject): List<String> =
         (listOfNotNull(c["RegionName"].str(), c["RegionSlug"].str()) + (c["Alias"].arr()?.mapNotNull { it.str() } ?: emptyList())).map(::normalize)
@@ -173,21 +187,91 @@ class LookupApi(
         }
     }
 
-    /** The format and language chips BookMyShow lists for the movie on [date] (YYYYMMDD; null = today). */
-    suspend fun editions(city: City, eventCode: String, date: String?): List<Edition> =
+    private class MovieDay(val key: String, val fetchedAt: Long, val editions: List<Edition>, val logos: Map<String, String>)
+
+    private var movieDay: MovieDay? = null
+    private val movieDayLock = Mutex()
+
+    /** The showtimes-by-event answer for the movie on [date], reused for [MOVIE_DAY_REUSE_MS] so editions and logos cost one request. */
+    private suspend fun movieDay(city: City, eventCode: String, date: String?): MovieDay = movieDayLock.withLock {
+        val d = date ?: today()
+        val key = "${city.regionCode}|$eventCode|$d"
+        movieDay?.takeIf { it.key == key && clock() - it.fetchedAt in 0 until MOVIE_DAY_REUSE_MS }?.let { return@withLock it }
         api(
             url(
                 "api/movies-data/v5/showtimes-by-event/primary-dynamic",
-                "etCodes" to eventCode, "dateCode" to (date ?: today()), "isDesktop" to "true",
+                "etCodes" to eventCode, "dateCode" to d, "isDesktop" to "true",
                 "regionCode" to city.regionCode, "xLocationShared" to "false", "memberId" to "", "lsId" to "",
                 "subCode" to "", "appCode" to "WEB", "language" to "", "refEventCode" to "",
             ),
             city,
         ) { data ->
             val body = data["data"].obj()
-            if (body?.get("showtimeWidgets").arr() == null) throw FatalBmsException("unexpected response from the BookMyShow movie API for $eventCode")
-            ArrayList<Edition>().also { collectChips(body?.get("bottomSheetData"), it) }
+            val widgets = body?.get("showtimeWidgets").arr() ?: throw FatalBmsException("unexpected response from the BookMyShow movie API for $eventCode")
+            val chips = ArrayList<Edition>().also { collectChips(body?.get("bottomSheetData"), it) }
+            val editions = chips.ifEmpty { singleEdition(body?.get("topStickyWidgets"), eventCode) }
+            val logos = LinkedHashMap<String, String>().also { collectLogos(widgets, it) }
+            MovieDay(key, clock(), editions, logos)
+        }.also { movieDay = it }
+    }
+
+    /** With a single edition BookMyShow sends no language/format sheet, only the "Telugu  •  2D" line under the title. */
+    private fun singleEdition(node: JsonElement?, eventCode: String): List<Edition> {
+        val text = findSingleEditionText(node) ?: return emptyList()
+        val parts = text.split("\u2022").map { it.trim() }
+        return if (parts.size == 2 && parts.all { it.isNotEmpty() }) listOf(Edition(eventCode, parts[1], parts[0])) else emptyList()
+    }
+
+    private fun findSingleEditionText(node: JsonElement?): String? = when (node) {
+        is JsonArray -> node.firstNotNullOfOrNull { findSingleEditionText(it) }
+        is JsonObject ->
+            if (node["styleId"].str() == "format-left-title") node["text"].str()
+            else node.values.firstNotNullOfOrNull { findSingleEditionText(it) }
+        else -> null
+    }
+
+    private fun collectLogos(node: JsonElement?, out: MutableMap<String, String>) {
+        when (node) {
+            is JsonArray -> node.forEach { collectLogos(it, out) }
+            is JsonObject -> {
+                if (node["type"].str() == "venue-card") {
+                    val code = node["additionalData"].obj()?.get("venueCode").str()
+                    val logo = findLogoUrl(node["header"])
+                    if (code != null && logo != null) out[code] = logo
+                } else node.values.forEach { collectLogos(it, out) }
+            }
+            else -> {}
         }
+    }
+
+    private fun findLogoUrl(node: JsonElement?): String? = when (node) {
+        is JsonArray -> node.firstNotNullOfOrNull { findLogoUrl(it) }
+        is JsonObject -> node["url"].str()?.takeIf { it.contains("/cinema-icon/") } ?: node.values.firstNotNullOfOrNull { findLogoUrl(it) }
+        else -> null
+    }
+
+    /** The format and language chips BookMyShow lists for the movie on [date] (YYYYMMDD; null = today). */
+    suspend fun editions(city: City, eventCode: String, date: String?): List<Edition> = movieDay(city, eventCode, date).editions
+
+    private val logoCache = ConcurrentHashMap<String, String>()
+    private var logosLoaded = false
+    private fun logoFile() = cacheDir?.let { File(it, "venue-logos.json") }
+
+    /** Venue code -> chain logo URL for every venue seen so far (kept in memory and on disk), after adding this movie's venues for today. */
+    suspend fun venueLogos(city: City, eventCode: String): Map<String, String> {
+        val fresh = movieDay(city, eventCode, null).logos
+        synchronized(logoCache) {
+            if (!logosLoaded) {
+                logosLoaded = true
+                try { logoFile()?.takeIf { it.exists() }?.let { f -> Json.parseToJsonElement(f.readText()).obj()?.forEach { (k, v) -> v.str()?.let { logoCache.putIfAbsent(k, it) } } } } catch (_: Exception) { }
+            }
+            logoCache.putAll(fresh)
+            try {
+                logoFile()?.let { f -> f.parentFile?.mkdirs(); f.writeText(JsonObject(logoCache.mapValues { JsonPrimitive(it.value) }).toString()) }
+            } catch (_: Exception) { /* the cache is best effort */ }
+            return HashMap(logoCache)
+        }
+    }
 
     /** The event dimensions BookMyShow lists for the movie (e.g. "2D", "DOLBY CINEMA 2D"), from its page. */
     suspend fun plannedFormats(city: City, eventCode: String): List<String> =

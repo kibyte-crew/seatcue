@@ -59,6 +59,8 @@ internal class FakeBackend : CreateBackend {
     override suspend fun searchMovies(city: City, text: String): List<Movie> { searches++; return listOf(MOVIE) }
     override suspend fun movieDetails(city: City, eventCode: String) = MovieDetails(null, LocalDate.of(2025, 12, 12))
     override suspend fun editions(city: City, eventCode: String) = listOf(Edition("ET00100", "2D", "Telugu"), Edition("ET00101", "2D", "Hindi"))
+    override suspend fun cities() = listOf(CITY)
+    override suspend fun venueLogos(city: City, eventCode: String) = mapOf("A" to "https://logos/a.png")
     override suspend fun theatres(city: City) = TheatreList(theatres, false)
     override suspend fun resolveCity(name: String): City { cityError?.let { throw IllegalArgumentException(it) }; return City(name, name.lowercase(), "X") }
     override suspend fun setDefaultCity(city: City) { savedCity = city }
@@ -81,6 +83,39 @@ class CreateViewModelTest {
     private fun kotlinx.coroutines.test.TestScope.vm(b: FakeBackend) = CreateViewModel(b, backgroundScope, { TODAY }, probeDebounceMs = 0)
 
     private val CreateViewModel.draft get() = state.value.draft
+
+    @Test fun languagesLoadForTeluguMovie() = runTest(UnconfinedTestDispatcher()) {
+        val server = mockwebserver3.MockWebServer().apply {
+            dispatcher = object : mockwebserver3.Dispatcher() {
+                override fun dispatch(request: mockwebserver3.RecordedRequest) = mockwebserver3.MockResponse.Builder()
+                    .body(javaClass.getResource("/fixtures/movieday-hyderabad-ET00526528-20261217-single-edition.json")!!.readText()).build()
+            }
+            start()
+        }
+        try {
+            val api = app.seatcue.core.bms.LookupApi(
+                app.seatcue.core.bms.BmsHttp(okhttp3.OkHttpClient(), app.seatcue.core.bms.RequestQueue(clock = { 0L }, sleeper = { })), server.url("/"),
+            )
+            val backend = object : CreateBackend by FakeBackend() {
+                override suspend fun editions(city: City, eventCode: String) = api.editions(city, eventCode, null)
+                override suspend fun venueLogos(city: City, eventCode: String) = api.venueLogos(city, eventCode)
+            }
+            val vm = CreateViewModel(backend, backgroundScope, { TODAY }, probeDebounceMs = 0)
+            vm.selectMovie(Movie("ET00526528", "EG00527627", "Idupu Kayitham", null))
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                kotlinx.coroutines.withTimeout(5000) { while (vm.state.value.editionLanguages.isEmpty()) kotlinx.coroutines.delay(20) }
+            }
+            assertTrue(vm.state.value.editionLanguages.contains("Telugu"))
+            assertTrue(vm.state.value.logoFor("AMBH").endsWith("/amb.png"))
+        } finally { server.close() }
+    }
+
+    @Test fun logoForFallsBackToDefault() = runTest(UnconfinedTestDispatcher()) {
+        val vm = vm(FakeBackend())
+        vm.selectMovie(MOVIE)
+        assertEquals("https://logos/a.png", vm.state.value.logoFor("A"))
+        assertEquals(app.seatcue.core.bms.DEFAULT_VENUE_LOGO, vm.state.value.logoFor("ZZ"))
+    }
 
     @Test fun draftRequiresMovieTheatreDate() = runTest(UnconfinedTestDispatcher()) {
         val vm = vm(FakeBackend())

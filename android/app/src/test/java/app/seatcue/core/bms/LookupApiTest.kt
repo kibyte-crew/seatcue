@@ -1,6 +1,7 @@
 package app.seatcue.core.bms
 
 import app.seatcue.core.model.FatalBmsException
+import app.seatcue.core.model.TransientBmsException
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -18,6 +19,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.time.LocalDate
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 class LookupApiTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -118,6 +122,59 @@ class LookupApiTest {
         assertTrue(eds.any { it.format == "EPIQ" })
         val hit = hits.single { it.contains("primary-dynamic") }
         assertTrue(hit, hit.contains("etCodes=ET00526528") && hit.contains("dateCode=20261216") && hit.contains("regionCode=HYD"))
+    }
+
+    @Test fun citiesListsTopThenOthers() = runBlocking<Unit> {
+        serveFixtures()
+        val regions = kotlinx.serialization.json.Json.parseToJsonElement(fx("regions.json")).jsonObject["BookMyShow"]!!.jsonObject
+        val top = regions["TopCities"]!!.jsonArray.map { it.jsonObject["RegionSlug"]!!.jsonPrimitive.content }
+        val others = regions["OtherCities"]!!.jsonArray.map { it.jsonObject["RegionSlug"]!!.jsonPrimitive.content }
+        val cities = api().cities()
+        assertEquals(top.first(), cities.first().slug)
+        assertEquals(top, cities.take(top.size).map { it.slug })
+        assertTrue(cities.map { it.slug }.containsAll(others))
+        assertEquals(cities.size, cities.map { it.slug }.toSet().size)
+        val rest = cities.drop(top.size).map { it.name.lowercase() }
+        assertEquals(rest.sorted(), rest)
+    }
+
+    @Test fun citiesFailureSurfaces() {
+        serve("/api/explore/v1/discover/regions", "", 500)
+        assertThrows(TransientBmsException::class.java) { runBlocking { api().cities() } }
+    }
+
+    @Test fun venueLogosFromShowtimes() = runBlocking {
+        serveFixtures()
+        val base = "https://assets-in.bmscdn.com/moviesmaster/movies-showtimes/v4/cinema-icon/"
+        val logos = api().venueLogos(hyd, "ET00526528")
+        assertEquals(base + "amb.png", logos["AMBH"])
+        assertEquals(base + "prasads.png", logos["PRHN"])
+        assertEquals(base + "asian.png", logos["ACPM"])
+        assertEquals(base + "A.jpg", logos["ALUC"])
+    }
+
+    @Test fun venueLogosReuseEditionsResponse() = runBlocking {
+        serveFixtures()
+        val a = api()
+        a.editions(hyd, "ET00526528", null)
+        a.venueLogos(hyd, "ET00526528")
+        assertEquals(1, hits.count { it.contains("primary-dynamic") })
+    }
+
+    @Test fun venueLogosPersistOnDisk() = runBlocking {
+        serveFixtures()
+        val dir = tmp.newFolder()
+        api(dir).venueLogos(hyd, "ET00526528")
+        serve("/api/movies-data/v5/showtimes-by-event/primary-dynamic", "", 500)
+        val logos = try { api(dir).venueLogos(hyd, "ET00000001") } catch (e: TransientBmsException) { null }
+        assertNull(logos) // the fetch itself still fails; the cache file is what the next success merges into
+        assertTrue(java.io.File(dir, "venue-logos.json").readText().contains("amb.png"))
+    }
+
+    @Test fun singleEditionMovieListsItsLanguage() = runBlocking {
+        // BookMyShow sends no language/format sheet when a movie has one edition: only the "Telugu  •  2D" line.
+        serve("/api/movies-data/v5/showtimes-by-event/primary-dynamic", fx("movieday-hyderabad-ET00526528-20261217-single-edition.json"))
+        assertEquals(listOf(Edition("ET00526528", "2D", "Telugu")), api().editions(hyd, "ET00526528", "20261217"))
     }
 
     @Test fun editionsDefaultDateIsTodayInIst() = runBlocking {

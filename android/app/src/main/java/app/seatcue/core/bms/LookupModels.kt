@@ -20,3 +20,6 @@ data class Edition(val eventCode: String, val format: String, val language: Stri
 data class Listings(val nowShowing: List<Movie>, val comingSoon: List<Movie>)
 enum class FormatHint { LISTS_FORMAT, NEVER_LISTED, UNKNOWN }
 data class MovieDetails(val posterUrl: String?, val releaseDate: LocalDate?)
+
+/** Shown for a theatre whose chain logo BookMyShow did not give. */
+const val DEFAULT_VENUE_LOGO = "https://assets-in.bmscdn.com/moviesmaster/movies-showtimes/v4/cinema-icon/default.png"
