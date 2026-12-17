@@ -1,6 +1,7 @@
 package app.seatcue.ui.setup
 
 import android.content.Context
+import androidx.lifecycle.compose.dropUnlessStarted
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -8,7 +9,8 @@ import app.seatcue.AppGraph
 import app.seatcue.ui.nav.Routes
 
 fun NavGraphBuilder.setupScreen(nav: NavController, graph: AppGraph) {
-    composable(Routes.SETUP) { SetupScreen(graph, onBack = { nav.popBackStack() }) }
+    // Dropped once the screen is leaving: a second tap during the slide away would pop the screen below as well.
+    composable(Routes.SETUP) { SetupScreen(graph, onBack = dropUnlessStarted { nav.popBackStack() }) }
 }
 
 /**

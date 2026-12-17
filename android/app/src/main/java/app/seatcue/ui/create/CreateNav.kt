@@ -1,5 +1,6 @@
 package app.seatcue.ui.create
 
+import androidx.lifecycle.compose.dropUnlessStarted
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
@@ -14,7 +15,7 @@ fun NavGraphBuilder.createScreen(nav: NavController, graph: AppGraph) {
         CreateScreen(
             from = entry.arguments?.getLong(Routes.CREATE_FROM_ARG)?.takeIf { it >= 0 },
             onDone = { nav.popBackStack(Routes.HOME, inclusive = false) },
-            onExit = { nav.popBackStack() },
+            onExit = dropUnlessStarted { nav.popBackStack() },   // dropped once the screen is leaving: a second tap during the slide away would pop Home as well
         )
     }
 }

@@ -3,6 +3,7 @@ package app.seatcue.ui.settings
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.dropUnlessStarted
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
@@ -28,13 +29,16 @@ object SettingsRoutes {
  * (that list is the order the home of Settings shows).
  */
 fun NavGraphBuilder.settingsScreen(nav: NavController, graph: AppGraph) {
-    val back: () -> Unit = { nav.popBackStack() }
-    composable(Routes.SETTINGS) { SettingsHost(graph, settingsSections(nav), back) }
-    composable(SettingsRoutes.APPEARANCE) { AppearanceScreen(back) }
-    composable(SettingsRoutes.INTERVALS) { IntervalsScreen(back) }
-    composable(SettingsRoutes.NTFY) { NtfyScreen(back) }
-    composable(SettingsRoutes.ABOUT) { AboutScreen(back) }
+    composable(Routes.SETTINGS) { SettingsHost(graph, settingsSections(nav), backUnlessLeaving(nav)) }
+    composable(SettingsRoutes.APPEARANCE) { AppearanceScreen(backUnlessLeaving(nav)) }
+    composable(SettingsRoutes.INTERVALS) { IntervalsScreen(backUnlessLeaving(nav)) }
+    composable(SettingsRoutes.NTFY) { NtfyScreen(backUnlessLeaving(nav)) }
+    composable(SettingsRoutes.ABOUT) { AboutScreen(backUnlessLeaving(nav)) }
 }
+
+/** Back from the screen being composed, dropped once that screen is leaving: a second tap during the slide away would pop the screen below as well. */
+@Composable
+private fun backUnlessLeaving(nav: NavController): () -> Unit = dropUnlessStarted { nav.popBackStack() }
 
 internal fun settingsSections(nav: NavController) = listOf(
     SettingsSection("Appearance", if (MOTION_PARKED) "Theme, colours, app icon" else "Theme, colours, motion, app icon", group = 1) { nav.navigate(SettingsRoutes.APPEARANCE) },
