@@ -120,10 +120,10 @@ fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
 /**
  * One mock `.kv` row: muted key at the start, bold value at the end, a hairline under it. Both wrap (as the mock: "Then watching / seats" beside
  * "every 60 s · up to 5 / shows") and nothing is ellipsized. When both fit on a line each takes its natural width, the value at the end; otherwise
- * the key keeps at least 40% of the row (or what the value leaves it) and the value takes the rest, its text start-aligned inside its block.
+ * the key keeps at least 40% of the row (or what the value leaves it) and the value takes the rest, every line of it flush with the row's right edge.
  */
 @Composable
-private fun KvRow(label: String, value: String, valueColor: androidx.compose.ui.graphics.Color? = null, tag: String? = null) {
+internal fun KvRow(label: String, value: String, valueColor: androidx.compose.ui.graphics.Color? = null, tag: String? = null) {
     val t = LocalSeatCueTokens.current
     val line = t.hairline
     Layout(
@@ -131,7 +131,7 @@ private fun KvRow(label: String, value: String, valueColor: androidx.compose.ui.
             Text(label, color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp)
             Text(
                 value, Modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier),
-                color = Contrast.ensure(valueColor ?: t.text, t.bg), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start,
+                color = Contrast.ensure(valueColor ?: t.text, t.bg), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
             )
         },
         Modifier.fillMaxWidth().padding(horizontal = SidePad).drawBehind { drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
