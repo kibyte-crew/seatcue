@@ -208,10 +208,10 @@ fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -
 
 /** Label left, value right (bold). Tappable when [onClick] is set. Mock screen 8 row. */
 @Composable
-fun ValueRow(label: String, value: String, valueColor: Color? = null, onClick: (() -> Unit)?) {
+fun ValueRow(label: String, value: String, valueColor: Color? = null, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
     val t = LocalSeatCueTokens.current
     Row(
-        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 10.7.dp)
+        modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 10.7.dp)
             .background(t.card, RowShape).border(1.dp, t.accentLine(0.10f), RowShape).clip(RowShape)
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(horizontal = 15.3.dp, vertical = 13.7.dp),

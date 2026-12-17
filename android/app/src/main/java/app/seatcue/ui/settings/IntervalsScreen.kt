@@ -62,7 +62,7 @@ fun IntervalsContent(intervals: Intervals, onSeatMs: (Long) -> Unit, onShowMs: (
             )
         }
         Text("Shorter intervals notice a seat sooner, but use more battery and risk BookMyShow slowing the app down.", color = LocalSeatCueTokens.current.muted, fontSize = 12.sp,
-            modifier = Modifier.padding(horizontal = 4.dp))
+            modifier = Modifier.padding(horizontal = 20.dp))
     }
 }
 

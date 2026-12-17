@@ -1,43 +1,65 @@
 package app.seatcue.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.seatcue.ui.components.GlassSurface
+import app.seatcue.core.bms.City
+import app.seatcue.data.Prefs
+import app.seatcue.ui.city.CityListState
+import app.seatcue.ui.city.CityPickerSheet
+import app.seatcue.ui.kit.HairlineCard
+import app.seatcue.ui.kit.ValueRow
+import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 
-/** One row of the Settings list. */
-data class SettingsSection(val title: String, val subtitle: String, val onClick: () -> Unit)
+/** One row of the Settings list; rows with the same [group] share a card. */
+data class SettingsSection(val title: String, val subtitle: String, val group: Int = 0, val onClick: () -> Unit)
 
+/**
+ * Settings: the city row (current city, opens the city sheet) in its own card, then the sections in hairline cards.
+ * A [city] of null shows the default, Hyderabad, the same as Home.
+ */
 @Composable
-fun SettingsScreen(sections: List<SettingsSection>, onBack: () -> Unit) {
+fun SettingsScreen(
+    sections: List<SettingsSection>, city: City?, cities: CityListState, onLoadCities: () -> Unit, onPickCity: (City) -> Unit, onBack: () -> Unit,
+) {
     val t = LocalSeatCueTokens.current
-    SettingsScaffold("Settings", onBack) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            sections.forEach { s ->
-                GlassSurface(Modifier.fillMaxWidth().testTag("settings-${s.title}")) {
-                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = s.onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(s.title, color = t.text, fontSize = 16.sp)
-                            Text(s.subtitle, color = t.muted, fontSize = 12.sp)
+    var picking by remember { mutableStateOf(false) }
+    val shown = city ?: Prefs.FALLBACK_CITY
+    Box(Modifier.fillMaxSize()) {
+        SettingsScaffold("Settings", onBack, backLabel = "‹ My Alerts") {
+            ValueRow("City", shown.name, onClick = { onLoadCities(); picking = true }, modifier = Modifier.testTag("settings-City"))
+            sections.groupBy { it.group }.toSortedMap().values.forEach { group ->
+                HairlineCard {
+                    group.forEachIndexed { i, s ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
+                        SettingRow(s.title, s.subtitle, Modifier.testTag("settings-${s.title}").clickable(role = Role.Button, onClick = s.onClick)) {
+                            Text("\u203A", color = Contrast.ensure(t.muted, t.bg), fontSize = 22.sp)
                         }
-                        Text("›", color = t.muted, fontSize = 22.sp)
                     }
                 }
+                Spacer(Modifier.height(10.7.dp))
             }
         }
+        if (picking) CityPickerSheet(
+            current = shown, state = cities, onRetry = onLoadCities, onPick = { picking = false; onPickCity(it) }, onDismiss = { picking = false },
+        )
     }
 }
 

@@ -1,0 +1,79 @@
+package app.seatcue.ui.settings
+
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import app.seatcue.core.bms.City
+import app.seatcue.data.Appearance
+import app.seatcue.data.Motion
+import app.seatcue.testutil.SeatCueTestRunner
+import app.seatcue.ui.city.CityListState
+import app.seatcue.ui.theme.SeatCueTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(SeatCueTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SettingsScreenTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val hyd = City("Hyderabad", "hyderabad", "HYD")
+    private val blr = City("Bengaluru", "bengaluru", "BANG")
+    private val opened = mutableListOf<String>()
+    private var loads = 0
+    private val picked = mutableListOf<City>()
+    private val sections = listOf(
+        SettingsSection("Appearance", "Theme", 1) { opened += "Appearance" },
+        SettingsSection("Check intervals", "How often", 1) { opened += "Check intervals" },
+        SettingsSection("Setup checklist", "Battery", 2) { opened += "Setup checklist" },
+    )
+
+    private fun show(city: City?) = rule.setContent {
+        SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+            SettingsScreen(sections, city, CityListState.Ready(listOf(hyd, blr)), { loads++ }, { picked += it }, {})
+        }
+    }
+
+    @Test fun settingsCityRowOpensSheet() {
+        show(hyd)
+        rule.onNodeWithTag("city-sheet").assertDoesNotExist()
+        rule.onNodeWithTag("settings-City").performClick()
+        rule.onNodeWithTag("city-sheet").assertExists()
+        assertEquals(1, loads)
+    }
+
+    @Test fun settingsCityDefaultsToHyderabad() {
+        show(null)
+        rule.onNodeWithText("Hyderabad").assertExists()
+    }
+
+    @Test fun settingsCityChangeIsReported() {
+        show(hyd)
+        rule.onNodeWithTag("settings-City").performClick()
+        rule.onNodeWithText("Bengaluru").performClick()
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(600)
+        assertEquals(listOf(blr), picked)
+    }
+
+    @Test fun sectionRowsOpenTheirScreens() {
+        show(hyd)
+        rule.onNodeWithTag("settings-Appearance").performClick()
+        rule.onNodeWithTag("settings-Setup checklist").performClick()
+        assertEquals(listOf("Appearance", "Setup checklist"), opened)
+    }
+
+    @Test fun aboutKeepsFormatCredits() {
+        rule.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AboutScreen {} } }
+        rule.onNode(hasText("DTS:X: by CinemaLover24680", substring = true)).assertExists()
+        rule.onNode(hasText("CC BY-SA 4.0", substring = true)).assertExists()
+        rule.onNode(hasText("IMAX: https://commons.wikimedia.org", substring = true)).assertExists()
+    }
+}

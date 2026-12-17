@@ -6,18 +6,16 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,12 +28,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,22 +39,25 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.seatcue.AppGraph
 import app.seatcue.core.bms.City
-import app.seatcue.ui.components.GlassSurface
-import app.seatcue.ui.settings.PrimaryButton
-import app.seatcue.ui.settings.SectionLabel
-import app.seatcue.ui.settings.SettingsScaffold
+import app.seatcue.ui.city.CityListState
+import app.seatcue.ui.city.CityPickerSheet
+import app.seatcue.ui.city.rememberCityList
+import app.seatcue.ui.kit.PrimaryCta
+import app.seatcue.ui.kit.SidePad
+import app.seatcue.ui.kit.ValueRow
+import app.seatcue.ui.motion.AuroraBackground
+import app.seatcue.ui.theme.Contrast
+import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.cancellation.CancellationException
 
 private val WHY = mapOf(
     "battery" to "Lets SeatCue restart within seconds if the phone kills it, and keep checking through deep sleep. Without it alerts can be missed.",
     "notifications" to "Seat and show updates arrive as notifications.",
     "fullScreen" to "So the alarm can take over the screen when seats open.",
     "exactAlarms" to "Wakes the watcher on time while the phone is idle.",
-    "city" to "Where we look for theatres and shows when you create an alert.",
 )
 
 /** Reads the checklist again every time the screen is resumed (back from a system settings screen), off the main thread. */
@@ -69,8 +67,8 @@ fun SetupScreen(graph: AppGraph, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     var items by remember { mutableStateOf<List<SetupItem>>(emptyList()) }
-    var picking by remember { mutableStateOf(false) }
     val city by graph.prefs.defaultCity.collectAsState(null)
+    val cityList = rememberCityList(graph)
 
     LaunchedEffect(Unit) { SetupFirstLaunch.markSeen(context) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -81,12 +79,7 @@ fun SetupScreen(graph: AppGraph, onBack: () -> Unit) {
     }
     LaunchedEffect(refresh, city) { items = withContext(Dispatchers.IO) { SetupChecks(context).items() } }
 
-    SetupContent(items, city?.name, onFix = { launchFix(context, it) }, onPickCity = { picking = true }, onBack = onBack)
-    if (picking) CityPickerDialog(
-        resolve = { graph.lookupApi.resolveCity(it) },
-        onPicked = { c -> picking = false; scope.launch { graph.prefs.setDefaultCity(c) } },
-        onDismiss = { picking = false },
-    )
+    SetupContent(items, city, cityList.state, cityList::load, { c -> scope.launch { graph.prefs.setDefaultCity(c) } }, onFix = { launchFix(context, it) }, onDone = onBack)
 }
 
 /** Opens the system screen for [item]; falls back to the app's own details page when a phone has no such screen. */
@@ -103,83 +96,77 @@ private fun launchFix(context: Context, item: SetupItem) {
     }
 }
 
-/** Stateless checklist: battery first and loudest, then the rest in the order given; the brand card is text only. */
-@Composable
-fun SetupContent(items: List<SetupItem>, cityName: String?, onFix: (SetupItem) -> Unit, onPickCity: () -> Unit, onBack: () -> Unit) {
-    val t = LocalSeatCueTokens.current
-    val battery = items.firstOrNull { it.id == "battery" }
-    val brand = items.firstOrNull { it.id == "brand" }
-    val rest = items.filter { it.id != "battery" && it.id != "brand" }
-    SettingsScaffold("Setup", onBack) {
-        Text("A few phone settings decide whether an alarm reaches you. Fix anything marked below.", color = t.muted, fontSize = 13.sp)
-        if (battery != null) {
-            SectionLabel("Most important")
-            ItemCard(battery, cityName, prominent = true, onFix, onPickCity)
-        }
-        SectionLabel("Also needed")
-        rest.forEach { ItemCard(it, cityName, prominent = false, onFix, onPickCity) }
-        if (brand != null) {
-            SectionLabel("Your phone")
-            GlassSurface(Modifier.fillMaxWidth().testTag("setup-brand")) { Text(brand.label, Modifier.padding(16.dp), color = t.text, fontSize = 14.sp) }
-        }
-    }
+/** What a checklist row says on its left, as the mock words it. */
+private fun rowLabel(item: SetupItem) = when (item.id) {
+    "notifications" -> "Notifications"
+    "fullScreen" -> "Alarm over lock screen"
+    "battery" -> "Battery: Unrestricted"
+    "exactAlarms" -> "Exact alarms"
+    "brand" -> "${item.label.substringBefore(':')}: never sleeping apps"
+    else -> "Your city"
 }
 
+/**
+ * Stateless first-run checklist (mock screen 8): one row per item, label left and status right ("On ✓" in the accent colour, "Fix ›" /
+ * "Show me ›" in amber when something needs doing). Tapping a row explains it in a dialog (the card itself stays short); the city row opens
+ * the city sheet. [onDone] is the full-width "Done" button.
+ */
 @Composable
-private fun ItemCard(item: SetupItem, cityName: String?, prominent: Boolean, onFix: (SetupItem) -> Unit, onPickCity: () -> Unit) {
+fun SetupContent(
+    items: List<SetupItem>, city: City?, cities: CityListState, onLoadCities: () -> Unit, onPickCity: (City) -> Unit,
+    onFix: (SetupItem) -> Unit, onDone: () -> Unit,
+) {
     val t = LocalSeatCueTokens.current
-    val isCity = item.id == "city"
-    val actionable = !item.ok && (item.fixIntent != null || isCity)
-    GlassSurface(Modifier.fillMaxWidth().testTag("setup-${item.id}")) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    if (item.ok) "✓" else "!", Modifier.clip(CircleShape).background(if (item.ok) t.accent.copy(alpha = 0.2f) else t.warning.copy(alpha = 0.2f)).padding(horizontal = 9.dp, vertical = 3.dp),
-                    color = if (item.ok) t.accent else t.warning, fontWeight = FontWeight.Bold, fontSize = 14.sp,
-                )
-                Text(
-                    if (isCity && item.ok && cityName != null) "Default city: $cityName" else item.label,
-                    Modifier.weight(1f), color = t.text, fontSize = if (prominent) 17.sp else 15.sp, fontWeight = if (prominent) FontWeight.SemiBold else FontWeight.Normal,
-                )
-                if (isCity && item.ok) Text("Change ›", Modifier.testTag("fix-city").clickable(role = Role.Button, onClick = onPickCity).padding(8.dp), color = t.accent, fontSize = 13.sp)
-                else if (actionable) Text(
-                    if (isCity) "Choose ›" else "Fix ›",
-                    Modifier.testTag("fix-${item.id}").clip(RoundedCornerShape(50)).border(1.dp, t.accent, RoundedCornerShape(50))
-                        .clickable(role = Role.Button) { if (isCity) onPickCity() else onFix(item) }.padding(horizontal = 14.dp, vertical = 6.dp),
-                    color = t.accent, fontSize = 13.sp,
-                )
-            }
-            WHY[item.id]?.let { Text(it, color = t.muted, fontSize = if (prominent) 13.sp else 12.sp) }
-        }
-    }
-}
-
-/** Type a city; BookMyShow's own list decides whether it exists (and which spelling is the real one). */
-@Composable
-fun CityPickerDialog(resolve: suspend (String) -> City, onPicked: (City) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Default city") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it; error = null }, Modifier.testTag("city-input"), singleLine = true, label = { Text("City") })
-                error?.let { Text(it, color = LocalSeatCueTokens.current.failure, fontSize = 12.sp) }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = name.isNotBlank() && !busy, onClick = {
-                busy = true
-                scope.launch {
-                    try { onPicked(resolve(name)) }
-                    catch (e: CancellationException) { throw e }
-                    catch (e: Exception) { error = e.message ?: "Could not look that up"; busy = false }
+    val appearance = LocalAppearance.current
+    var explaining by remember { mutableStateOf<SetupItem?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+        AuroraBackground(t.glow, emptyList(), appearance.posterAmbience, appearance.movingBackground)
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Text(
+                "Keep watching\nin the background", color = t.text, fontFamily = t.titleFamily, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp,
+                modifier = Modifier.testTag("setup-title").padding(start = SidePad, end = SidePad, top = 27.5.dp),
+            )
+            Text(
+                "Once per phone. Skipping any of these can miss an alert.", color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp,
+                modifier = Modifier.padding(start = SidePad, end = SidePad, top = 3.dp, bottom = 12.dp),
+            )
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                items.forEach { item ->
+                    val isCity = item.id == "city"
+                    val needsAction = item.id == "brand" || !item.ok
+                    val value = when {
+                        isCity -> city?.name ?: "Choose ›"
+                        item.id == "brand" -> "Show me ›"
+                        item.ok -> "On ✓"
+                        else -> "Fix ›"
+                    }
+                    ValueRow(
+                        rowLabel(item), value, if (isCity && city != null || !needsAction) t.accent else t.warning,
+                        onClick = { if (isCity) { onLoadCities(); picking = true } else explaining = item },
+                        modifier = Modifier.testTag("setup-${item.id}"),
+                    )
                 }
-            }) { Text(if (busy) "Looking…" else "Use this city") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+            }
+            Box(Modifier.navigationBarsPadding().padding(start = SidePad, end = SidePad, bottom = SidePad, top = 8.dp).testTag("setup-done")) {
+                PrimaryCta("Done", true, onDone)
+            }
+        }
+        explaining?.let { item ->
+            val canFix = !item.ok && item.fixIntent != null
+            AlertDialog(
+                onDismissRequest = { explaining = null },
+                title = { Text(rowLabel(item)) },
+                text = { Text(if (item.id == "brand") item.label else WHY[item.id].orEmpty(), Modifier.testTag("setup-explanation")) },
+                confirmButton = {
+                    if (canFix) TextButton(onClick = { explaining = null; onFix(item) }, Modifier.testTag("fix-${item.id}")) { Text("Fix") }
+                    else TextButton(onClick = { explaining = null }) { Text("Got it") }
+                },
+                dismissButton = if (canFix) { { TextButton(onClick = { explaining = null }) { Text("Not now") } } } else null,
+            )
+        }
+        if (picking) CityPickerSheet(
+            current = city, state = cities, onRetry = onLoadCities, onPick = { picking = false; onPickCity(it) }, onDismiss = { picking = false },
+        )
+    }
 }

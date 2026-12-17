@@ -13,6 +13,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextAlign
+import app.seatcue.ui.theme.Contrast
+import app.seatcue.ui.theme.Fonts
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
@@ -46,7 +55,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.appGraph
-import app.seatcue.core.model.AlertStatus
 import app.seatcue.core.model.Seat
 import app.seatcue.core.model.SeatLayout
 import app.seatcue.core.model.SeatRow
@@ -60,9 +68,7 @@ import app.seatcue.data.Motion
 import app.seatcue.data.SeatColours
 import app.seatcue.data.ThemeId
 import app.seatcue.data.TitleFont
-import app.seatcue.ui.components.PosterTile
 import app.seatcue.ui.components.SeatMap
-import app.seatcue.ui.components.StatusPill
 import app.seatcue.ui.motion.Haptics
 import app.seatcue.ui.motion.MOTION_PARKED
 import app.seatcue.ui.theme.LocalSeatCueTokens
@@ -91,81 +97,159 @@ fun AppearanceContent(appearance: Appearance, onChange: (Appearance) -> Unit, on
     val systemDark = isSystemInDarkTheme()
     SettingsScaffold("Appearance", onBack) {
         Preview()
-        SettingsCard {
-            ChoiceRow("Mode", null, listOf(Mode.SYSTEM to "System", Mode.DARK to "Dark", Mode.LIGHT to "Light"), appearance.mode,
-                { onChange(appearance.copy(mode = it)) }, "mode")
-            ToggleRow("True black", "Pure black in dark mode, saves OLED battery", appearance.trueBlack,
-                { onChange(appearance.copy(trueBlack = it)) }, "true-black", trueBlackDisabledReason(appearance, systemDark))
+        GroupCard {
+            row {
+                ChoiceRow("Mode", null, listOf(Mode.SYSTEM to "System", Mode.DARK to "Dark", Mode.LIGHT to "Light"), appearance.mode,
+                    { onChange(appearance.copy(mode = it)) }, "mode")
+            }
+            row {
+                ToggleRow("True black", "Pure black in dark mode, saves OLED battery", appearance.trueBlack,
+                    { onChange(appearance.copy(trueBlack = it)) }, "true-black", trueBlackDisabledReason(appearance, systemDark))
+            }
         }
         SectionLabel("Theme")
-        SettingsCard {
-            ChoiceRow("Theme", null, listOf(ThemeId.BOREALIS to "Borealis", ThemeId.FROST to "Frost", ThemeId.MATERIAL_YOU to "Material You"),
-                appearance.theme, { onChange(appearance.copy(theme = it)) }, "theme")
-        }
+        ThemeTiles(appearance, onChange)
         SectionLabel("Palette")
-        SettingsCard { PaletteRow(appearance, systemDark, onChange) }
+        PaletteRow(appearance, systemDark, onChange)
         SectionLabel("Atmosphere")
-        SettingsCard {
-            ChoiceRow("Poster ambience", "Background glow from the spotlight poster",
-                listOf(Ambience.OFF to "Off", Ambience.SUBTLE to "Subtle", Ambience.VIVID to "Vivid"), appearance.posterAmbience,
-                { onChange(appearance.copy(posterAmbience = it)) }, "ambience")
-            ToggleRow("Film grain", null, appearance.grain, { onChange(appearance.copy(grain = it)) }, "grain")
-            GlassIntensity(appearance, onChange)
+        GroupCard {
+            row {
+                ChoiceRow("Poster ambience", "Background glow from the spotlight poster",
+                    listOf(Ambience.OFF to "Off", Ambience.SUBTLE to "Subtle", Ambience.VIVID to "Vivid"), appearance.posterAmbience,
+                    { onChange(appearance.copy(posterAmbience = it)) }, "ambience")
+            }
+            row { ToggleRow("Film grain", null, appearance.grain, { onChange(appearance.copy(grain = it)) }, "grain") }
+            row { GlassIntensity(appearance, onChange) }
         }
         // Hidden (not deleted) while motion is parked: flip MOTION_PARKED to bring the controls back.
         if (!MOTION_PARKED) {
             SectionLabel("Motion")
-            SettingsCard {
-                ChoiceRow("Animations", null, listOf(Motion.SYSTEM to "System", Motion.FULL to "Full", Motion.REDUCED to "Reduced"), appearance.animations,
-                    { onChange(appearance.copy(animations = it)) }, "animations")
-                ToggleRow("Moving background", "Slow drifting glow. Off saves battery", appearance.movingBackground,
-                    { onChange(appearance.copy(movingBackground = it)) }, "moving-background")
+            GroupCard {
+                row {
+                    ChoiceRow("Animations", null, listOf(Motion.SYSTEM to "System", Motion.FULL to "Full", Motion.REDUCED to "Reduced"), appearance.animations,
+                        { onChange(appearance.copy(animations = it)) }, "animations")
+                }
+                row {
+                    ToggleRow("Moving background", "Slow drifting glow. Off saves battery", appearance.movingBackground,
+                        { onChange(appearance.copy(movingBackground = it)) }, "moving-background")
+                }
             }
         }
         SectionLabel("Shape & type")
-        SettingsCard {
-            ChoiceRow("Titles", null, listOf(TitleFont.SANS to "Sans", TitleFont.SERIF to "Serif"), appearance.titleFont,
-                { onChange(appearance.copy(titleFont = it)) }, "titles")
-            ChoiceRow("Corners", null, listOf(Corners.ROUND to "Round", Corners.SOFT to "Soft", Corners.SQUARE to "Square"), appearance.corners,
-                { onChange(appearance.copy(corners = it)) }, "corners")
+        GroupCard {
+            row {
+                ChoiceRow("Titles", null, listOf(TitleFont.SANS to "Sans", TitleFont.SERIF to "Serif"), appearance.titleFont,
+                    { onChange(appearance.copy(titleFont = it)) }, "titles",
+                    fontFor = { if (it == TitleFont.SERIF) Fonts.InstrumentSerif else Fonts.Manrope })
+            }
+            row {
+                ChoiceRow("Corners", null, listOf(Corners.ROUND to "Round", Corners.SOFT to "Soft", Corners.SQUARE to "Square"), appearance.corners,
+                    { onChange(appearance.copy(corners = it)) }, "corners")
+            }
         }
         SectionLabel("Seat map")
-        SettingsCard {
-            ChoiceRow("Seat colours", null, listOf(SeatColours.THEME to "Theme", SeatColours.HIGH_CONTRAST to "High contrast"), appearance.seatColours,
-                { onChange(appearance.copy(seatColours = it)) }, "seat-colours")
-            ToggleRow("Colour-blind safe", "Adds shapes and patterns to every seat state", appearance.colourBlindSafe,
-                { onChange(appearance.copy(colourBlindSafe = it)) }, "colour-blind")
-            SeatPreview(appearance)
+        GroupCard {
+            row {
+                ChoiceRow("Seat colours", null, listOf(SeatColours.THEME to "Theme", SeatColours.HIGH_CONTRAST to "High contrast"), appearance.seatColours,
+                    { onChange(appearance.copy(seatColours = it)) }, "seat-colours")
+            }
+            row {
+                ToggleRow("Colour-blind safe", "Adds shapes and patterns to every seat state", appearance.colourBlindSafe,
+                    { onChange(appearance.copy(colourBlindSafe = it)) }, "colour-blind")
+            }
+            row { SeatPreview(appearance) }
         }
         SectionLabel("Seat alarm screen")
-        SettingsCard {
-            ChoiceRow("Style", "High contrast is hardest to miss", listOf(AlarmStyle.THEME to "Theme", AlarmStyle.HIGH_CONTRAST to "High contrast"),
-                appearance.alarmStyle, { onChange(appearance.copy(alarmStyle = it)) }, "alarm-style")
-            AlarmPreview(appearance.alarmStyle)
+        GroupCard {
+            row {
+                ChoiceRow("Style", "High contrast is hardest to miss", listOf(AlarmStyle.THEME to "Theme", AlarmStyle.HIGH_CONTRAST to "High contrast"),
+                    appearance.alarmStyle, { onChange(appearance.copy(alarmStyle = it)) }, "alarm-style")
+            }
         }
         SectionLabel("App icon")
-        SettingsCard { IconPicker(appearance, onChange) }
+        IconPicker(appearance, onChange)
     }
 }
 
-/** The preview card: the tile shows a poster with its status; the status chip and the "Create alert" button live in their own row below it. */
+private val P1 = listOf(Color(0xFFC98B6B), Color(0xFF6E2A3A), Color(0xFF1A0C12))
+
+/**
+ * The preview card at the mock's size (161 dp, placeholder gradient p1, scrim into the screen background, status pill and title inside);
+ * the "Watching" chip and the "Create alert" button live in their own row below it, then the caption.
+ */
 @Composable
 private fun Preview() {
     val t = LocalSeatCueTokens.current
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PosterTile("Monsoon Static", null, AlertStatus.MATCH_FOUND, "Sat 6 PM · ALLU", Modifier.testTag("preview-tile"), hero = false)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatusPill(AlertStatus.WATCHING_SEATS, "Watching · 3 shows")
-            Box(Modifier.weight(1f))
-            val view = LocalView.current
+    val shape = RoundedCornerShape(26.dp)
+    Box(
+        Modifier.padding(horizontal = GroupSide).padding(bottom = 8.6.dp).fillMaxWidth().height(161.dp).testTag("preview-tile")
+            .clip(shape).drawBehind {
+                drawRect(Brush.linearGradient(0f to P1[0], 0.55f to P1[1], 1f to P1[2], start = Offset.Zero, end = Offset(size.width * 0.27f, size.height)))
+                drawRect(Brush.verticalGradient(0.25f to Color.Transparent, 0.95f to t.bg))
+            }.border(1.dp, t.hairline, shape),
+    ) {
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 15.8.dp, end = 15.8.dp, bottom = 13.dp)) {
             Text(
-                "Create alert",
-                Modifier.testTag("preview-create-alert").clip(RoundedCornerShape(50)).background(t.primaryBrush)
-                    .clickable(role = Role.Button) { Haptics.tick(view) }.padding(horizontal = 18.dp, vertical = 10.dp),
-                color = t.onPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                "MATCH FOUND",
+                Modifier.clip(RoundedCornerShape(50)).background(t.primaryBrush).padding(horizontal = 10.dp, vertical = 4.3.dp),
+                color = t.onPrimary, fontSize = 10.8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp,
+            )
+            Text(
+                "Monsoon Static", Modifier.padding(top = 5.8.dp), color = t.text, fontFamily = t.titleFamily, fontSize = 21.6.sp, fontWeight = FontWeight.ExtraBold,
             )
         }
-        Text("Live preview", color = t.muted, fontSize = 11.sp)
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = GroupSide).padding(bottom = 5.8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Watching · 3 shows",
+            Modifier.border(1.dp, t.hairline, RoundedCornerShape(50)).padding(horizontal = 11.5.dp, vertical = 5.8.dp),
+            color = Contrast.ensure(t.muted, t.bg), fontSize = 12.2.sp, maxLines = 1,
+        )
+        Box(Modifier.weight(1f))
+        val view = LocalView.current
+        Text(
+            "Create alert",
+            Modifier.testTag("preview-create-alert").clip(RoundedCornerShape(50)).background(t.primaryBrush)
+                .clickable(role = Role.Button) { Haptics.tick(view) }.padding(horizontal = 14.4.dp, vertical = 8.6.dp),
+            color = t.onPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+        )
+    }
+    Text("Live preview", Modifier.fillMaxWidth().padding(bottom = 5.8.dp), color = Contrast.ensure(t.muted, t.bg), fontSize = 11.5.sp, textAlign = TextAlign.Center)
+}
+
+private class ThemeTile(val theme: ThemeId, val label: String, val labelColor: Color, val paint: DrawScope.() -> Unit)
+
+private fun DrawScope.glow(color: Color, cx: Float, cy: Float) =
+    drawRect(Brush.radialGradient(listOf(color, Color.Transparent), center = Offset(size.width * cx, size.height * cy), radius = size.width * 0.75f))
+
+private val THEME_TILES = listOf(
+    ThemeTile(ThemeId.BOREALIS, "Borealis", Color(0xFFE6EEEB)) {
+        drawRect(Color(0xFF0A0F0E)); glow(Color(0x735EEAD4), 0.2f, 0.1f); glow(Color(0x66A78BFA), 0.9f, 0.3f)
+    },
+    ThemeTile(ThemeId.FROST, "Frost", Color(0xFF0F1115)) {
+        drawRect(Color(0xFFE9ECF0)); glow(Color(0xFFB4C8E4), 0.2f, 0.3f); glow(Color(0xFFE8DAC6), 0.85f, 0.6f)
+    },
+    ThemeTile(ThemeId.MATERIAL_YOU, "Material You", Color.White) {
+        drawRect(Brush.linearGradient(listOf(Color(0xFF4F378B), Color(0xFFD0BCFF)), start = Offset.Zero, end = Offset(size.width, size.height)))
+    },
+)
+
+/** Three theme tiles in a row; the chosen one gets a 2.9 dp ring in the accent colour. */
+@Composable
+private fun ThemeTiles(a: Appearance, onChange: (Appearance) -> Unit) {
+    val t = LocalSeatCueTokens.current
+    val view = LocalView.current
+    val shape = RoundedCornerShape(20.dp)
+    Row(Modifier.fillMaxWidth().padding(start = GroupSide, end = GroupSide, bottom = 5.8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        THEME_TILES.forEach { tile ->
+            val on = a.theme == tile.theme
+            Box(
+                Modifier.weight(1f).height(101.dp).testTag("theme-${tile.label}").clip(shape).drawBehind(tile.paint)
+                    .border(if (on) 2.9.dp else 1.dp, if (on) t.accent else t.hairline, shape)
+                    .selectable(on, role = Role.RadioButton) { Haptics.tick(view); onChange(a.copy(theme = tile.theme)) }.padding(8.6.dp),
+                contentAlignment = Alignment.BottomStart,
+            ) { Text(tile.label, color = tile.labelColor, fontSize = 12.2.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+        }
     }
 }
 
@@ -173,9 +257,8 @@ private fun Preview() {
 private fun GlassIntensity(a: Appearance, onChange: (Appearance) -> Unit) {
     val reason = glassDisabledReason(a)
     var value by remember(a.glassIntensity) { mutableFloatStateOf(a.glassIntensity) }
-    Column(Modifier.alpha(if (reason == null) 1f else 0.5f)) {
-        RowLabel("Glass intensity", "How strongly cards blur what is behind them", reason)
-        Slider(value, { value = it }, Modifier.testTag("glass-intensity"), enabled = reason == null,
+    SettingRow("Glass intensity", null, reason = reason) {
+        Slider(value, { value = it }, Modifier.width(138.dp).testTag("glass-intensity"), enabled = reason == null,
             onValueChangeFinished = { onChange(a.copy(glassIntensity = value)) }, colors = SliderDefaults.colors())
     }
 }
@@ -186,34 +269,40 @@ private fun PaletteRow(a: Appearance, systemDark: Boolean, onChange: (Appearance
     val t = LocalSeatCueTokens.current
     val dark = when (a.mode) { Mode.DARK -> true; Mode.LIGHT -> false; Mode.SYSTEM -> systemDark }
     var picking by remember { mutableStateOf(a.customSeed != null) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = GroupSide, vertical = 5.8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.8.dp), horizontalArrangement = Arrangement.spacedBy(11.5.dp), verticalAlignment = Alignment.CenterVertically) {
             for (i in 0..4) {
                 val tokens = Palettes.tokens(a.theme, dark, i, null, null)
-                // Frost's identity is its backdrop, the rest are known by their primary colours.
-                val fill = if (a.theme == ThemeId.FROST) SolidColor(tokens.glow.first().color.compositeOver(tokens.bg)) else tokens.primaryBrush
-                Swatch(fill, a.customSeed == null && a.paletteIndex == i, "Palette ${i + 1}", Modifier.testTag("palette-$i")) {
+                // Round "conic" swatch: the palette's own colours around the circle (Frost: its three backdrop pastels).
+                val stops = if (a.theme == ThemeId.FROST) tokens.glow.take(3).map { it.color.compositeOver(tokens.bg) } else tokens.primaryStops
+                Swatch(Brush.sweepGradient(stops + stops.first()), a.customSeed == null && a.paletteIndex == i, "Palette ${i + 1}", Modifier.testTag("palette-$i")) {
                     onChange(a.copy(paletteIndex = i, customSeed = null))
                 }
             }
             val seed = a.customSeed
             Swatch(
-                if (seed != null) SolidColor(Color(seed)) else SolidColor(t.pillSecondaryBg.compositeOver(t.bg)), seed != null, "Custom colour",
-                Modifier.testTag("palette-custom"), label = if (seed == null) "＋" else null,
+                if (seed != null) SolidColor(Color(seed)) else null, seed != null, "Custom colour", Modifier.testTag("palette-custom"), label = if (seed == null) "＋" else null,
             ) { picking = !picking }
         }
         if (picking) HueSlider(a, onChange)
     }
 }
 
+/** 40 dp round swatch; chosen = a 2.9 dp ring in the text colour with a 2.9 dp gap. A null [fill] is the dashed "add" circle. */
 @Composable
-private fun Swatch(fill: Brush, selected: Boolean, description: String, modifier: Modifier, label: String? = null, onClick: () -> Unit) {
+private fun Swatch(fill: Brush?, selected: Boolean, description: String, modifier: Modifier, label: String? = null, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
+    val muted = Contrast.ensure(t.muted, t.bg)
     Box(
-        modifier.size(38.dp).clip(CircleShape).background(fill).border(if (selected) 2.dp else 1.dp, if (selected) t.text else t.hairline, CircleShape)
+        modifier.size(40.dp)
+            .drawBehind {
+                if (selected) drawCircle(t.text, radius = size.minDimension / 2 + 5.8.dp.toPx(), style = Stroke(2.9.dp.toPx()))
+                if (fill == null) drawCircle(muted, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
+            }
+            .clip(CircleShape).then(if (fill != null) Modifier.background(fill) else Modifier)
             .clickable(role = Role.RadioButton, onClick = onClick).semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
-    ) { if (label != null) Text(label, color = t.text, fontSize = 18.sp) }
+    ) { if (label != null) Text(label, color = muted, fontSize = 20.sp) }
 }
 
 /**
@@ -227,7 +316,7 @@ private fun HueSlider(a: Appearance, onChange: (Appearance) -> Unit) {
     var hue by remember {
         mutableFloatStateOf(a.customSeed?.let { FloatArray(3).also { hsv -> android.graphics.Color.colorToHSV(it, hsv) }[0] } ?: 160f)
     }
-    Column {
+    Column(Modifier.padding(top = 5.8.dp)) {
         Text("Pick one colour; SeatCue builds the palette and checks contrast", color = t.muted, fontSize = 12.sp)
         Box(
             Modifier.padding(vertical = 8.dp).fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50))
@@ -239,40 +328,47 @@ private fun HueSlider(a: Appearance, onChange: (Appearance) -> Unit) {
     }
 }
 
-/** Four icons, or "match theme automatically". Picking an icon turns matching off; the actual switch happens in [AppIcons.apply]. */
+/** Four icons in one card, then "match theme automatically". Picking an icon turns matching off; the actual switch happens in [AppIcons.apply]. */
 @Composable
 private fun IconPicker(a: Appearance, onChange: (Appearance) -> Unit) {
     val t = LocalSeatCueTokens.current
     val matching = a.appIcon == AppIcon.MATCH_THEME
     val current = AppIcons.aliasFor(a)
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth().alpha(if (matching) 0.5f else 1f), horizontalArrangement = Arrangement.SpaceBetween) {
-            ICONS.forEach { (alias, icon, name, fill) ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(role = Role.RadioButton) { onChange(a.copy(appIcon = icon)) }
-                    .testTag("icon-$name").width(64.dp)) {
+    GroupCard {
+        row {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 15.8.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                ICONS.forEach { tile ->
+                    val on = tile.alias == current
+                    val shape = RoundedCornerShape(17.3.dp)
                     Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(16.dp)).background(fill)
-                            .border(if (alias == current) 2.dp else 1.dp, if (alias == current) t.text else t.hairline, RoundedCornerShape(16.dp)),
+                        Modifier.size(57.6.dp).testTag("icon-${tile.name}").clip(shape).drawBehind(tile.paint)
+                            .border(if (on) 2.9.dp else if (tile.edge != null) 1.dp else 0.dp, if (on) t.accent else tile.edge ?: Color.Transparent, shape)
+                            .selectable(on, role = Role.RadioButton) { onChange(a.copy(appIcon = tile.icon)) }.semantics { contentDescription = "${tile.name} icon" },
                         contentAlignment = Alignment.Center,
-                    ) { Text("S", color = if (icon == AppIcon.MONO) Color.White else Color(0xFF08120F), fontWeight = FontWeight.Bold, fontSize = 22.sp) }
-                    Text(name, color = t.muted, fontSize = 11.sp, maxLines = 1)
+                    ) { Text("S", color = tile.letter, fontFamily = Fonts.Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 21.6.sp) }
                 }
             }
         }
-        ToggleRow("Match theme automatically", "On Android 13 the themed icon follows your wallpaper", matching,
-            { on -> onChange(a.copy(appIcon = if (on) AppIcon.MATCH_THEME else iconOf(current))) }, "icon-match")
+        row {
+            ToggleRow("Match theme automatically", null, matching,
+                { on -> onChange(a.copy(appIcon = if (on) AppIcon.MATCH_THEME else iconOf(current))) }, "icon-match")
+        }
     }
 }
 
 private fun iconOf(alias: String) = ICONS.first { it.alias == alias }.icon
 
-private data class IconTile(val alias: String, val icon: AppIcon, val name: String, val fill: Brush)
+private class IconTile(val alias: String, val icon: AppIcon, val name: String, val letter: Color, val edge: Color?, val paint: DrawScope.() -> Unit)
 
 private val ICONS = listOf(
-    IconTile(AppIcons.BOREALIS, AppIcon.BOREALIS, "Borealis", Brush.linearGradient(listOf(Color(0xFF9FE3CF), Color(0xFFB9A8F5)))),
-    IconTile(AppIcons.FROST, AppIcon.FROST, "Frost", Brush.linearGradient(listOf(Color(0xFF5A7396), Color(0xFF50646E)))),
-    IconTile(AppIcons.MATERIAL_YOU, AppIcon.MATERIAL_YOU, "Material You", Brush.linearGradient(listOf(Color(0xFF6750A4), Color(0xFF8B7BC8)))),
-    IconTile(AppIcons.MONO, AppIcon.MONO, "Mono", SolidColor(Color(0xFF101010))),
+    IconTile(AppIcons.BOREALIS, AppIcon.BOREALIS, "Borealis", Color(0xFFE6EEEB), null) {
+        drawRect(Brush.radialGradient(0f to Color(0xFF5EEAD4), 0.75f to Color(0xFF0A0F0E), center = Offset(size.width * 0.3f, size.height * 0.2f), radius = size.width * 0.8f))
+    },
+    IconTile(AppIcons.FROST, AppIcon.FROST, "Frost", Color(0xFF0F1115), null) {
+        drawRect(Brush.linearGradient(listOf(Color(0xFFDFE6EF), Color(0xFFEFE6DA)), start = Offset.Zero, end = Offset(size.width, size.height)))
+    },
+    IconTile(AppIcons.MATERIAL_YOU, AppIcon.MATERIAL_YOU, "Material You", Color(0xFFEADDFF), null) { drawRect(Color(0xFF4F378B)) },
+    IconTile(AppIcons.MONO, AppIcon.MONO, "Mono", Color(0xFFE6EEEB), Color(0xFF333333)) { drawRect(Color.Black) },
 )
 
 private val PREVIEW_LAYOUT = SeatLayout(
@@ -280,26 +376,19 @@ private val PREVIEW_LAYOUT = SeatLayout(
     listOf(SeatRow("A", "A", "c", listOf(Seat("A", 1, 1, "c", '1'), Seat("A", 2, 2, "c", '2'), Seat("A", 3, 3, "c", '1'), Seat("A", 4, 4, "c", '1')))),
 )
 
-/** The four seat states (free, booked, wanted, match) drawn by the real seat map; the container's state description names the active options. */
+/** "Preview" + the four seat states (free, booked, wanted, match) drawn by the real seat map + their names; the container's state description names the active options. */
 @Composable
 private fun SeatPreview(a: Appearance) {
     val t = LocalSeatCueTokens.current
+    val muted = Contrast.ensure(t.muted, t.bg)
     val description = (if (a.seatColours == SeatColours.HIGH_CONTRAST) "High contrast" else "Theme colours") +
         if (a.colourBlindSafe) ", colour-blind shapes" else ""
-    Column(Modifier.testTag("seat-preview").semantics { stateDescription = description }) {
-        SeatMap(PREVIEW_LAYOUT, marked = setOf("A3"), matched = setOf("A4"), reveal = false, rippleFrom = emptySet(), legend = false)
-        Text("free · booked · wanted · match", color = t.muted, fontSize = 11.sp)
+    Row(
+        Modifier.fillMaxWidth().testTag("seat-preview").semantics { stateDescription = description }.padding(horizontal = 15.8.dp, vertical = 11.5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Preview", color = muted, fontSize = 11.5.sp)
+        Box(Modifier.width(96.dp)) { SeatMap(PREVIEW_LAYOUT, marked = setOf("A3"), matched = setOf("A4"), zoomable = false, reveal = false, rippleFrom = emptySet(), legend = false) }
+        Text("free · booked · wanted · match", Modifier.weight(1f), color = muted, fontSize = 11.5.sp)
     }
-}
-
-/** A small stand-in for the alarm's seat-count badge in the chosen style. */
-@Composable
-private fun AlarmPreview(style: AlarmStyle) {
-    val t = LocalSeatCueTokens.current
-    val hc = style == AlarmStyle.HIGH_CONTRAST
-    Box(
-        Modifier.testTag("alarm-preview").semantics { stateDescription = if (hc) "High contrast" else "Theme" }
-            .clip(RoundedCornerShape(14.dp)).background(if (hc) Color.Black else t.bg.compositeOver(t.card))
-            .border(2.dp, if (hc) Color.White else t.hairline, RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 10.dp),
-    ) { Text("2 seats open", color = if (hc) Color.White else t.accent, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
 }

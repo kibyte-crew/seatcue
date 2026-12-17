@@ -45,7 +45,7 @@ class FirstLaunchWiringTest {
         launch().use {
             rule.waitForIdle()
             rule.onNodeWithText("Create your first alert").assertDoesNotExist()
-            rule.onNodeWithText("A few phone settings", substring = true).assertExists()
+            rule.onNodeWithText("Once per phone", substring = true).assertExists()
             assertFalse(SetupFirstLaunch.pending(app))   // opening Setup marked it seen
         }
         launch().use { rule.onNodeWithText("Create your first alert").assertExists() }   // the next launch goes straight to Home

@@ -45,12 +45,23 @@ class AppearanceScreenTest {
         rule.setContent { SeatCueTheme(appearance) { AppearanceContent(appearance, onChange = { appearance = it }, onBack = {}) } }
     }
 
-    @Test fun motionControlsAreHiddenWhileParked() {
+    @Test fun motionControlsHidden() {
         show(Appearance())
         rule.onNodeWithTag("animations").assertDoesNotExist()
         rule.onNodeWithTag("moving-background").assertDoesNotExist()
         rule.onNodeWithText("Animations").assertDoesNotExist()
         rule.onNodeWithText("Moving background").assertDoesNotExist()
+    }
+
+    @Test fun appearancePreviewCompact() {
+        show(Appearance())
+        val tile = rule.onNodeWithTag("preview-tile").getUnclippedBoundsInRoot()
+        val height = (tile.bottom - tile.top).value
+        assertTrue("preview $height dp must be at most 40% of a 760 dp screen", height <= 0.4f * 760f)
+        rule.onNodeWithText("MATCH FOUND").assertExists()
+        rule.onNodeWithText("Monsoon Static").assertExists()
+        rule.onNodeWithText("Watching · 3 shows").assertExists()
+        rule.onNodeWithText("Live preview").assertExists()
     }
 
     @Test fun glassIntensityDisabledOutsideFrost() {
@@ -112,10 +123,10 @@ class AppearanceScreenTest {
             app.seatcue.ui.components.seatDecorations(app.seatcue.ui.components.SeatState.WANTED, colourBlind = false, highContrast = true).intersect(setOf(app.seatcue.ui.components.Decoration.DOT)))
     }
 
-    @Test fun alarmPreviewFollowsStyle() {
+    @Test fun alarmStyleChoiceWritesAppearance() {
         show(Appearance())
         rule.onNodeWithTag("alarm-style-High contrast").performScrollTo().performClick()
-        assertEquals("High contrast", rule.onNodeWithTag("alarm-preview").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription])
+        assertEquals(app.seatcue.data.AlarmStyle.HIGH_CONTRAST, appearance.alarmStyle)
     }
 
     @Test fun hueSliderCommitsOnceOnRelease() {
