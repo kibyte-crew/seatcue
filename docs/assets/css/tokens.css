@@ -1,0 +1,187 @@
+/* SeatCue design tokens. Shared by site.css (page) and hero.css (hero + finale).
+   Change values here, not in the component files. */
+
+@font-face { font-family: "Bricolage Grotesque"; src: url("../fonts/bricolage-grotesque-wdth.woff2") format("woff2"); font-weight: 200 800; font-stretch: 75% 100%; font-display: swap; }
+@font-face { font-family: "Instrument Serif"; src: url("../fonts/instrument-serif-italic.woff2") format("woff2"); font-style: italic; font-weight: 400; font-display: swap; }
+@font-face { font-family: "Geist"; src: url("../fonts/geist-wght.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("../fonts/geist-mono-wght.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Manrope"; src: url("../fonts/manrope-wght.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+
+/* Palette "Velvet" (chosen 2026-12-17): warm theatre black, crimson velvet seats,
+   projector-white light, mint as the one "seat open" signal. Phone screens keep the
+   app's real Borealis theme via .app-theme (below). ?palette=borealis restores the old page palette. */
+:root {
+  color-scheme: dark;
+
+  /* Base */
+  --bg: #0C0A09;
+  --bg-deep: #060504;
+  --ink: #F3ECE4;
+  --muted: #A99E94;
+  --line: rgba(243, 236, 228, .08);
+  --line-strong: rgba(116, 228, 201, .2);
+  --surface: rgba(243, 236, 228, .035);
+
+  /* Light */
+  --mint: #74E4C9;                                       /* signal: open seats, accents, focus */
+  --lilac: #F3D9B1;                                      /* secondary light: warm ivory (name kept for compatibility) */
+  --grad: linear-gradient(90deg, #8BEAD3, #5FE0C4);      /* CTAs: near-solid mint */
+  --teal: #0E9F87;
+  --mark: #5FE0C4;
+  --on-grad: #06120F;
+
+  /* Warm accent: "taken", warnings, exit-sign glow. Use sparingly. */
+  --amber: #F5A86B;
+
+  /* Living background */
+  --aurora-a: #7A1F2E;                                   /* crimson house glow */
+  --aurora-b: #F3D9B1;                                   /* warm projector spill */
+  --aurora-c: #74E4C9;                                   /* faint mint */
+
+  /* Seat states (same everywhere outside the phone screens) */
+  --seat-free-stroke: rgba(116, 228, 201, .42);
+  --seat-booked-fill: rgba(112, 26, 40, .62);            /* velvet */
+  --seat-wanted-fill: rgba(243, 217, 177, .25);
+  --seat-wanted-stroke: #F3D9B1;
+  --seat-matched-fill: #74E4C9;
+  --seat-matched-glow: 0 0 8px rgba(116, 228, 201, .9);
+
+  /* Type */
+  --font-display: "Bricolage Grotesque", "Arial Narrow", "Helvetica Neue", sans-serif; /* uppercase, font-stretch 75%, weight 800 */
+  --font-serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;                 /* italic accent lines only */
+  --font-body: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;                 /* seat labels, timestamps, intervals */
+  --font-wordmark: "Manrope", var(--font-body);                                          /* "SeatCue" wordmark only, 800, -0.5..-1px */
+
+  /* Shape */
+  --r-sm: 10px;
+  --r-md: 18px;
+  --r-lg: 24px;
+  --r-pill: 999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+
+  /* Layout */
+  --nav-h: 72px;
+  --gutter: clamp(20px, 5vw, 80px);
+  --maxw: 1240px;
+
+  /* Focus */
+  --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--mint);
+}
+
+/* page tokens (site.css). Defaults mirror the current palette; swap here to re-theme. */
+:root {
+  --phone-bezel: #040405;
+  --poster-1: linear-gradient(165deg, #c98b6b, #6e2a3a 55%, #1a0c12);
+  --poster-2: linear-gradient(165deg, #8fb5c9, #2f4a66 55%, #0d1520);
+  --poster-3: linear-gradient(165deg, #a9c4a0, #3a5a48 55%, #0e1813);
+  --poster-4: linear-gradient(165deg, #d6b3ff, #5b3f9b 55%, #150d28);
+  --frost-bg: #EDEFF2;
+  --frost-ink: #0F1115;
+  --frost-muted: #6B717B;
+  --frost-card: #FFFFFF;
+  --house-lift: #24120F;
+  --noise-ink: #FFF6EA;
+}
+
+/* hero tokens: read by hero.css, hero.js, finale.js and auditorium.js (canvas parses these at init and on resize). Defaults = current palette. */
+:root {
+  --hero-screen-edge: #FFF3E2;          /* screen top line + upward glow */
+  --hero-screen-a: #FFF1DC;             /* screen face sheen, start */
+  --hero-screen-b: #E9D6BC;             /* screen face sheen, end */
+  --hero-cone-a: #FFF0DA;               /* projector cone, near the screen */
+  --hero-cone-b: #E9D2B0;               /* projector cone, far from the screen */
+  --hero-tread: #5A1A24;                /* stepped floor tint */
+  --hero-dust: #FFF0DC;                 /* dust motes */
+  --hero-pool: #FFE9CC;                 /* pointer light pool */
+  --hero-ripple: #74E4C9;               /* match ripple + bloom */
+  --hero-seat-free-fill: rgba(116, 228, 201, .05);
+  --hero-seat-booked-strike: rgba(243, 236, 228, .16);
+  --hero-seat-detail: #06120F;          /* cushion line on solid seats */
+  --hero-lens: #5FE0C4;                 /* lens ring, neck, grip */
+  --hero-lens-glint: #F4FFFB;
+  --hero-lens-fringe-a: #74E4C9;
+  --hero-lens-fringe-b: #F3D9B1;
+  --hero-lens-shade: #060504;           /* inner shadow at the lens rim */
+  --hero-exit: #F5A86B;                 /* exit-sign glow */
+  --hero-toast-bg: rgba(12, 10, 9, .9);
+  --hero-toast-border: rgba(116, 228, 201, .3);
+  --hero-toast-dot: #74E4C9;
+  --hero-phone-body: #060504;
+  --hero-phone-edge: rgba(243, 236, 228, .16);
+}
+
+/* The app's own Borealis theme. Put .app-theme on every phone (story phones and .hero-phone)
+   so the mock screens match the real app, whatever the page palette is. */
+.app-theme {
+  --bg: #0A0F0E;
+  --bg-deep: #050807;
+  --ink: #E6EEEB;
+  --muted: #8FA39D;
+  --line: rgba(230, 238, 235, .08);
+  --line-strong: rgba(159, 227, 207, .18);
+  --surface: rgba(230, 238, 235, .035);
+  --mint: #9FE3CF;
+  --lilac: #B9A8F5;
+  --grad: linear-gradient(90deg, #9FE3CF, #B9A8F5);
+  --on-grad: #08120F;
+  --amber: #F5C38B;
+  --seat-free-stroke: rgba(159, 227, 207, .55);
+  --seat-booked-fill: rgba(230, 238, 235, .13);
+  --seat-wanted-fill: rgba(185, 168, 245, .25);
+  --seat-wanted-stroke: #B9A8F5;
+  --seat-matched-fill: #9FE3CF;
+  --seat-matched-glow: 0 0 8px rgba(159, 227, 207, .9);
+  --hero-phone-body: #050807;
+  --hero-phone-edge: rgba(230, 238, 235, .16);
+  color: var(--ink);
+}
+
+/* Old page palette, for comparison only: ?palette=borealis */
+[data-palette="borealis"] {
+  --bg: #0A0F0E;
+  --bg-deep: #050807;
+  --ink: #E6EEEB;
+  --muted: #8FA39D;
+  --line: rgba(230, 238, 235, .08);
+  --line-strong: rgba(159, 227, 207, .18);
+  --surface: rgba(230, 238, 235, .035);
+  --mint: #9FE3CF;
+  --lilac: #B9A8F5;
+  --grad: linear-gradient(90deg, #9FE3CF, #B9A8F5);
+  --on-grad: #08120F;
+  --amber: #F5C38B;
+  --seat-free-stroke: rgba(159, 227, 207, .55);
+  --seat-booked-fill: rgba(230, 238, 235, .13);
+  --seat-wanted-fill: rgba(185, 168, 245, .25);
+  --seat-wanted-stroke: #B9A8F5;
+  --seat-matched-fill: #9FE3CF;
+  --seat-matched-glow: 0 0 8px rgba(159, 227, 207, .9);
+  --hero-phone-body: #050807;
+  --hero-phone-edge: rgba(230, 238, 235, .16);
+  --aurora-a: #9FE3CF;
+  --aurora-b: #B9A8F5;
+  --aurora-c: #9FE3CF;
+  --house-lift: #131D1A;
+  --noise-ink: #FFFFFF;
+  --hero-screen-edge: #9FE3CF;
+  --hero-screen-a: #9FE3CF;
+  --hero-screen-b: #B9A8F5;
+  --hero-cone-a: #9FE3CF;
+  --hero-cone-b: #B9A8F5;
+  --hero-tread: #9FE3CF;
+  --hero-dust: #CFEFE5;
+  --hero-pool: #9FE3CF;
+  --hero-ripple: #9FE3CF;
+  --hero-seat-free-fill: rgba(159, 227, 207, .05);
+  --hero-seat-booked-strike: rgba(230, 238, 235, .3);
+  --hero-lens-fringe-a: #9FE3CF;
+  --hero-lens-fringe-b: #B9A8F5;
+  --hero-exit: #F5C38B;
+  --hero-toast-bg: rgba(10, 15, 14, .88);
+  --hero-toast-border: rgba(159, 227, 207, .3);
+  --hero-toast-dot: #9FE3CF;
+}

@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SeatCue · Stop refreshing. Your seat is about to open.</title>
+  <meta name="description" content="SeatCue is a free, open-source Android app that watches BookMyShow for the exact seats, format, theatre and time you want, and rings like an alarm the moment they open. Runs on your phone. No account, no cloud.">
+  <meta name="theme-color" content="#0A0F0E">
+  <link rel="canonical" href="https://kibyte-crew.github.io/seatcue/">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SeatCue">
+  <meta property="og:title" content="SeatCue · Stop refreshing. Your seat is about to open.">
+  <meta property="og:description" content="A free, open-source Android app that rings like an alarm the moment the seats you want open on BookMyShow.">
+  <meta property="og:url" content="https://kibyte-crew.github.io/seatcue/">
+  <meta property="og:image" content="https://kibyte-crew.github.io/seatcue/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A dark cinema auditorium with two seats glowing mint under the SeatCue magnifier.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="SeatCue · Stop refreshing. Your seat is about to open.">
+  <meta name="twitter:description" content="A free, open-source Android app that rings like an alarm the moment the seats you want open on BookMyShow.">
+  <meta name="twitter:image" content="https://kibyte-crew.github.io/seatcue/assets/og.png">
+
+  <link rel="preload" href="assets/fonts/bricolage-grotesque-wdth.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/instrument-serif-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/geist-wght.woff2" as="font" type="font/woff2" crossorigin>
+
+  <!-- Set the motion class before first paint so still frames never flash animated. Mirrors assets/js/motion.js. -->
+  <script>try{var c=localStorage.getItem('seatcue:motion');if(c?c==='paused':matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('motion-paused')}catch(e){}</script>
+
+  <script>document.documentElement.classList.add('js')</script>
+
+  <link rel="stylesheet" href="assets/css/tokens.css">
+  <link rel="stylesheet" href="assets/css/site.css">
+  <link rel="stylesheet" href="assets/css/hero.css">
+
+  <script type="module" src="assets/js/main.js"></script>
+  <script type="module" src="assets/js/hero.js"></script>
+  <script type="module" src="assets/js/finale.js"></script>
+</head>
+<body>
+  <!-- Brand mark, defined once. Use: <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><use href="#mark"/></svg>. Colour = CSS `color`.
+       #mark has the glint; #mark-small has none (24 px and below). Armchair glyph: Lucide Extended "armchair-filled" by Applifted (ISC). -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="mark" viewBox="0 0 100 100"><circle cx="47" cy="47" r="31" fill="none" stroke="currentColor" stroke-width="11"/><path d="M72.5 72.5 L77.5 77.5" fill="none" stroke="currentColor" stroke-width="8"/><path d="M78.5 78.5 L88 88" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"/><path d="M26.2 38.4 A22.5 22.5 0 0 1 38.4 26.2" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" opacity=".55"/><svg x="32" y="33" width="30" height="30" viewBox="0 0 24 24"><path fill="currentColor" d="M20.556 10c.44 0 .832.145 1.094.36c.257.21.35.447.35.64v5a3 3 0 0 1-.879 2.121c-.319.32-.704.555-1.121.703V20a1 1 0 1 1-2 0v-1H6v1a1 1 0 1 1-2 0v-1.176a3 3 0 0 1-1.121-.703A3 3 0 0 1 2 16v-5c0-.193.093-.43.35-.64c.262-.215.654-.36 1.094-.36s.834.145 1.096.36c.257.21.349.447.349.64v1.5c0 .47.23.87.546 1.128c.31.254.695.372 1.065.372h11c.37 0 .755-.118 1.065-.372a1.46 1.46 0 0 0 .546-1.128V11c0-.193.092-.43.349-.64c.262-.215.655-.36 1.096-.36"/><path fill="currentColor" d="M17 3a3 3 0 0 1 3 3v2.041a4 4 0 0 0-.457.092c-.493.13-.957.357-1.35.679c-.66.54-1.082 1.32-1.082 2.188v1H6.89v-1c0-.868-.423-1.649-1.082-2.188a3.6 3.6 0 0 0-1.384-.687A4 4 0 0 0 4 8.041V6a3 3 0 0 1 3-3z"/></svg></symbol>
+    <symbol id="mark-small" viewBox="0 0 100 100"><circle cx="47" cy="47" r="31" fill="none" stroke="currentColor" stroke-width="11"/><path d="M72.5 72.5 L77.5 77.5" fill="none" stroke="currentColor" stroke-width="8"/><path d="M78.5 78.5 L88 88" fill="none" stroke="currentColor" stroke-width="14" stroke-linecap="round"/><svg x="32" y="33" width="30" height="30" viewBox="0 0 24 24"><path fill="currentColor" d="M20.556 10c.44 0 .832.145 1.094.36c.257.21.35.447.35.64v5a3 3 0 0 1-.879 2.121c-.319.32-.704.555-1.121.703V20a1 1 0 1 1-2 0v-1H6v1a1 1 0 1 1-2 0v-1.176a3 3 0 0 1-1.121-.703A3 3 0 0 1 2 16v-5c0-.193.093-.43.35-.64c.262-.215.654-.36 1.094-.36s.834.145 1.096.36c.257.21.349.447.349.64v1.5c0 .47.23.87.546 1.128c.31.254.695.372 1.065.372h11c.37 0 .755-.118 1.065-.372a1.46 1.46 0 0 0 .546-1.128V11c0-.193.092-.43.349-.64c.262-.215.655-.36 1.096-.36"/><path fill="currentColor" d="M17 3a3 3 0 0 1 3 3v2.041a4 4 0 0 0-.457.092c-.493.13-.957.357-1.35.679c-.66.54-1.082 1.32-1.082 2.188v1H6.89v-1c0-.868-.423-1.649-1.082-2.188a3.6 3.6 0 0 0-1.384-.687A4 4 0 0 0 4 8.041V6a3 3 0 0 1 3-3z"/></svg></symbol>
+  </svg>
+
+  <div class="bg" aria-hidden="true"><i class="bg__blob bg__blob--a"></i><i class="bg__blob bg__blob--b"></i><i class="bg__blob bg__blob--c"></i><i class="bg__grain"></i><i class="cursor-light"></i></div>
+  <div class="house-lights" aria-hidden="true"></div>
+
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <!-- ===== OWNER: page agent (site.css / main.js) ===== -->
+  <header class="nav" id="nav">
+    <a class="nav__brand" href="#top" aria-label="SeatCue home">
+      <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><use href="#mark"/></svg>
+      <span class="wordmark">SeatCue</span>
+    </a>
+    <button class="nav__menu" type="button" aria-expanded="false" aria-controls="nav-links"><span class="visually-hidden nav__menu-label">Menu</span><span class="nav__bars" aria-hidden="true"></span></button>
+    <nav class="nav__links" id="nav-links" aria-label="Primary">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#faq">FAQ</a>
+      <span class="nav__sep" aria-hidden="true"></span>
+      <button class="motion-toggle nav__motion" type="button" aria-pressed="false"><span class="mt-ic" aria-hidden="true"><svg class="mt-ic--pause" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="mt-ic--play" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></span><span class="mt-label">Pause motion</span></button>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <!-- ===== OWNER: hero agent (hero.css / hero.js). Page agent: do not edit inside this section. ===== -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero__stage" aria-hidden="true">
+        <canvas class="hero__canvas"></canvas>
+      </div>
+
+      <div class="hero__content">
+        <h1 class="hero__title" id="hero-title" data-clear>
+          <span class="hero__title-main">Stop refreshing.</span>
+          <span class="hero__title-accent">Your seat is about to open.</span>
+        </h1>
+        <p class="hero__sub" data-clear>SeatCue watches BookMyShow for the exact seats you want, in the right format, theatre and time, and rings like an alarm the second they open. It runs on your phone. No account. No cloud.</p>
+        <div class="hero__ctas" data-clear>
+          <a class="btn btn--grad" href="https://github.com/kibyte-crew/seatcue/releases/latest">Download for Android</a>
+          <a class="btn btn--ghost" href="#how">See how it works</a>
+        </div>
+        <p class="hero__meta" data-clear><span class="meta-grp">Free · Open source</span> <span class="meta-sep" aria-hidden="true">·</span><span class="visually-hidden">,</span> <span class="meta-grp">Android 11+ · No account</span></p>
+      </div>
+
+      <!-- Small phone in the hero composition. hero.js adds .is-ringing on each signature beat. -->
+      <div class="hero-phone app-theme" aria-hidden="true">
+        <div class="hp-body">
+          <span class="hp-cam"></span>
+          <div class="hp-screen">
+            <div class="hp-lock">
+              <div class="hp-time">7:28</div>
+              <div class="hp-date">Saturday, 19 December</div>
+              <div class="hp-notif">
+                <svg class="mark" viewBox="0 0 100 100"><use href="#mark-small"/></svg>
+                <span><b>SeatCue</b> · Watching 2 alerts</span>
+              </div>
+            </div>
+            <div class="hp-alarm">
+              <div class="hp-wash"></div>
+              <div class="hp-ring"><i></i><i></i><span class="hp-count">2</span></div>
+              <div class="hp-film">Monsoon Static · Dolby Cinema</div>
+              <div class="hp-when">Sat 19 Dec · 7:30 PM · ALLU Kokapet</div>
+              <div class="hp-seats"><span>G10</span><span>G11</span></div>
+              <div class="hp-slide"><b></b><span>Slide to open</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Signature toast and "Watching G7, G8" chip; hero.js positions and fills them. Decorative: meaning is in the copy. -->
+      <p class="hero__toast" aria-hidden="true"></p>
+      <p class="hero__chip" aria-hidden="true"></p>
+    </section>
+    <!-- ===== END hero agent ===== -->
+
+    <!-- ===== OWNER: page agent from here to </main>, except inside #finale .finale__stage (hero agent) ===== -->
+    <section class="numbers" id="numbers" aria-labelledby="numbers-title">
+      <h2 class="visually-hidden" id="numbers-title">SeatCue in numbers</h2>
+      <ul class="stats">
+        <li class="stat reveal"><p class="stat__n"><span class="stat__v" data-count="60" data-from="0">60</span><span class="stat__u">s</span></p><p class="stat__l">between seat checks</p></li>
+        <li class="stat reveal"><p class="stat__n"><span class="stat__v" data-count="5" data-from="0">5</span><span class="stat__u">min</span></p><p class="stat__l">between show checks</p></li>
+        <li class="stat reveal"><p class="stat__n"><span class="stat__v" data-count="5" data-from="0">5</span></p><p class="stat__l">shows watched at once</p></li>
+        <li class="stat reveal"><p class="stat__n"><span class="stat__v" data-count="0" data-from="9">0</span></p><p class="stat__l">servers</p></li>
+        <li class="stat reveal"><p class="stat__n"><span class="stat__v" data-count="0" data-from="6">0</span></p><p class="stat__l">accounts</p></li>
+        <li class="stat reveal"><p class="stat__n"><span class="stat__v" data-count="0" data-from="4">0</span></p><p class="stat__l">trackers</p></li>
+      </ul>
+    </section>
+
+    <section class="story" id="how" aria-labelledby="how-title">
+      <p class="eyebrow reveal">How it works</p>
+      <h2 id="how-title" class="reveal">Set it once. <em>Then go live your life.</em></h2>
+      <div class="story__track">
+        <ol class="story__chapters">
+        <li class="chapter" data-chapter="1">
+          <div class="chapter__text"><p class="chapter__n">01</p><h3>Pick the movie</h3><p>Choose the film and the language you want to watch it in.</p></div>
+          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--movie"><div class="sb"><span>9:41</span><span></span></div>
+<div class="top"><span>Cancel</span><span class="city">Hyderabad</span></div>
+<div class="steps"><div class="on"></div><div></div><div></div><div></div></div>
+<div class="h">Pick a movie</div><div class="sub">Step 1 of 4</div>
+<div class="sec">NOW SHOWING</div>
+<div class="posters"><div class="pst p1 psel"><span>Monsoon Static</span></div><div class="pst p2"><span>The Last Signal</span></div><div class="pst p3"><span>Glass Harbor</span></div><div class="pst p4"><span>Night Ferry</span></div></div>
+<div class="sec">LANGUAGE</div>
+<div class="chips"><div class="chip on">English</div><div class="chip">Hindi</div><div class="chip">Telugu</div><div class="chip">Tamil</div></div>
+<div class="cta">Next</div></div></div></div>
+        </li>
+        <li class="chapter" data-chapter="2">
+          <div class="chapter__text"><p class="chapter__n">02</p><h3>Choose where, how and when</h3><p>Tick your theatres. SeatCue builds the format chips from what those screens actually offer, then you pick Premiere, Opening day or the Weekend, and a time of day.</p></div>
+          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--where"><div class="sb"><span>9:41</span><span></span></div>
+<div class="top"><span>‹ Back</span></div>
+<div class="steps"><div class="on"></div><div class="on"></div><div></div><div></div></div>
+<div class="h">Where, how, when</div><div class="sub">Step 2 of 4</div>
+<div class="sec">THEATRES</div>
+<div class="list">
+<div class="li"><div class="ck on">✓</div><div>ALLU Kokapet</div></div>
+<div class="li"><div class="ck on">✓</div><div>PVR Nexus</div></div>
+<div class="li"><div class="ck"></div><div>Cinepolis Lake Mall<small class="warn">Never listed Dolby Cinema</small></div></div>
+</div>
+<div class="sec">FORMAT</div>
+<div class="chips"><div class="chip on">Dolby Cinema</div><div class="chip">IMAX</div><div class="chip">4DX</div></div>
+<div class="sec">DATE</div>
+<div class="chips"><div class="chip">Premiere</div><div class="chip">Opening day</div><div class="chip on">Weekend</div></div>
+<div class="sec">TIME OF DAY</div>
+<div class="chips"><div class="chip">Any</div><div class="chip">Morning</div><div class="chip">Afternoon</div><div class="chip on">Evening</div><div class="chip">Night</div><div class="chip">Custom</div></div>
+<div class="cta">Next</div></div></div></div>
+        </li>
+        <li class="chapter" data-chapter="3">
+          <div class="chapter__text"><p class="chapter__n">03</p><h3>Say which seats count</h3><p>Pick seats on the real seat map, or set rules: how many, together, centre, a row range, recliners only. Or any seat at all.</p></div>
+          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--seats"><div class="sb"><span>9:41</span><span></span></div>
+<div class="top"><span>‹ Back</span></div>
+<div class="steps"><div class="on"></div><div class="on"></div><div class="on"></div><div></div></div>
+<div class="h">Seats</div><div class="sub">Step 3 of 4 · tap seats or set rules</div>
+<div class="arc"></div><div class="screenlbl">SCREEN</div>
+<div class="map"><div class="srow"><span class="rl">D</span><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk ai"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st ai"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i></div><div class="srow"><span class="rl">E</span><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st ai"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st ai"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st"></i></div><div class="srow"><span class="rl">F</span><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st ai"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st ai"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i></div><div class="srow"><span class="rl">G</span><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st ai"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st want cyc"></i><i class="st want cyc"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk ai"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i></div><div class="srow"><span class="rl">H</span><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st ai"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk cycb"></i><i class="st bk"></i><i class="st"></i><i class="st bk ai"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i></div><div class="srow"><span class="rl">J</span><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk ai"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st ai"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i></div><div class="srow"><span class="rl">K</span><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk ai"></i><i class="st bk cycb2"></i><i class="st bk cycb2"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st ai"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i></div><div class="srow"><span class="rl">L</span><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st ai"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st ai"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i></div></div>
+<div class="legend"><span><i class="lg-free"></i>free</span><span><i class="lg-bk"></i>booked</span><span><i class="lg-want"></i>wanted</span></div>
+<div class="ctlrow"><span>Seats needed</span><span class="stepper"><span>−</span>2<span>+</span></span></div>
+<div class="ctlrow"><span>Together</span><span class="tog"></span></div>
+<div class="chips" style="padding-top:2px"><div class="chip on">Centre</div><div class="chip">Rows G–K</div><div class="chip">Recliner</div></div>
+<div class="cta">Review</div></div></div></div>
+        </li>
+        <li class="chapter" data-chapter="4">
+          <div class="chapter__text"><p class="chapter__n">04</p><h3>Read it back</h3><p>SeatCue turns your choices into one plain sentence, so you know exactly what it&rsquo;s waiting for.</p></div>
+          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--review"><div class="sb"><span>9:41</span><span></span></div>
+<div class="top"><span>‹ Back</span></div>
+<div class="h" style="padding-top:14px">Review</div><div class="sub">Read it back once</div>
+<div class="sentence">Alert me when <em>2 seats together</em> in the <em>centre</em> open for <em>Monsoon Static</em> in <em>Dolby Cinema</em> at <em>ALLU Kokapet</em> or <em>PVR Nexus</em>, <em>Sat–Sun after 6 PM</em>.</div>
+<div class="kv">
+<div><span>Waiting for shows</span><b>every 5 min</b></div>
+<div><span>Then watching seats</span><b>every 60 s · up to 5 shows</b></div>
+<div><span>Seat alert</span><b>Alarm, rings up to 5 min</b></div>
+</div>
+<div class="cta">Start watching</div></div></div></div>
+        </li>
+        <li class="chapter" data-chapter="5">
+          <div class="chapter__text"><p class="chapter__n">05</p><h3>It rings.</h3><p>The moment a match opens, a full-screen alarm takes over the lock screen, through silent mode and Do Not Disturb, for up to 5 minutes, until you slide to open BookMyShow and book.</p></div>
+          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--alarm alarm"><div class="sb"><span>9:41</span><span></span></div>
+<div class="ring"><i class="pulse"></i><i class="pulse p2"></i><b>2</b></div>
+<div class="abig">Seats are open</div>
+<div class="amid">Monsoon Static · Dolby Cinema<br>Sat 19 Dec · 7:30 PM · ALLU Kokapet</div>
+<div class="aseats"><span>G10</span><span>G11</span></div>
+<div class="slide"><div class="k">›</div>Slide to open</div>
+<div class="snooze">Dismiss · stop ringing</div></div></div></div>
+        </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="stages" id="stages" aria-labelledby="stages-title">
+      <p class="eyebrow reveal">Under the hood</p>
+      <h2 id="stages-title" class="reveal">Two stages. <em>One alert.</em></h2>
+      <p class="stages__intro reveal">No shows yet? SeatCue waits for them. The moment they appear, it starts watching seats. Already know the show? Pick it and skip straight to stage 2.</p>
+      <ol class="timeline">
+        <li class="node" id="node-1">
+          <span class="node__dot" aria-hidden="true"></span>
+          <p class="node__k">Stage 1</p>
+          <h3>Waiting for shows</h3>
+          <p class="node__m">every 5 min</p>
+          <div class="log" aria-hidden="true" data-log="1">
+            <p class="log__line"><span class="log__prompt">›</span><span class="log__txt"><span class="log__a">checking PVR Nexus · Sat 19 Dec …</span><span class="log__b is-on">checking PVR Nexus · Sat 19 Dec … 3 Dolby shows found</span></span><span class="caret"></span></p>
+            <p class="log__next">next check in <b>4m 42s</b></p>
+          </div>
+          <p class="visually-hidden">checking PVR Nexus · Sat 19 Dec … 3 Dolby shows found</p>
+        </li>
+        <li class="node" id="node-2">
+          <span class="node__dot" aria-hidden="true"></span>
+          <p class="node__k">Stage 2</p>
+          <h3>Watching seats</h3>
+          <p class="node__m">earliest 5 shows · every 60 s</p>
+          <div class="log" aria-hidden="true" data-log="2">
+            <p class="log__line"><span class="log__prompt">›</span><span class="log__txt"><span class="log__a">reading the seat map …</span><span class="log__b is-on">watching 7:30 PM · 214 free · none match</span></span><span class="caret"></span></p>
+            <p class="log__next">next check in <b>42s</b></p>
+          </div>
+          <p class="visually-hidden">watching 7:30 PM · 214 free · none match</p>
+        </li>
+        <li class="node" id="node-3">
+          <span class="node__dot" aria-hidden="true"></span>
+          <p class="node__k">Match</p>
+          <h3>Alarm</h3>
+          <p class="node__m">rings up to 5 min</p>
+          <div class="log" aria-hidden="true" data-log="3">
+            <p class="log__line"><span class="log__prompt">›</span><span class="log__txt"><span class="log__a">re-checking G10 · G11 …</span><span class="log__b is-on">G10 · G11 free · <strong>RING</strong></span></span><span class="caret"></span></p>
+            <p class="log__next">ringing up to 5 min, until you slide</p>
+          </div>
+          <p class="visually-hidden">G10 · G11 free · RING</p>
+        </li>
+        <li class="timeline__line" aria-hidden="true"><i class="timeline__fill"></i></li>
+      </ol>
+    </section>
+
+    <section class="features" id="features" aria-labelledby="features-title">
+      <p class="eyebrow reveal">Features</p>
+      <h2 id="features-title" class="reveal">An alarm that <em>actually goes off.</em></h2>
+      <div class="bento">
+        <article class="fcard f-ring reveal">
+          <div class="fcard__viz" aria-hidden="true"><span class="lock"><span class="lock__bell"><span class="ripple"></span><span class="ripple r2"></span><span class="bell"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span></span><span class="lock__txt"><b>Seats are open</b><small>Monsoon Static · G10 · G11</small></span><span class="lock__modes"><span class="mode">Silent</span><span class="mode">Do Not Disturb</span></span></span></div>
+          <h3>Rings through silent &amp; Do Not Disturb</h3>
+          <p>A full-screen alarm takes over the lock screen and keeps ringing for up to 5 minutes until you slide to open.</p>
+        </article>
+        <article class="fcard f-format reveal">
+          <div class="fcard__viz" aria-hidden="true"><span class="fmt">IMAX</span><span class="fmt">Dolby Cinema</span><span class="fmt">4DX</span></div>
+          <h3>Format-aware</h3>
+          <p>Format chips come from what your chosen theatres actually offer: IMAX, Dolby Cinema, 4DX.</p>
+        </article>
+        <article class="fcard f-seats reveal">
+          <div class="fcard__viz" aria-hidden="true"><span class="mrow"><i></i><i></i><i class="w"></i><i class="w"></i><i></i><i class="b"></i><i></i></span><span class="rules"><b>together</b><b>centre</b><b>rows</b><b>recliner</b></span></div>
+          <h3>Seats your way</h3>
+          <p>Together, centre, rows, recliner: pick on the real map or set rules.</p>
+        </article>
+        <article class="fcard f-status reveal">
+          <div class="fcard__viz" aria-hidden="true"><span class="pillcycle"><span class="sp s1"><i class="dot"></i>Watching</span><span class="sp s2"><i class="dot"></i>Failing · last good check 12m ago</span><span class="sp s3"><i class="dot"></i>3 alerts · all healthy</span></span></div>
+          <h3>Never fails silently</h3>
+          <p>Every alert shows its state, and a failing one says when it last worked.</p>
+        </article>
+        <article class="fcard f-fresh reveal">
+          <div class="fcard__viz" aria-hidden="true"><span class="fresh">Re-checked just now: G10, G11 still free · <s>H12</s> was taken 30s ago</span></div>
+          <h3>Fresh, not stale</h3>
+          <p>The match screen re-checks before you tap.</p>
+        </article>
+        <article class="fcard f-idle reveal">
+          <div class="fcard__viz" aria-hidden="true"><span class="flat"><i></i></span><span class="idle__t">0 background checks running</span></div>
+          <h3>Zero drain when idle</h3>
+          <p>When nothing is being watched, nothing runs.</p>
+        </article>
+        <article class="fcard f-theme reveal">
+          <div class="fcard__viz" aria-hidden="true"><span class="flip"><span class="fc fc--dark"><b>Borealis</b><i></i><i></i></span><span class="fc fc--light"><b>Frost</b><i></i><i></i></span></span></div>
+          <h3>Borealis &amp; Frost themes</h3>
+          <p>Dark or light, following your system setting.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="privacy" id="privacy" aria-labelledby="privacy-title">
+      <p class="eyebrow reveal">Privacy</p>
+      <h2 id="privacy-title" class="reveal">Your phone <em>is the server.</em></h2>
+      <p class="lead reveal">There&rsquo;s no SeatCue cloud to sign up for, leak or shut down. The app talks to BookMyShow directly, from your phone.</p>
+      <div class="diagram reveal" role="img" aria-label="Diagram: your phone sends checks straight to BookMyShow. A SeatCue server would sit between them, but it doesn&rsquo;t exist.">
+        <div class="dg__node dg__phone"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><use href="#mark-small"/></svg><span>Your phone</span></div>
+        <i class="dg__cut" aria-hidden="true"></i>
+        <div class="dg__ghost"><i class="dg__gbox"></i><div class="dg__art"><svg class="dg__rack" viewBox="0 0 72 78" fill="none" stroke-linecap="round" aria-hidden="true"><defs><linearGradient id="rackg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ink)" stop-opacity=".16"/><stop offset="1" stop-color="var(--ink)" stop-opacity="0"/></linearGradient></defs><g fill="url(#rackg)" stroke="var(--muted)" stroke-opacity=".75" stroke-width="1.6" stroke-dasharray="3 3"><rect x="3" y="3" width="66" height="21" rx="7"/><rect x="3" y="28" width="66" height="21" rx="7"/><rect x="3" y="53" width="66" height="21" rx="7"/></g><g stroke="var(--muted)" stroke-width="1.6"><circle cx="15" cy="13.5" r="2.5"/><circle cx="15" cy="38.5" r="2.5" stroke="var(--amber)" stroke-opacity=".7"/><circle cx="15" cy="63.5" r="2.5"/><path d="M28 13.5h26M28 38.5h26M28 63.5h26" opacity=".5"/></g></svg><svg class="dg__strike" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="3" y1="97" x2="97" y2="3" vector-effect="non-scaling-stroke"/></svg></div><span class="dg__lbl">SeatCue server</span><small>doesn&rsquo;t exist</small></div>
+        <i class="dg__cut" aria-hidden="true"></i>
+        <div class="dg__node dg__bms"><span>BookMyShow</span></div>
+        <div class="dg__lane" aria-hidden="true"><div class="dg__track"><span class="packet"></span><span class="packet pk2"></span><span class="packet pk3"></span><span class="packet back"></span></div><span class="dg__direct">direct, from your phone</span></div>
+      </div>
+      <ul class="facts">
+        <li class="reveal"><h3>No account</h3><p>Nothing to sign up for, nothing to log in to.</p></li>
+        <li class="reveal"><h3>No analytics</h3><p>No tracking and no crash reporting.</p></li>
+        <li class="reveal"><h3>Nothing leaves your phone</h3><p>Nothing leaves your phone except the checks it sends to BookMyShow, and, only if you turn on ntfy forwarding, alert messages to the ntfy server you choose.</p></li>
+      </ul>
+      <p class="more reveal"><a class="link" href="privacy.html">Read the full privacy notes</a></p>
+    </section>
+
+    <section class="install" id="install" aria-labelledby="install-title">
+      <p class="eyebrow reveal">Install</p>
+      <h2 id="install-title" class="reveal">Three steps. <em>Then let it watch.</em></h2>
+      <ol class="steps3">
+        <li class="icard reveal">
+          <p class="icard__n">01</p>
+          <h3>Download the APK from GitHub Releases.</h3>
+          <div class="copy">
+            <code id="sha-cmd">sha256sum -c SeatCue-*.apk.sha256</code>
+            <button class="copy__btn" type="button" data-copy="#sha-cmd"><span class="copy__label">Copy</span></button>
+            <span class="visually-hidden" role="status" aria-live="polite" data-copy-status></span>
+          </div>
+          <p class="note">On macOS: <code>shasum -a 256 -c SeatCue-*.apk.sha256</code></p>
+          <p class="icard__link"><a class="link" href="https://github.com/kibyte-crew/seatcue/releases/latest">Open the latest release</a></p>
+        </li>
+        <li class="icard reveal">
+          <p class="icard__n">02</p>
+          <h3>Allow installs from your browser.</h3>
+          <p>Android asks once: allow your browser to install unknown apps, then tap the APK.</p>
+          <div class="perm" aria-hidden="true"><span class="perm__t"><b>Allow from this source</b><small>Install unknown apps</small></span><span class="tog tog--on"></span></div>
+        </li>
+        <li class="icard reveal">
+          <p class="icard__n">03</p>
+          <h3>Open SeatCue and finish the setup checklist.</h3>
+          <p class="callout"><span class="tag">critical</span><strong>Battery → Unrestricted</strong></p>
+          <p>Without it, Samsung, OnePlus and Xiaomi phones kill background apps, and SeatCue can&rsquo;t keep watching.</p>
+        </li>
+      </ol>
+      <p class="more reveal"><a class="link" href="https://github.com/kibyte-crew/seatcue/releases/latest">All releases on GitHub</a></p>
+    </section>
+
+    <section class="faq" id="faq" aria-labelledby="faq-title">
+      <div class="faq__head"><p class="eyebrow reveal">FAQ</p>
+      <h2 id="faq-title" class="reveal">Fair questions.</h2>
+      <p class="faq__more reveal">Can&rsquo;t find your answer? <a class="link" href="https://github.com/kibyte-crew/seatcue/issues">Open an issue on GitHub</a>.</p></div>
+      <div class="faq__list">
+        <details class="reveal"><summary><span>Is it official?</span><i class="plus" aria-hidden="true"></i></summary><div class="faq__a"><p>No. SeatCue is an independent, open-source project. It is not affiliated with, endorsed by or connected to BookMyShow. It uses BookMyShow&rsquo;s public, unofficial endpoints, and you always book on BookMyShow yourself.</p></div></details>
+        <details class="reveal"><summary><span>Why not iOS?</span><i class="plus" aria-hidden="true"></i></summary><div class="faq__a"><p>iOS doesn&rsquo;t let apps check in the background every minute, so an alarm like this can&rsquo;t work reliably there.</p></div></details>
+        <details class="reveal"><summary><span>Why not the Play Store?</span><i class="plus" aria-hidden="true"></i></summary><div class="faq__a"><p>SeatCue ships as a signed APK on GitHub Releases. Every release has a SHA-256 checksum so you can verify the file before you install it, and the source is public.</p></div></details>
+        <details class="reveal"><summary><span>Does it book for me?</span><i class="plus" aria-hidden="true"></i></summary><div class="faq__a"><p>No. SeatCue never books, holds seats or takes payment. Sliding the alarm opens BookMyShow, and you book there.</p></div></details>
+        <details class="reveal"><summary><span>Will it drain my battery?</span><i class="plus" aria-hidden="true"></i></summary><div class="faq__a"><p>When nothing is being watched, nothing runs. While an alert is active, SeatCue makes small checks: shows every 5 minutes, and seats every 60 seconds for at most 5 shows.</p></div></details>
+        <details class="reveal"><summary><span>What if it stops working?</span><i class="plus" aria-hidden="true"></i></summary><div class="faq__a"><p>You&rsquo;ll see it. Every alert shows its state: a failing one says &ldquo;last good check 12m ago&rdquo; on its card, and the ongoing notification shows how many alerts are failing. If watching stops completely, for example because BookMyShow changed something, SeatCue notifies you.</p></div></details>
+        <details class="reveal"><summary><span>Why only 5 shows?</span><i class="plus" aria-hidden="true"></i></summary><div class="faq__a"><p>SeatCue watches the earliest 5 matching shows, each checked every 60 seconds. That keeps the checks light on your phone and on BookMyShow, and as earlier shows start, later ones move up into the five.</p></div></details>
+      </div>
+    </section>
+
+    <section class="finale" id="finale" aria-labelledby="finale-title">
+      <div class="finale__stage" aria-hidden="true">
+        <canvas class="finale__canvas"></canvas> <!-- hero agent: finale.js -->
+      </div>
+      <h2 id="finale-title">Never miss <em>the good seats again.</em></h2>
+      <a class="btn btn--grad btn--lg" href="https://github.com/kibyte-crew/seatcue/releases/latest">Download for Android</a>
+      <!-- page agent: layout + house-lights-up warm-up -->
+    </section>
+  </main>
+
+  <footer class="credits" id="credits">
+  <div class="credits__inner">
+    <svg class="mark credits__mark reveal" viewBox="0 0 100 100" aria-hidden="true"><use href="#mark"/></svg>
+    <p class="credits__title reveal">SeatCue</p>
+    <p class="credits__tag reveal">A free, open-source Android app</p>
+    <dl class="credits__list">
+      <div class="credit reveal" style="--i:1"><dt>Source</dt><i class="leader" aria-hidden="true"></i><dd><a href="https://github.com/kibyte-crew/seatcue">github.com/kibyte-crew/seatcue</a></dd></div>
+      <div class="credit reveal" style="--i:2"><dt>Releases</dt><i class="leader" aria-hidden="true"></i><dd><a href="https://github.com/kibyte-crew/seatcue/releases/latest">Latest APK + SHA-256</a></dd></div>
+      <div class="credit reveal" style="--i:3"><dt>Privacy</dt><i class="leader" aria-hidden="true"></i><dd><a href="privacy.html">What stays on your phone</a></dd></div>
+      <div class="credit credit--quiet reveal" style="--i:4"><dt>Licences</dt><i class="leader" aria-hidden="true"></i><dd><a href="privacy.html#licences">Fonts, icon, code</a></dd></div>
+    </dl>
+    <p class="credits__line reveal" style="--i:6">SeatCue is independent and not affiliated with BookMyShow.</p>
+    <p class="credits__line reveal" style="--i:7" data-licence><a href="https://github.com/kibyte-crew/seatcue/blob/main/LICENSE">Released under the MIT License</a></p>
+    <button class="motion-toggle credits__motion reveal" type="button" aria-pressed="false" style="--i:8"><span class="mt-ic" aria-hidden="true"><svg class="mt-ic--pause" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="mt-ic--play" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></span><span class="mt-label">Pause motion</span></button>
+  </div>
+  </footer>
+</body>
+</html>
