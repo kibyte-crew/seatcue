@@ -349,7 +349,8 @@ class CreateScreenTest {
         val vm = toFitStep(fitBackend())
         vm.selectFormat("DOLBY CINEMA"); compose.waitForIdle()
         subLine(0).assertTextEquals("Lists Dolby Cinema ✓")
-        assertTrue(subColor(0) != themeTokens!!.warning)
+        val tk = themeTokens!!
+        assertEquals(app.seatcue.ui.theme.Contrast.ensure(tk.muted, tk.bg), subColor(0))
     }
 
     @Test fun subLineWarnsNeverListed() {
@@ -362,6 +363,7 @@ class CreateScreenTest {
     @Test fun subLineLoadingStaysLoading() {
         val vm = toFitStep(fitBackend().apply { stuckFormatsFor += "B" })
         vm.selectFormat("DOLBY CINEMA"); compose.waitForIdle()
+        subLine(0).assertTextEquals("Lists Dolby Cinema ✓")   // the format is selected, yet the still-loading theatre keeps saying so
         subLine(1).assertTextEquals("Looking up formats…")
     }
 

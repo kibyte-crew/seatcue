@@ -94,7 +94,7 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
         CheckRow(
             th.name, sub.text, true, { vm.toggleTheatre(th.code) },
             leading = { TheatreLogo(state.logoFor(th.code, th.name), th.name) }, modifier = Modifier.testTag("theatre-row"),
-            subtitleColor = if (sub.warn) t.warning else null,
+            subtitleColor = if (sub.warn) t.warning else null, subtitleTag = "theatre-sub",
         )
     }
 
@@ -108,7 +108,7 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
                 val name = FormatLogos.displayName(chip.label)
                 MockChip(
                     listOfNotNull(FormatLogos.chipText(chip.label).ifEmpty { null }, count).joinToString(" · "), selected, { vm.selectFormat(chip.label) },
-                    leading = { FormatMark(chip.label, chipTextColor(LocalSeatCueTokens.current, selected), markHeight(chip.label)) }, modifier = Modifier.testTag("format-$i"),
+                    leading = { FormatMark(chip.label, chipTextColor(t, selected), markHeight(chip.label)) }, modifier = Modifier.testTag("format-$i"),
                     accessibleName = if (count != null) "$name, $count theatres" else name,
                 )
             }

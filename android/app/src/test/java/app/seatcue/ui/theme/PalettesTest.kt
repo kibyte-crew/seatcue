@@ -184,4 +184,12 @@ class PalettesTest {
         assertEquals(4.dp, resolveTokens(Appearance(corners = Corners.SQUARE), true, null).cornerCard)
         assertEquals(0f, resolveTokens(Appearance(grain = false), true, null).grainAlpha, 0f)
     }
+
+    @Test fun warningReadsOnTheCardInEveryThemeAndMode() {
+        for (theme in ThemeId.values()) for (dark in listOf(true, false)) for (index in 0..4) {
+            val tk = t(theme, dark, index)
+            val onCard = tk.card.compositeOver(tk.bg)
+            assertTrue("$theme dark=$dark #$index warning on card", Contrast.ratio(tk.warning, onCard) >= 4.5)
+        }
+    }
 }
