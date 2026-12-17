@@ -53,7 +53,7 @@ for n in r.iter("node"):
   swipe) a shell input swipe "$2" "$3" "$4" "$5" "${6:-300}";;
   pinch) # Two fingers on a horizontal line through (CX,CY), R0 px either side of it, moving to R1 px (R1 > R0 zooms in). `input` has no
      # multi-touch, so this writes the touch screen's events with sendevent. Exit 2 (nothing done) if the phone does not allow that.
-     ADB="$ADB" SERIAL="$SERIAL" python3 - "$2" "$3" "$4" "$5" "${6:-600}" <<'PY' || exit $?
+     ADB="$ADB" SERIAL="$SERIAL" python3 - "$2" "$3" "$4" "$5" "${6:-400}" <<'PY' || exit $?
 import os,re,subprocess,sys
 cx,cy,r0,r1,ms=[float(v) for v in sys.argv[1:6]]
 adb=[os.environ["ADB"],"-s",os.environ["SERIAL"],"shell"]
@@ -70,21 +70,24 @@ if not size: fail("cannot read the screen size")
 sw,sh_=int(size.group(1)),int(size.group(2))
 path,mx,my=dev
 def raw(x,y): return round(x*mx/(sw-1)),round(y*my/(sh_-1))
-cmds=[]
-def ev(t,c,v): cmds.append("sendevent %s %d %d %d"%(path,t,c,v))
+def ev(t,c,v): return "sendevent %s %d %d %d"%(path,t,c,v)
 def pos(slot,x,y):
-    rx,ry=raw(x,y); ev(3,47,slot); ev(3,53,rx); ev(3,54,ry)
-steps=12
+    rx,ry=raw(x,y); return [ev(3,47,slot),ev(3,53,rx),ev(3,54,ry)]
+# Both fingers lift in three places, so one can never be left on the glass: a trap in the same shell (it runs when that shell ends for any
+# reason, a dropped adb session included), and a separate adb call after this one, even when the gesture failed. Lifting twice is harmless.
+ups=[ev(3,47,0),ev(3,57,4294967295),ev(3,47,1),ev(3,57,4294967295),ev(1,330,0),ev(0,0,0)]
+steps=8
+cmds=[]
 for i in range(steps+1):
     r=r0+(r1-r0)*i/steps
     if i==0:
-        for slot in (0,1): ev(3,47,slot); ev(3,57,100+slot)
-        ev(1,330,1)
-    pos(0,cx-r,cy); pos(1,cx+r,cy); ev(0,0,0)
-    cmds.append("sleep %.3f"%(ms/1000/steps))
-for slot in (0,1): ev(3,47,slot); ev(3,57,4294967295)
-ev(1,330,0); ev(0,0,0)
-r=subprocess.run(adb+[";".join(cmds)],capture_output=True,text=True)
+        for slot in (0,1): cmds+=[ev(3,47,slot),ev(3,57,100+slot)]
+        cmds.append(ev(1,330,1))
+    cmds+=pos(0,cx-r,cy)+pos(1,cx+r,cy)+[ev(0,0,0),"sleep %.3f"%(ms/1000/steps)]
+try:
+    r=subprocess.run(adb+["trap '%s' EXIT HUP INT TERM; %s"%(";".join(ups),";".join(cmds))],capture_output=True,text=True,timeout=20)
+finally:
+    subprocess.run(adb+[";".join(ups)],capture_output=True,text=True,timeout=10)
 if r.returncode!=0 or "could not" in (r.stdout+r.stderr).lower() or "permission" in (r.stdout+r.stderr).lower(): fail("sendevent refused: "+(r.stdout+r.stderr).strip()[:200])
 PY
      ;;

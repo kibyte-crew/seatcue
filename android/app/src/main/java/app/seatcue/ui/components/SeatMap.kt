@@ -1,5 +1,6 @@
 package app.seatcue.ui.components
 
+import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -49,8 +50,9 @@ import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import kotlin.math.roundToInt
 
-/** Test hook: called after every composition of the map content, so a test can prove a drag or pinch does not recompose it. */
-internal var seatMapComposeProbe: (() -> Unit)? = null
+/** Test hook: called with "map" after every composition of [SeatMap] itself and "content" after every one of its content, so a test can prove a drag or pinch recomposes neither. */
+@VisibleForTesting
+internal var seatMapComposeProbe: ((String) -> Unit)? = null
 
 internal enum class SeatState { FREE, BOOKED, WANTED, MATCHED }
 
@@ -108,6 +110,7 @@ fun SeatMap(
     zoomable: Boolean = true, modifier: Modifier = Modifier,
     reveal: Boolean = true, rippleFrom: Set<String> = matched, legend: Boolean = true,
 ) {
+    SideEffect { seatMapComposeProbe?.invoke("map") }
     val density = LocalDensity.current
     val metrics = remember(density) { MapMetrics(density) }
     val items = remember(layout) { mapItems(layout) }
@@ -172,7 +175,7 @@ private fun MapContent(
     items: List<MapItem>, geo: MapGeometry, dims: DpDims, marked: Set<String>, matched: Set<String>, rippleFrom: Set<String>, palette: SeatPalette, colourBlind: Boolean,
     glow: State<Float>, ripple: State<Float>, cascade: State<Float>, onSeatTap: ((Seat) -> Unit)?, onRowTap: ((Int) -> Unit)?,
 ) {
-    SideEffect { seatMapComposeProbe?.invoke() }
+    SideEffect { seatMapComposeProbe?.invoke("content") }
     val t = LocalSeatCueTokens.current
     val rowCount = remember(items) { items.count { it is MapItem.Row } }
     // A row only recomposes when its own marked seats change: an unchanged row gets the very same set back.

@@ -167,6 +167,30 @@ class HomeViewModelTest {
         assertEquals("MATCH FOUND · 2m ago", v.heroPill(NOW))
     }
 
+    private fun withPicks(count: Int, picks: Set<String>) = alertView(1).let {
+        it.copy(spec = it.spec.copy(seats = it.spec.seats.copy(count = count, pickedSeatIds = picks)))
+    }
+
+    @Test fun heroExactPicksListed() {
+        // Every marked seat is needed: list them, in reading order (G2 before G10), none dropped.
+        assertEquals(listOf("A2", "G2", "G9", "G10"), withPicks(4, setOf("G10", "G2", "A2", "G9")).heroSeats())
+        assertEquals(listOf("G10"), withPicks(1, setOf("G10")).heroSeats())
+        assertEquals(listOf("G1", "G2", "G3", "G4", "G5", "G6"), withPicks(6, (1..6).map { "G$it" }.toSet()).heroSeats())
+    }
+
+    @Test fun heroAreaShowsAnyNofM() {
+        // 14 marked seats, any 2 of them: one crumb, the Review wording, not G1 and G10-G14.
+        assertEquals(listOf("any 2 of 14 marked"), withPicks(2, (1..14).map { "G$it" }.toSet()).heroSeats())
+        assertEquals(listOf("any 3 of 7 marked"), withPicks(3, (1..7).map { "H$it" }.toSet()).heroSeats())
+    }
+
+    @Test fun matchedSeatsReadInReadingOrder() {
+        val v = alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 1_000)
+        val shown = v.copy(state = v.state!!.copy(watchedShows = v.state!!.watchedShows.map { it.copy(matchedSeatIds = listOf("G10", "G9", "G2")) }))
+        assertEquals(listOf("G2", "G9", "G10"), shown.heroSeats())
+        assertEquals("Seats G2, G9, G10 open", shown.detail())
+    }
+
     @Test fun heroLineFallsBackToTheStatusDetail() {
         assertEquals(alertView(1).detail(), alertView(1).heroLine())
         assertTrue(alertView(1).heroSeats().isEmpty())

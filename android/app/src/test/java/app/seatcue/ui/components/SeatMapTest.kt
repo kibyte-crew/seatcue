@@ -331,13 +331,13 @@ class SeatMapTest {
 
     @Test fun dragAndPinchNeverRecomposeTheMap() {
         val big = SeatLayout(emptyMap(), List(8) { row("R$it", "o".repeat(30)) })
-        var composed = 0
-        seatMapComposeProbe = { composed++ }
+        val composed = HashMap<String, Int>()
+        seatMapComposeProbe = { composed.merge(it, 1, Int::plus) }
         try {
             show(l = big, onPaint = { _, _ -> })
             rule.waitForIdle()
-            val settled = composed
-            assertTrue("composed at least once", settled >= 1)
+            val settled = composed.toMap()
+            assertTrue("the map and its content were composed once: $settled", settled["map"] == 1 && settled["content"] == 1)
             val a = centre("R31 free"); val z = centre("R725 free")
             rule.onRoot().performTouchInput {
                 down(a)
@@ -345,28 +345,28 @@ class SeatMapTest {
                 up()
             }
             rule.waitForIdle()
-            assertEquals("a drag is drawn, not recomposed", settled, composed)
+            assertEquals("a drag is drawn, not recomposed (neither the map nor its content)", settled, composed)
             val c = centre("R320 free")
             rule.onRoot().performTouchInput { pinch(c - Offset(20f, 0f), c - Offset(70f, 0f), c + Offset(20f, 0f), c + Offset(70f, 0f)) }
             rule.waitForIdle()
-            assertEquals("a pinch is laid out, not recomposed", settled, composed)
+            assertEquals("a pinch is laid out, not recomposed (neither the map nor its content)", settled, composed)
         } finally { seatMapComposeProbe = null }
     }
 
     @Test fun committingTheMarksRecomposesOnce() {
         val big = SeatLayout(emptyMap(), List(8) { row("R$it", "o".repeat(30)) })
-        var composed = 0
-        seatMapComposeProbe = { composed++ }
+        val composed = HashMap<String, Int>()
+        seatMapComposeProbe = { composed.merge(it, 1, Int::plus) }
         try {
             var marked by mutableStateOf(emptySet<String>())
             rule.setContent { Themed(Appearance(animations = Motion.REDUCED)) { SeatMap(big, marked, emptySet(), null, null, { ids, m -> marked = if (m) marked + ids else marked - ids }, true) } }
             rule.waitForIdle()
-            val settled = composed
+            val settled = composed.toMap()
             drag("R31 free", "R410 free")
             rule.waitForIdle()
             assertEquals("rows R3 and R4, seats 1-10", 20, marked.size)
             rule.onNodeWithContentDescription("R32 wanted").assertExists()
-            assertTrue("one pass for the commit, not one per move: ${composed - settled}", composed - settled <= 2)
+            assertTrue("one pass for the commit, not one per move: $settled -> $composed", composed.keys.all { composed.getValue(it) - settled.getValue(it) <= 2 })
         } finally { seatMapComposeProbe = null }
     }
 

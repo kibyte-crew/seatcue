@@ -45,7 +45,7 @@ internal fun movieCrumbs(d: Draft): List<String> = buildList {
 internal fun showCrumbs(d: Draft): List<String> = buildList {
     if (d.hasMovie) add(d.title)
     d.format?.let { add(app.seatcue.ui.components.FormatLogos.displayName(it)) }
-    if (d.theatres.isNotEmpty()) add(if (d.theatres.size == 1) d.theatres[0].name else "${d.theatres.size} theatres")
+    if (d.theatres.isNotEmpty()) add(if (d.theatres.size == 1) venueLabel(d.theatres[0].name) else "${d.theatres.size} theatres")
     listOfNotNull(
         datesPhrase(d.dates.map { it.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }).ifEmpty { null }, windowPhrase(d.windows),
     ).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(" · ")) }
@@ -60,10 +60,10 @@ internal fun seatsCrumbs(d: Draft): List<String> = buildList {
     d.format?.let { add(app.seatcue.ui.components.FormatLogos.displayName(it)) }
     val show = d.fixedShow
     if (show != null) {
-        add(show.venueName)
+        add(venueLabel(show.venueName))
         add(show.startsAt.format(java.time.format.DateTimeFormatter.ofPattern("EEE d · h:mm a", java.util.Locale.ENGLISH)))
     } else {
-        if (d.theatres.isNotEmpty()) add(if (d.theatres.size == 1) d.theatres[0].name else "${d.theatres.size} theatres")
+        if (d.theatres.isNotEmpty()) add(if (d.theatres.size == 1) venueLabel(d.theatres[0].name) else "${d.theatres.size} theatres")
         listOfNotNull(
             datesPhrase(d.dates.map { it.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }).ifEmpty { null }, windowPhrase(d.windows),
         ).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(" · ")) }

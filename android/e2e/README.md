@@ -29,8 +29,11 @@ are reached with the debug broadcasts only.
 
 `adb.sh shot NAME | tree | tap X Y | tapt TEXT | tapid TEST_TAG | type TEXT | back | swipe X1 Y1 X2 Y2 [MS] | pinch CX CY R0 R1 [MS] | launch | broadcast ACTION`.
 `pinch` is two fingers on a horizontal line through (CX,CY), R0 px either side, moving to R1 px (R1 > R0 zooms in). `input` has no multi-touch, so it
-writes the touch screen's events with `sendevent`; it exits 2 and does nothing if the phone does not allow that.
-`broadcast DEBUG_SEED --es spec "'<AlertSpec json>'"`, `broadcast DEBUG_ALARM`, `broadcast DEBUG_CLEAR` go to the debug receiver of
+writes the touch screen's events with `sendevent`; it exits 2 and does nothing if the phone does not allow that. Both fingers are lifted by a trap in
+the same shell and again by a separate adb call afterwards, so a dropped session cannot leave one on the glass; the gesture takes about 0.4 s.
+`broadcast DEBUG_SEED --es spec "'<AlertSpec json>'"`, `broadcast DEBUG_ALARM`, `broadcast DEBUG_CLEAR`, `broadcast DEBUG_APPEARANCE --es theme FROST --es mode LIGHT`
+(theme BOREALIS|FROST|MATERIAL_YOU, mode SYSTEM|DARK|LIGHT; `--ez restore true` puts back the look the first change found, so a flow that
+switches it must restore it at the end) go to the debug receiver of
 `$APP` (default `app.seatcue.debug`). Seed with a past show date so the watcher can never find seats and ring.
 
 `tap`, `tapt`, `type`, `back`, `swipe` and `pinch` refuse (stderr message, exit 1) unless the focused window is `app.seatcue.debug`, `app.seatcue.bench` or

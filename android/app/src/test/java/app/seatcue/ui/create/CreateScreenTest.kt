@@ -653,7 +653,7 @@ class CreateScreenTest {
         clickText("Sat 13 · Weekend")
         click("next"); click("next"); click("next")
         compose.onNodeWithTag("step-title").assertTextEquals("Review")
-        compose.onNodeWithTag("review-sentence").assertTextEquals("Alert me when 2 seats open for Monsoon Static at ALLU Cinemas: Kokapet, Sat 13 Dec.")
+        compose.onNodeWithTag("review-sentence").assertTextEquals("Alert me when 2 seats open for Monsoon Static at ALLU Kokapet, Sat 13 Dec.")
         compose.onNodeWithTag("review-check").assertTextEquals("No shows yet, we'll keep checking")
         compose.onNodeWithText("If BookMyShow is down, the alert is saved and keeps checking").assertExists()
         click("start-watching")
@@ -784,12 +784,24 @@ class CreateScreenTest {
         compose.onNodeWithTag("seat-map").assertExists()
     }
 
+    @Test fun togetherSwitchEndsOnTheRowsMargin() {
+        seatsScreen(fixedShow = true)
+        val density = compose.density.density
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot.right / density
+        val track = compose.onNodeWithTag("together").performScrollTo().fetchSemanticsNode().boundsInRoot
+        val rowEnd = root - 21f                       // the kit's side padding: where the mock puts the toggle's right edge
+        assertEquals("the scaled track ends on the margin, not 4.7 dp inside it", rowEnd, track.right / density, 1f)
+        assertEquals("and is the mock's 42.7 dp wide", 42.7f, (track.right - track.left) / density, 1.5f)
+    }
+
     @Test fun seatsCrumbsNameTheShowOnceOneIsFixed() {
         val d = Draft(
             city = CITY, movie = MOVIE, movieQuery = MOVIE.title, theatres = listOf(app.seatcue.core.bms.Theatre("A", "ALLU Cinemas: Kokapet", "")),
             format = "DOLBY CINEMA", dates = setOf(SAT), fixedShow = show("A", "20251213", "S1"),
         )
         assertEquals(listOf("Monsoon Static", "Dolby Cinema", "Venue A", "Sat 13 · 7:00 PM"), seatsCrumbs(d))
-        assertEquals(listOf("Monsoon Static", "Dolby Cinema", "ALLU Cinemas: Kokapet", "Sat 13 Dec"), seatsCrumbs(d.copy(fixedShow = null)))
+        assertEquals(listOf("Monsoon Static", "Dolby Cinema", "ALLU Kokapet", "Sat 13 Dec"), seatsCrumbs(d.copy(fixedShow = null)))
+        assertEquals("one ticked theatre reads as its short label on step 3 too", "ALLU Kokapet", showCrumbs(d.copy(fixedShow = null))[2])
+        assertEquals("a fixed show too", "ALLU Kokapet", seatsCrumbs(d.copy(fixedShow = show("A", "20251213", "S1").copy(venueName = "ALLU Cinemas: Kokapet")))[2])
     }
 }

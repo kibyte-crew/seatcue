@@ -76,6 +76,17 @@ object SeatSelection {
         return SeatPreset.Rows(from, to).takeIf { presetRows(layout, from, to) == marked }
     }
 
+    /** Seat ids in reading order: by row letters, then by seat number (G2 before G10). */
+    val readingOrder: Comparator<String> = compareBy({ it.takeWhile { c -> !c.isDigit() } }, { it.dropWhile { c -> !c.isDigit() }.toIntOrNull() ?: 0 })
+
+    fun sortedIds(ids: Collection<String>): List<String> = ids.sortedWith(readingOrder)
+
+    /** True when every marked seat is needed (N covers the whole set): such an alert is about those exact seats, not an area. */
+    fun isExact(marked: Set<String>, count: Int) = marked.size <= count
+
+    /** "any 2 of 14 marked": the seats an area alert needs, as Home and Match say it (Review adds " seats" and ", together"). */
+    fun areaPhrase(count: Int, marked: Int) = "any $count of $marked marked"
+
     /** The label a row carries on the map: its own name (the letter in its seat ids), or null for a spacer row. */
     fun rowLabel(row: SeatRow): String? = row.name.trim().takeIf { it.isNotEmpty() && it != "-" }
 

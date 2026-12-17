@@ -2,6 +2,7 @@ package app.seatcue.ui.home
 
 import app.seatcue.core.model.AlertStatus
 import app.seatcue.data.AlertView
+import app.seatcue.ui.create.SeatSelection
 
 /** "just now", "40s ago", "12m ago", "3h ago", "2d ago". */
 fun relativeAgo(then: Long, now: Long): String {
@@ -33,7 +34,7 @@ fun AlertView.detail(): String = when (effectiveStatus()) {
     AlertStatus.ENDED -> "All dates have passed"
     AlertStatus.PAUSED -> "Paused, not checking"
     AlertStatus.MATCH_FOUND -> state?.watchedShows?.filter { it.lastMatchAt != null }?.maxByOrNull { it.lastMatchAt!! }
-        ?.matchedSeatIds?.takeIf { it.isNotEmpty() }?.let { "Seats ${it.take(4).joinToString(", ")} open" } ?: "Seats open"
+        ?.matchedSeatIds?.takeIf { it.isNotEmpty() }?.let { "Seats ${SeatSelection.sortedIds(it).take(4).joinToString(", ")} open" } ?: "Seats open"
     AlertStatus.FAILING -> "Trouble checking, retrying"
     AlertStatus.STOPPED -> "Stopped, needs your attention"
     AlertStatus.WATCHING_SEATS -> state?.watchedShows?.size?.let { "Watching $it ${if (it == 1) "show" else "shows"}" } ?: "Watching seats"
@@ -54,10 +55,19 @@ fun AlertView.heroLine(): String =
     (if (effectiveStatus() == AlertStatus.MATCH_FOUND) matchedShow()?.show else null)?.let(::showLine)
         ?: spec.fixedShow?.let(::showLine) ?: detail()
 
-/** The seat crumbs under the spotlight: the seats that opened, else the seats the alert waits for. */
-fun AlertView.heroSeats(): List<String> =
-    (if (effectiveStatus() == AlertStatus.MATCH_FOUND) matchedShow()?.matchedSeatIds?.takeIf { it.isNotEmpty() } else null)
-        ?: spec.seats.pickedSeatIds?.sorted().orEmpty().take(6)
+/**
+ * The seat crumbs under the spotlight: the seats that opened, else the seats the alert waits for, in reading order. A marked area (more
+ * marked seats than the alert needs) is one crumb, "any 2 of 14 marked", never a cut-off list of ids.
+ */
+fun AlertView.heroSeats(): List<String> {
+    if (effectiveStatus() == AlertStatus.MATCH_FOUND) matchedShow()?.matchedSeatIds?.takeIf { it.isNotEmpty() }?.let { return SeatSelection.sortedIds(it) }
+    val picked = spec.seats.pickedSeatIds.orEmpty()
+    return when {
+        picked.isEmpty() -> emptyList()
+        SeatSelection.isExact(picked, spec.seats.count) -> SeatSelection.sortedIds(picked)
+        else -> listOf(SeatSelection.areaPhrase(spec.seats.count, picked.size))
+    }
+}
 
 /** The status pill text, UPPERCASE as in the mock; [short] trims "Waiting for shows" to fit a strip tile. */
 fun AlertView.pillLabel(short: Boolean = false): String = when (effectiveStatus()) {

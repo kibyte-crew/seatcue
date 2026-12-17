@@ -12,7 +12,6 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChanged
 import app.seatcue.core.model.Seat
 import app.seatcue.core.model.SeatLayout
-import app.seatcue.ui.create.SeatSelection
 
 /** The rectangle being dragged, in content pixels, and whether releasing marks it or erases it. A new value only when the finger enters another cell. */
 internal class DragPreview(val left: Float, val top: Float, val right: Float, val bottom: Float, val mark: Boolean)
@@ -47,7 +46,7 @@ internal suspend fun PointerInputScope.seatMapGestures(
             var mode = Mode.PENDING
             var travelled = Offset.Zero
             var mark = true
-            var end: Hit.OnSeat? = null
+            var ids: Set<String> = emptySet()
 
             while (true) {
                 val event = awaitPointerEvent()
@@ -58,16 +57,13 @@ internal suspend fun PointerInputScope.seatMapGestures(
                             is Hit.OnLabel -> cb.onRowTap.value?.invoke(start.box.layoutIndex)
                             Hit.Miss -> {}
                         }
-                        Mode.DRAGGING -> end?.let { e ->
-                            val ids = SeatSelection.rect(layout, geo.seat(start as Hit.OnSeat), geo.seat(e))
-                            if (ids.isNotEmpty()) cb.onPaint.value?.invoke(ids, mark)
-                        }
+                        Mode.DRAGGING -> if (ids.isNotEmpty()) cb.onPaint.value?.invoke(ids, mark)
                         else -> {}
                     }
                     break
                 }
                 if (zoomable && event.changes.count { it.pressed } >= 2) {
-                    if (mode == Mode.DRAGGING) { drag.value = null; end = null }
+                    if (mode == Mode.DRAGGING) { drag.value = null; ids = emptySet() }
                     mode = Mode.TRANSFORMING
                     val zoom = event.calculateZoom(); val pan = event.calculatePan(); val c = event.calculateCentroid()
                     if (zoom != 1f || pan != Offset.Zero) {
@@ -90,15 +86,13 @@ internal suspend fun PointerInputScope.seatMapGestures(
                             if (start is Hit.OnSeat && cb.onPaint.value != null) {
                                 mode = Mode.DRAGGING
                                 mark = geo.seat(start).id !in cb.marked.value
-                                end = start
-                                drag.value = preview(geo, start, start, mark)
-                                moveTo(view, geo, zoomable, start, c.position, mark, drag) { end = it }
+                                ids = moveTo(view, geo, layout, zoomable, start, c.position, mark, drag)
                                 c.consume()
                             } else mode = Mode.IGNORED
                         }
                     }
                     Mode.DRAGGING -> {
-                        moveTo(view, geo, zoomable, start as Hit.OnSeat, c.position, mark, drag) { end = it }
+                        ids = moveTo(view, geo, layout, zoomable, start as Hit.OnSeat, c.position, mark, drag)
                         c.consume()
                     }
                     else -> {}
@@ -110,17 +104,19 @@ internal suspend fun PointerInputScope.seatMapGestures(
     }
 }
 
-private fun preview(geo: MapGeometry, a: Hit.OnSeat, b: Hit.OnSeat, mark: Boolean): DragPreview =
-    geo.block(a, b).let { DragPreview(it[0], it[1], it[2], it[3], mark) }
-
-/** Moves the live rectangle's far corner to the cell under the finger; writes state only when that cell changes. */
-private inline fun moveTo(
-    view: MapView, geo: MapGeometry, zoomable: Boolean, start: Hit.OnSeat, at: Offset, mark: Boolean, drag: MutableState<DragPreview?>, setEnd: (Hit.OnSeat) -> Unit,
-) {
+/**
+ * Moves the live rectangle's far corner to the cell under the finger and returns the seats a release would commit (the ones inside the
+ * rectangle: see [MapGeometry.block]). The preview state is written only when the rectangle changes.
+ */
+private fun moveTo(
+    view: MapView, geo: MapGeometry, layout: SeatLayout, zoomable: Boolean, start: Hit.OnSeat, at: Offset, mark: Boolean, drag: MutableState<DragPreview?>,
+): Set<String> {
     val s = view.scaleNow(zoomable)
-    val cell = geo.cellNear((at.x - view.clampX(view.ox, s)) / s, (at.y - view.clampY(view.oy, s)) / s) ?: return
-    setEnd(cell)
-    val p = preview(geo, start, cell, mark)
+    val cell = geo.cellNear((at.x - view.clampX(view.ox, s)) / s, (at.y - view.clampY(view.oy, s)) / s) ?: start
+    val b = geo.block(layout, start, cell)
     val old = drag.value
-    if (old == null || old.left != p.left || old.top != p.top || old.right != p.right || old.bottom != p.bottom) drag.value = p
+    if (old == null || old.mark != mark || old.left != b.left.toFloat() || old.top != b.top.toFloat() || old.right != b.right.toFloat() || old.bottom != b.bottom.toFloat()) {
+        drag.value = DragPreview(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), mark)
+    }
+    return b.ids
 }

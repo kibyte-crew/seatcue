@@ -78,15 +78,18 @@ internal fun ScreenArc(accent: Color, muted: Color) {
 @Composable
 internal fun SeatLegend(p: SeatPalette) {
     val t = LocalSeatCueTokens.current
+    val freeEdge = if (p.highContrast) p.outline else t.accent
+    val wantedFill = if (p.highContrast) p.wantedFill else t.accent.copy(alpha = 0.30f)
     Row(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
         listOf("free", "booked", "wanted").forEach { label ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Canvas(Modifier.size(13.7.dp, 12.2.dp)) {
                     val r = CornerRadius(3.dp.toPx())
+                    // The mock's legend swatches: free = a full-colour border (the seats' own is dimmer), wanted = a .30 fill (the seats' is .25).
                     when (label) {
-                        "free" -> drawRoundRect(p.outline, cornerRadius = r, style = Stroke(1.5.dp.toPx()))
+                        "free" -> drawRoundRect(freeEdge, cornerRadius = r, style = Stroke(1.5.dp.toPx()))
                         "booked" -> drawRoundRect(p.bookedFill, cornerRadius = r)
-                        else -> { drawRoundRect(p.wantedFill, cornerRadius = r); drawRoundRect(p.wantedEdge, cornerRadius = r, style = Stroke(1.5.dp.toPx())) }
+                        else -> { drawRoundRect(wantedFill, cornerRadius = r); drawRoundRect(p.wantedEdge, cornerRadius = r, style = Stroke(1.5.dp.toPx())) }
                     }
                 }
                 Spacer(Modifier.width(4.6.dp))

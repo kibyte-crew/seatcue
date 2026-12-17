@@ -26,7 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -125,13 +125,17 @@ private fun ControlRow(label: String, content: @Composable RowScope.() -> Unit) 
     }
 }
 
-/** The mock's Together toggle: an accent track with a dark knob when on. Scaled down from the Material size to the mock's 42.7 x 24.4 dp. */
+/** Material's switch track is 52 dp wide; scaled to 0.82 it matches the mock's 42.7 x 24.4 dp but leaves the layout box full size, so it is moved out to the row's edge. */
+private const val SWITCH_SCALE = 0.82f
+private val SwitchShift = 52.dp * (1 - SWITCH_SCALE) / 2
+
+/** The mock's Together toggle: an accent track with a dark knob when on, its right edge on the row's margin. */
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, tag: String) {
     val t = LocalSeatCueTokens.current
     ControlRow(label) {
         Switch(
-            checked, onChange, Modifier.scale(0.82f).testTag(tag),
+            checked, onChange, Modifier.graphicsLayer { scaleX = SWITCH_SCALE; scaleY = SWITCH_SCALE; translationX = SwitchShift.toPx() }.testTag(tag),
             colors = SwitchDefaults.colors(
                 checkedThumbColor = t.onPrimary, checkedTrackColor = t.accent, checkedBorderColor = t.accent,
                 uncheckedThumbColor = Contrast.ensure(t.muted, t.bg), uncheckedTrackColor = Color.Transparent, uncheckedBorderColor = t.accent.copy(alpha = 0.3f),

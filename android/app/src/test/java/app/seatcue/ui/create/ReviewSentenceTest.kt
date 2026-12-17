@@ -27,16 +27,26 @@ class ReviewSentenceTest {
     )
 
     @Test fun sentenceExample() = assertEquals(
-        "Alert me when 2 seats together in the centre open for Monsoon Static in Dolby Cinema (Telugu) at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13–Sun 14 Dec in the evening.",
+        "Alert me when 2 seats together in the centre open for Monsoon Static in Dolby Cinema (Telugu) at ALLU Kokapet or PVR Nexus Mall, Sat 13–Sun 14 Dec in the evening.",
         ReviewSentence.build(spec(), names),
     )
+
+    @Test fun reviewUsesShortVenueLabel() {
+        // The mock says "ALLU Kokapet", not the chain's full name; a name without a colon is kept, and an unknown venue code stays as it is.
+        val one = ReviewSentence.build(spec(venues = listOf("A")), names)
+        assertTrue(one, one.contains(" at ALLU Kokapet, "))
+        assertFalse(one, one.contains("Cinemas:"))
+        assertTrue(ReviewSentence.build(spec(venues = listOf("B", "X9")), names).contains(" at PVR Nexus Mall or X9, "))
+        val a = ReviewSentence.annotated(spec(venues = listOf("A")), names, Color.Red)
+        assertTrue(a.getStringAnnotations(ReviewSentence.CHOICE, 0, a.length).any { a.text.substring(it.start, it.end) == "ALLU Kokapet" })
+    }
 
     @Test fun reviewHighlightsChoices() {
         val a = ReviewSentence.annotated(spec(), names, Color.Red)
         assertEquals(ReviewSentence.build(spec(), names), a.text)
         val tagged = a.getStringAnnotations(ReviewSentence.CHOICE, 0, a.length).map { a.text.substring(it.start, it.end) }
         assertEquals(
-            listOf("2 seats together", "centre", "Monsoon Static", "Dolby Cinema (Telugu)", "ALLU Cinemas: Kokapet", "PVR Nexus Mall", "Sat 13–Sun 14 Dec in the evening"),
+            listOf("2 seats together", "centre", "Monsoon Static", "Dolby Cinema (Telugu)", "ALLU Kokapet", "PVR Nexus Mall", "Sat 13–Sun 14 Dec in the evening"),
             tagged,
         )
         val coloured = a.spanStyles.filter { it.item.color == Color.Red }.map { a.text.substring(it.start, it.end) }
@@ -45,7 +55,7 @@ class ReviewSentenceTest {
     }
 
     @Test fun sentenceFormatOnly() = assertEquals(
-        "Tell me when Monsoon Static is listed in Dolby Cinema at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13–Sun 14 Dec after 6 PM.",
+        "Tell me when Monsoon Static is listed in Dolby Cinema at ALLU Kokapet or PVR Nexus Mall, Sat 13–Sun 14 Dec after 6 PM.",
         ReviewSentence.build(
             spec(SeatPreference(2, true, null, true, null, null, false), languages = emptySet(), windows = listOf(TimeWindow(LocalTime.of(18, 0), null))),
             names,
@@ -74,15 +84,15 @@ class ReviewSentenceTest {
     @Test fun seatPhrases() {
         fun s(p: SeatPreference) = ReviewSentence.build(spec(p, format = null, languages = emptySet(), windows = emptyList(), dates = listOf("20251213")), names)
         assertEquals(
-            "Alert me when 1 seat in rows F–H open for Monsoon Static at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13 Dec.",
+            "Alert me when 1 seat in rows F–H open for Monsoon Static at ALLU Kokapet or PVR Nexus Mall, Sat 13 Dec.",
             s(SeatPreference(1, false, RowRange("F", "H"), false, null, null, true)),
         )
         assertEquals(
-            "Alert me when 4 seats in Recliner open for Monsoon Static at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13 Dec.",
+            "Alert me when 4 seats in Recliner open for Monsoon Static at ALLU Kokapet or PVR Nexus Mall, Sat 13 Dec.",
             s(SeatPreference(4, false, null, false, "Recliner", null, true)),
         )
         assertEquals(
-            "Alert me when seats G10, G11 open for Monsoon Static at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13 Dec.",
+            "Alert me when seats G10, G11 open for Monsoon Static at ALLU Kokapet or PVR Nexus Mall, Sat 13 Dec.",
             s(SeatPreference(2, true, null, false, null, setOf("G10", "G11"), true)),
         )
     }
@@ -94,8 +104,8 @@ class ReviewSentenceTest {
     @Test fun reviewMarkedAreaWording() {
         val s = marked(2, ids("G", 14), together = true)
         assertTrue(s, s.contains("any 2 of 14 marked seats, together"))
-        assertEquals("Alert me when any 2 of 14 marked seats, together, open for Monsoon Static at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13 Dec.", s)
-        assertEquals("Alert me when any 3 of 20 marked seats open for Monsoon Static at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13 Dec.", marked(3, ids("H", 20), together = false))
+        assertEquals("Alert me when any 2 of 14 marked seats, together, open for Monsoon Static at ALLU Kokapet or PVR Nexus Mall, Sat 13 Dec.", s)
+        assertEquals("Alert me when any 3 of 20 marked seats open for Monsoon Static at ALLU Kokapet or PVR Nexus Mall, Sat 13 Dec.", marked(3, ids("H", 20), together = false))
         assertTrue("one seat needed: nothing to be together", marked(1, ids("H", 20), together = true).contains("any 1 of 20 marked seats open for"))
         val a = ReviewSentence.annotated(spec(SeatPreference(2, true, null, false, null, ids("G", 14), true)), names, Color.Red)
         assertTrue("the seat words are one highlighted choice", a.getStringAnnotations(ReviewSentence.CHOICE, 0, a.length).any { a.text.substring(it.start, it.end) == "any 2 of 14 marked seats, together" })
@@ -104,9 +114,9 @@ class ReviewSentenceTest {
     @Test fun reviewExactSeatsWording() {
         val s = marked(2, setOf("G10", "G11"), together = true)
         assertTrue(s, s.contains("G10, G11"))
-        assertEquals("Alert me when seats G10, G11 open for Monsoon Static at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13 Dec.", s)
+        assertEquals("Alert me when seats G10, G11 open for Monsoon Static at ALLU Kokapet or PVR Nexus Mall, Sat 13 Dec.", s)
         assertFalse("every marked seat is needed: no 'any N of M'", s.contains("marked"))
-        assertEquals("Alert me when seat G10 open for Monsoon Static at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13 Dec.", marked(1, setOf("G10"), together = false))
+        assertEquals("Alert me when seat G10 open for Monsoon Static at ALLU Kokapet or PVR Nexus Mall, Sat 13 Dec.", marked(1, setOf("G10"), together = false))
         assertTrue("seats sort by row then number", marked(3, setOf("G10", "G9", "A2"), together = false).contains("seats A2, G9, G10"))
     }
 

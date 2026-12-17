@@ -1,9 +1,11 @@
 package app.seatcue.ui.components
 
 import androidx.compose.ui.unit.Density
+import app.seatcue.core.bms.SeatLayoutCodec
 import app.seatcue.core.model.Seat
 import app.seatcue.core.model.SeatLayout
 import app.seatcue.core.model.SeatRow
+import app.seatcue.ui.create.SeatSelection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -87,14 +89,70 @@ class SeatMapGeometryTest {
 
     @Test fun aBlockIsTheCellsBetweenTwoSeatsInEitherOrder() {
         val g = geo()
-        val a = g.cellNear(g.centre(g.boxes[0], 3).first, g.boxes[0].top + 1f)!!
-        val b = g.cellNear(g.centre(g.boxes[2], 0).first, g.boxes[2].top + 1f)!!
-        val one = g.block(a, b); val other = g.block(b, a)
-        assertEquals(one.toList(), other.toList())
-        assertEquals(g.seatsLeft(a.box).toFloat(), one[0], 0f)
-        assertEquals((g.seatsLeft(a.box) + 4 * g.m.cellW).toFloat(), one[2], 0f)
-        assertEquals(g.boxes[0].top.toFloat(), one[1], 0f)
-        assertEquals((g.boxes[2].top + g.m.cellH).toFloat(), one[3], 0f)
+        val a = g.cellNear(g.centre(g.boxes[0], 3).first, g.boxes[0].top + 1f)!!   // D, last seat
+        val b = g.cellNear(g.centre(g.boxes[2], 0).first, g.boxes[2].top + 1f)!!   // B, first seat
+        val one = g.block(layout, a, b); val other = g.block(layout, b, a)
+        assertEquals(one.ids, other.ids)
+        assertEquals(listOf(one.left, one.top, one.right, one.bottom), listOf(other.left, other.top, other.right, other.bottom))
+        assertEquals(g.seatsLeft(a.box), one.left)
+        assertEquals(g.seatsLeft(a.box) + 4 * g.m.cellW, one.right)
+        assertEquals(g.boxes[0].top, one.top)
+        assertEquals(g.boxes[2].top + g.m.cellH, one.bottom)
+        assertTrue("B2 is in, the aisle after it is not a seat", "B2" in one.ids && one.ids.none { it == "B0" || it == "C0" })
+    }
+
+    // ---- the preview and the commit are one thing ----
+
+    private fun fixture(name: String) = SeatLayoutCodec.parse(javaClass.getResource("/fixtures/$name")!!.readText().trimEnd('\n', '\r'))
+
+    private fun MapGeometry.on(row: SeatRow, col: Int) = Hit.OnSeat(boxes.first { it.row === row }, col)
+
+    /** Every non-gap seat whose whole cell lies inside the preview rectangle: what the user sees enclosed, worked out from pixels alone. */
+    private fun MapGeometry.enclosed(b: Block): Set<String> = boxes.flatMap { box ->
+        box.row.seats.mapIndexedNotNull { col, seat ->
+            val x = seatsLeft(box) + col * m.cellW
+            seat.id.takeIf { !seat.isGap && x >= b.left && x + m.cellW <= b.right && box.top >= b.top && box.top + m.cellH <= b.bottom }
+        }
+    }.toSet()
+
+    @Test fun thePreviewRectangleEnclosesExactlyTheSeatsThatCommit() {
+        for (file in listOf("seatlayout-ALUC-8083.decrypted.txt", "seatlayout-PVHM-29308.decrypted.txt", "seatlayout-IGMH-90587.decrypted.txt")) {
+            val l = fixture(file)
+            val g = geo(2.625f, l)
+            val seats = l.rows.flatMap { r -> r.seats.indices.filter { !r.seats[it].isGap }.map { r to it } }
+            val drags = mutableListOf<Pair<Pair<SeatRow, Int>, Pair<SeatRow, Int>>>()
+            // across an aisle: from the last seat before a gap that has seats on both sides to the first seat after it, a few rows down
+            val across = l.rows.firstNotNullOf { r ->
+                val gap = r.seats.indices.firstOrNull { i -> r.seats[i].isGap && r.seats.take(i).any { !it.isGap } && r.seats.drop(i).any { !it.isGap } }
+                gap?.let { i -> r to (r.seats.indexOfLast { !it.isGap && r.seats.indexOf(it) < i } to r.seats.indices.first { it > i && !r.seats[it].isGap }) }
+            }
+            val (row, cols) = across
+            val below = l.rows[minOf(l.rows.lastIndex, l.rows.indexOf(row) + 3)]
+            drags += (row to cols.first) to (below to cols.second)
+            drags += (below to cols.second) to (row to cols.first)                           // and the other way round
+            drags += seats.first() to seats.last()                                           // the whole hall
+            drags += seats.last() to seats.first()
+            val rnd = kotlin.random.Random(7)
+            repeat(40) { drags += seats.random(rnd) to seats.random(rnd) }
+            for ((from, to) in drags) {
+                val a = g.on(from.first, from.second); val b = g.on(to.first, to.second)
+                val block = g.block(l, a, b)
+                val commit = SeatSelection.rect(l, g.seat(a), g.seat(b))
+                assertEquals("$file ${g.seat(a).id} -> ${g.seat(b).id}: what is committed", commit, block.ids)
+                assertEquals("$file ${g.seat(a).id} -> ${g.seat(b).id}: what the rectangle encloses", commit, g.enclosed(block))
+            }
+        }
+    }
+
+    @Test fun theFingerOverAnAisleDoesNotChangeWhatTheRectangleEncloses() {
+        val l = fixture("seatlayout-ALUC-8083.decrypted.txt")
+        val g = geo(2.625f, l)
+        val row = l.rows.first { it.name == "G" }          // slots 11-13 are an aisle
+        val start = g.on(row, 9)                           // slot 10
+        val overAisle = g.cellNear(g.seatsLeft(g.boxes.first { it.row === row }) + 11 * g.m.cellW + 3f, g.boxes.first { it.row === row }.top + 2f)!!
+        val block = g.block(l, start, overAisle)
+        assertEquals(g.enclosed(block), block.ids)
+        assertTrue(block.ids.none { it == "G0" })
     }
 
     @Test fun anAllAisleRowHasNoSeatToSnapTo() {

@@ -6,7 +6,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.seatcue.core.model.Seat
+import app.seatcue.core.model.SeatLayout
 import app.seatcue.core.model.SeatRow
+import app.seatcue.ui.create.SeatSelection
 import kotlin.math.abs
 import kotlin.math.floor
 
@@ -40,6 +42,9 @@ internal sealed interface Hit {
     data class OnLabel(val box: RowBox) : Hit
     data object Miss : Hit
 }
+
+/** A drag's seat ids and the content-pixel rectangle around them. */
+internal class Block(val ids: Set<String>, val left: Int, val top: Int, val right: Int, val bottom: Int)
 
 /** A drawn row: [ordinal] counts rows top to bottom as drawn, [layoutIndex] is its place in layout order (drawing is reversed, R23). */
 internal class RowBox(val ordinal: Int, val layoutIndex: Int, val row: SeatRow, val top: Int)
@@ -85,13 +90,24 @@ internal class MapGeometry(items: List<MapItem>, val cols: Int, val m: MapMetric
 
     fun seat(h: Hit.OnSeat): Seat = h.box.row.seats[h.col]
 
-    /** The block of cells between two seats, as a rectangle (left, top, right, bottom) in content pixels. */
-    fun block(a: Hit.OnSeat, b: Hit.OnSeat): FloatArray {
-        val c0 = minOf(a.col, b.col); val c1 = maxOf(a.col, b.col)
-        val left = seatsLeft(a.box) + c0 * m.cellW
-        val top = minOf(a.box.top, b.box.top)
-        val bottom = maxOf(a.box.top, b.box.top) + m.cellH
-        return floatArrayOf(left.toFloat(), top.toFloat(), (seatsLeft(a.box) + (c1 + 1) * m.cellW).toFloat(), bottom.toFloat())
+    /**
+     * What a drag from [a] to [b] marks, and the rectangle that shows it. The seats come from [SeatSelection.rect] (by slot); the rectangle is the
+     * bounding box of exactly those seats' cells, so the preview and the commit cannot disagree, whatever the slot numbers of a hall are.
+     */
+    fun block(layout: SeatLayout, a: Hit.OnSeat, b: Hit.OnSeat): Block {
+        val ids = SeatSelection.rect(layout, seat(a), seat(b))
+        var left = Int.MAX_VALUE; var right = Int.MIN_VALUE; var top = Int.MAX_VALUE; var bottom = Int.MIN_VALUE
+        for (box in boxes) {
+            if (box.layoutIndex !in minOf(a.box.layoutIndex, b.box.layoutIndex)..maxOf(a.box.layoutIndex, b.box.layoutIndex)) continue
+            box.row.seats.forEachIndexed { col, seat ->
+                if (!seat.isGap && seat.id in ids) {
+                    val x = seatsLeft(box) + col * m.cellW
+                    left = minOf(left, x); right = maxOf(right, x + m.cellW); top = minOf(top, box.top); bottom = maxOf(bottom, box.top + m.cellH)
+                }
+            }
+        }
+        if (ids.isEmpty()) return Block(ids, seatsLeft(a.box) + a.col * m.cellW, a.box.top, seatsLeft(a.box) + (a.col + 1) * m.cellW, a.box.top + m.cellH)
+        return Block(ids, left, top, right, bottom)
     }
 }
 

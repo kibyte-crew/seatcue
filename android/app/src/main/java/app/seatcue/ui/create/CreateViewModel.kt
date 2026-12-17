@@ -634,22 +634,19 @@ class CreateViewModel(
      * A chip. With a map it replaces the marked set with the chip's area (Any seat clears); without one it sets the preference flags,
      * one chip at a time.
      */
-    fun applyPreset(p: SeatPreset) {
-        val s = _state.value
+    fun applyPreset(p: SeatPreset) = _state.update { s ->
+        val d = s.draft
         val layout = s.layout
-        if (layout != null && s.draft.fixedShow != null) {
-            editDraft { it.withMarks(SeatSelection.area(layout, p)) }
-            _state.update { it.copy(presetChosen = p.takeIf { c -> c != SeatPreset.AnySeat }) }
-            return
-        }
-        editDraft { d ->
+        if (layout != null && d.fixedShow != null) {
+            s.copy(draft = d.withMarks(SeatSelection.area(layout, p)), presetChosen = p.takeIf { it != SeatPreset.AnySeat })
+        } else {
             val clear = d.copy(centre = false, rows = null, pickedSeatIds = emptySet())
-            when (p) {
+            s.copy(draft = when (p) {
                 SeatPreset.Centre -> clear.copy(centre = true)
                 is SeatPreset.Rows -> clear.copy(rows = RowRange(p.from, p.to))
                 is SeatPreset.Category -> clear.copy(category = p.name)
                 SeatPreset.AnySeat -> clear.copy(category = null)
-            }
+            })
         }
     }
 

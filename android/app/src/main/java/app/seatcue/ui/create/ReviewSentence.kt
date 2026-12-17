@@ -92,14 +92,13 @@ object ReviewSentence {
         } else {
             out += Seg("Alert me when ")
             val picked = seats.pickedSeatIds
-            if (!picked.isNullOrEmpty() && picked.size <= seats.count) {
+            if (!picked.isNullOrEmpty() && SeatSelection.isExact(picked, seats.count)) {
                 // Every marked seat is needed: name them.
-                val names = picked.sortedWith(compareBy({ it.takeWhile { c -> !c.isDigit() } }, { it.dropWhile { c -> !c.isDigit() }.toIntOrNull() ?: 0 })).joinToString(", ")
-                out += Seg((if (picked.size == 1) "seat " else "seats ") + names, true)
+                out += Seg((if (picked.size == 1) "seat " else "seats ") + SeatSelection.sortedIds(picked).joinToString(", "), true)
             } else if (!picked.isNullOrEmpty()) {
                 // A marked area: any N of its seats (adjacent when Together), design 5.4.1.
                 val together = seats.together && seats.count > 1
-                out += Seg("any ${seats.count} of ${picked.size} marked seats" + if (together) ", together" else "", true)
+                out += Seg(SeatSelection.areaPhrase(seats.count, picked.size) + " seats" + if (together) ", together" else "", true)
                 if (together) out += Seg(",")
             } else {
                 out += Seg("${seats.count} ${if (seats.count == 1) "seat" else "seats"}" + if (seats.together && seats.count > 1) " together" else "", true)
@@ -110,7 +109,7 @@ object ReviewSentence {
             out += Seg(" open for "); out += Seg(spec.movieTitle, true)
         }
         if (format.isNotEmpty()) { out += Seg(" in "); out += Seg(format, true) }
-        val names = spec.venueCodes.map { theatreNames[it] ?: it }
+        val names = spec.venueCodes.map { venueLabel(theatreNames[it] ?: it) }
         if (names.isNotEmpty()) {
             out += Seg(" at ")
             names.forEachIndexed { i, n ->
