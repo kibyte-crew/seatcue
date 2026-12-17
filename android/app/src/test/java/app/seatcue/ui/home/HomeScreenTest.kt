@@ -171,6 +171,8 @@ class HomeScreenTest {
         val art = bounds("tile-art-$id"); val pill = bounds("tile-pill-$id"); val title = bounds("tile-title-$id")
         assertTrue("pill on the poster's top-left", pill.left >= art.left && pill.top >= art.top && pill.bottom <= art.bottom && pill.left - art.left < art.width / 2)
         assertTrue("title ${title.top} below poster ${art.bottom}", title.top >= art.bottom)
+        assertTrue("pill is compact: ${pill.height}", pill.height <= 22.dp)
+        assertTrue("pill ${pill.width} is narrower than 80 % of the tile ${bounds("tile-$id").width}", pill.width < bounds("tile-$id").width * 0.8f)
     }
 
     @Test fun noPortraitUsesBannerCroppedToPoster() {

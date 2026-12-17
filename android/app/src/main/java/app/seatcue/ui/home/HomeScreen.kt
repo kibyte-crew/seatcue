@@ -374,17 +374,18 @@ private fun PortraitArt(art: PosterArt?, fallback: Int) {
     }
 }
 
-/** Status pill: the primary gradient for a match, the failure tint for failing, the secondary pill colours otherwise. */
+/** Status pill ([compact] for poster tiles: 10 sp, 8 dp corners): the primary gradient for a match, the failure tint for failing, the secondary pill colours otherwise. */
 @Composable
-private fun HomePill(text: String, status: AlertStatus) {
+private fun HomePill(text: String, status: AlertStatus, compact: Boolean = false) {
     val t = LocalSeatCueTokens.current
-    val shape = CircleShape
+    val shape = if (compact) RoundedCornerShape(8.dp) else CircleShape
     val (bg, fg) = when (status) {
         AlertStatus.MATCH_FOUND -> Modifier.background(t.primaryBrush, shape) to chipTextColor(t, true)
         AlertStatus.FAILING, AlertStatus.STOPPED -> t.failure.copy(alpha = 0.16f).compositeOver(t.bg).let { Modifier.background(it, shape) to Contrast.ensure(t.failure, it) }
         else -> t.pillSecondaryBg.compositeOver(t.bg).let { Modifier.background(it, shape) to Contrast.ensure(t.pillSecondaryText, it) }
     }
-    Text(text, bg.padding(horizontal = 9.3.dp, vertical = 4.dp), color = fg, fontSize = 11.3.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, maxLines = 1)
+    if (compact) Text(text, bg.padding(horizontal = 6.dp, vertical = 3.dp), color = fg, fontSize = 9.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1)
+    else Text(text, bg.padding(horizontal = 9.3.dp, vertical = 4.dp), color = fg, fontSize = 11.3.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, maxLines = 1)
 }
 
 /** Tap opens the alert, long-press offers Pause / Resume / Delete. */
@@ -468,7 +469,7 @@ private fun StripTile(
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(14.dp)).testTag("tile-art-${a.id}")) {
                 PortraitArt(a.spec.eventCode?.let { posters[it] }, index + 1)
-                Box(Modifier.align(Alignment.TopStart).padding(6.dp).testTag("tile-pill-${a.id}")) { HomePill(a.pillLabel(short = true), a.effectiveStatus()) }
+                Box(Modifier.align(Alignment.TopStart).padding(6.dp).testTag("tile-pill-${a.id}")) { HomePill(a.pillLabel(short = true), a.effectiveStatus(), compact = true) }
             }
             Text(
                 a.spec.movieTitle, Modifier.padding(start = 2.dp, end = 2.dp, top = 6.dp).testTag("tile-title-${a.id}"),
