@@ -80,6 +80,23 @@ class HomeScreenTest {
 
     private fun loaded(vararg alerts: app.seatcue.data.AlertView, atRisk: Boolean = false) = buildHomeState(alerts.toList(), atRisk, NOW)
 
+    /** Home has no city-specific listings of its own (those are on Create, which reads the stored city when it opens): the chip is what shows the city. */
+    @Test fun homeListingsFollowCityChangedElsewhere() {
+        var city by mutableStateOf(HYD)
+        rule.setContent {
+            SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                HomeContent(
+                    loaded(), posters = emptyMap(), now = NOW, city = city, cities = { cityList }, onOpen = {}, onCreate = {}, onSetPaused = { _, _ -> },
+                    onDelete = {}, onUndoDelete = {}, onOpenSetup = {}, onOpenSettings = {}, onLoadCities = {}, onPickCity = {},
+                )
+            }
+        }
+        rule.onNodeWithText("Hyderabad ▾").assertExists()
+        city = City("Bengaluru", "bengaluru", "BANG")   // picked in Settings or Setup: the stored city flow emits
+        rule.waitForIdle()
+        rule.onNodeWithText("Bengaluru ▾").assertExists()
+    }
+
     @Test fun emptyStateShown() {
         show(loaded())
         rule.onNodeWithText("Create your first alert").assertExists()

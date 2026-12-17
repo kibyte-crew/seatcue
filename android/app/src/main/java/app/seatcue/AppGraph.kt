@@ -27,6 +27,7 @@ import app.seatcue.data.Db
 import app.seatcue.data.Intervals
 import app.seatcue.data.Prefs
 import app.seatcue.service.EventSink
+import app.seatcue.ui.city.CityListHolder
 import app.seatcue.service.RepositoryAlertStore
 import app.seatcue.service.WatchLoop
 import kotlinx.coroutines.CoroutineScope
@@ -66,6 +67,8 @@ class AppGraph(
     private val requestQueue = RequestQueue(clock = SystemClock::elapsedRealtime, sleeper = { delay(it) })
     val http = BmsHttp(OkHttpClient(), requestQueue)
     val lookupApi = LookupApi(http, cacheDir = app.cacheDir)
+    /** The city list for the pickers on Home, Settings and Setup: fetched once per process. */
+    val cityList = CityListHolder(appScope) { lookupApi.cities() }
     /** For screens: a backed-off endpoint waits its backoff out instead of failing (the watch engine's own instances fail fast). */
     val uiVenueShowsApi: VenueShowsApi = venueShowsApi(http)
     val uiSeatLayoutApi: SeatLayoutApi = seatLayoutApi(http)

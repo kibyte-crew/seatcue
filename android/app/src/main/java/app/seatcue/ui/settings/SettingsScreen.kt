@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.core.bms.City
-import app.seatcue.data.Prefs
 import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
 import app.seatcue.ui.kit.HairlineCard
@@ -33,18 +32,16 @@ data class SettingsSection(val title: String, val subtitle: String, val group: I
 
 /**
  * Settings: the city row (current city, opens the city sheet) in its own card, then the sections in hairline cards.
- * A [city] of null shows the default, Hyderabad, the same as Home.
  */
 @Composable
 fun SettingsScreen(
-    sections: List<SettingsSection>, city: City?, cities: CityListState, onLoadCities: () -> Unit, onPickCity: (City) -> Unit, onBack: () -> Unit,
+    sections: List<SettingsSection>, city: City, cities: CityListState, onLoadCities: () -> Unit, onPickCity: (City) -> Unit, onBack: () -> Unit,
 ) {
     val t = LocalSeatCueTokens.current
     var picking by remember { mutableStateOf(false) }
-    val shown = city ?: Prefs.FALLBACK_CITY
     Box(Modifier.fillMaxSize()) {
         SettingsScaffold("Settings", onBack, backLabel = "‹ My Alerts") {
-            ValueRow("City", shown.name, onClick = { onLoadCities(); picking = true }, modifier = Modifier.testTag("settings-City"))
+            ValueRow("City", city.name, onClick = { onLoadCities(); picking = true }, modifier = Modifier.testTag("settings-City"))
             sections.groupBy { it.group }.toSortedMap().values.forEach { group ->
                 HairlineCard {
                     group.forEachIndexed { i, s ->
@@ -58,7 +55,7 @@ fun SettingsScreen(
             }
         }
         if (picking) CityPickerSheet(
-            current = shown, state = cities, onRetry = onLoadCities, onPick = { picking = false; onPickCity(it) }, onDismiss = { picking = false },
+            current = city, state = cities, onRetry = onLoadCities, onPick = { picking = false; onPickCity(it) }, onDismiss = { picking = false },
         )
     }
 }

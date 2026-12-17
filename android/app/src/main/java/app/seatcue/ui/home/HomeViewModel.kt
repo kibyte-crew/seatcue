@@ -12,6 +12,7 @@ import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.AlertStatus
 import app.seatcue.core.model.FatalBmsException
 import app.seatcue.core.model.TransientBmsException
+import app.seatcue.ui.city.CityListHolder
 import app.seatcue.ui.city.CityListState
 import app.seatcue.data.AlertView
 import app.seatcue.service.ServiceController
@@ -107,6 +108,8 @@ class HomeViewModel(
     /** Every BookMyShow city; throws [TransientBmsException] / [FatalBmsException] when the list cannot be loaded. */
     private val loadCities: suspend () -> List<City> = { emptyList() },
     private val setDefaultCity: suspend (City) -> Unit = {},
+    /** The process-wide city list (the app passes the graph's); a ViewModel built without one keeps its own, filled by [loadCities]. */
+    cityHolder: CityListHolder? = null,
     /** Outlives this ViewModel: commits a pending delete if the screen goes away inside the undo window. */
     private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : ViewModel() {
@@ -129,29 +132,14 @@ class HomeViewModel(
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState.Loading)
 
-    /** What the city sheet shows; [loadCities] fills it when the sheet opens and again on Retry. */
-    private val _cityList = MutableStateFlow<CityListState>(CityListState.Loading)
-    val cityList: StateFlow<CityListState> = _cityList
+    private val cities = cityHolder ?: CityListHolder(viewModelScope, loadCities)
+
+    /** What the city sheet shows. */
+    val cityList: StateFlow<CityListState> = cities.state
 
     init { refreshSetup() }
 
-    fun loadCities() {
-        if (_cityList.value is CityListState.Ready) return   // already have it: reopening the sheet must not reload or rebuild the list
-        _cityList.value = CityListState.Loading
-        viewModelScope.launch {
-            _cityList.value = try {
-                CityListState.Ready(loadCities.invoke())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: TransientBmsException) {
-                CityListState.Failed("Couldn't load cities. Check your connection and try again.")
-            } catch (e: FatalBmsException) {
-                CityListState.Failed(e.message ?: "Couldn't read the city list.")
-            } catch (e: Exception) {
-                CityListState.Failed("Couldn't load cities. Try again.")
-            }
-        }
-    }
+    fun loadCities() = cities.load()
 
     /** The new default city; Home's chip follows it through the preference. */
     fun pickCity(city: City) { viewModelScope.launch { setDefaultCity(city) } }
@@ -241,6 +229,7 @@ class HomeViewModel(
                     deleteAlert = { id -> graph.repository.delete(id); ServiceController.syncFromStore(app) },
                     loadCities = { graph.lookupApi.cities() },
                     setDefaultCity = { graph.prefs.setDefaultCity(it) },
+                    cityHolder = graph.cityList,
                     appScope = graph.appScope,
                 )
             }

@@ -31,6 +31,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import app.seatcue.BuildConfig
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,6 +42,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.seatcue.AppGraph
 import app.seatcue.core.bms.City
+import app.seatcue.data.Prefs
 import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
 import app.seatcue.ui.city.rememberCityList
@@ -67,8 +71,9 @@ fun SetupScreen(graph: AppGraph, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableIntStateOf(0) }
     var items by remember { mutableStateOf<List<SetupItem>>(emptyList()) }
-    val city by graph.prefs.defaultCity.collectAsState(null)
+    val city by graph.prefs.defaultCity.collectAsState(Prefs.FALLBACK_CITY)
     val cityList = rememberCityList(graph)
+    val cities by cityList.state.collectAsState()
 
     LaunchedEffect(Unit) { SetupFirstLaunch.markSeen(context) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -79,7 +84,7 @@ fun SetupScreen(graph: AppGraph, onBack: () -> Unit) {
     }
     LaunchedEffect(refresh, city) { items = withContext(Dispatchers.IO) { SetupChecks(context).items() } }
 
-    SetupContent(items, city, cityList.state, cityList::load, { c -> scope.launch { graph.prefs.setDefaultCity(c) } }, onFix = { launchFix(context, it) }, onDone = onBack)
+    SetupContent(items, city, cities, cityList::load, { c -> scope.launch { graph.prefs.setDefaultCity(c) } }, onFix = { launchFix(context, it) }, onDone = onBack)
 }
 
 /** Opens the system screen for [item]; falls back to the app's own details page when a phone has no such screen. */
@@ -96,6 +101,15 @@ private fun launchFix(context: Context, item: SetupItem) {
     }
 }
 
+/** The dialog's action for a row that is not OK. */
+private fun fixLabel(item: SetupItem) = when (item.id) {
+    "notifications" -> "Open notification settings"
+    "fullScreen" -> "Open lock screen settings"
+    "battery" -> "Open battery settings"
+    "exactAlarms" -> "Open alarm settings"
+    else -> "Fix"
+}
+
 /** What a checklist row says on its left, as the mock words it. */
 private fun rowLabel(item: SetupItem) = when (item.id) {
     "notifications" -> "Notifications"
@@ -106,6 +120,16 @@ private fun rowLabel(item: SetupItem) = when (item.id) {
     else -> "Your city"
 }
 
+/** What a row's value says and whether it asks for action (amber): "On ✓" and the city are accent, "Fix ›" and "Show me ›" are amber. */
+internal data class SetupValue(val text: String, val amber: Boolean)
+
+internal fun setupValue(item: SetupItem, city: City) = when {
+    item.id == "city" -> SetupValue(city.name, false)
+    item.id == "brand" -> SetupValue("Show me ›", true)
+    item.ok -> SetupValue("On ✓", false)
+    else -> SetupValue("Fix ›", true)
+}
+
 /**
  * Stateless first-run checklist (mock screen 8): one row per item, label left and status right ("On ✓" in the accent colour, "Fix ›" /
  * "Show me ›" in amber when something needs doing). Tapping a row explains it in a dialog (the card itself stays short); the city row opens
@@ -113,7 +137,7 @@ private fun rowLabel(item: SetupItem) = when (item.id) {
  */
 @Composable
 fun SetupContent(
-    items: List<SetupItem>, city: City?, cities: CityListState, onLoadCities: () -> Unit, onPickCity: (City) -> Unit,
+    items: List<SetupItem>, city: City, cities: CityListState, onLoadCities: () -> Unit, onPickCity: (City) -> Unit,
     onFix: (SetupItem) -> Unit, onDone: () -> Unit,
 ) {
     val t = LocalSeatCueTokens.current
@@ -124,7 +148,7 @@ fun SetupContent(
         AuroraBackground(t.glow, emptyList(), appearance.posterAmbience, appearance.movingBackground)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Text(
-                "Keep watching\nin the background", color = t.text, fontFamily = t.titleFamily, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp,
+                "Keep watching\nin the background", color = t.text, fontFamily = t.titleFamily, fontSize = 29.sp, lineHeight = 37.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp,
                 modifier = Modifier.testTag("setup-title").padding(start = SidePad, end = SidePad, top = 27.5.dp),
             )
             Text(
@@ -134,17 +158,17 @@ fun SetupContent(
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
                 items.forEach { item ->
                     val isCity = item.id == "city"
-                    val needsAction = item.id == "brand" || !item.ok
-                    val value = when {
-                        isCity -> city?.name ?: "Choose ›"
-                        item.id == "brand" -> "Show me ›"
-                        item.ok -> "On ✓"
-                        else -> "Fix ›"
-                    }
+                    val value = setupValue(item, city)
+                    // A row with something to do splits in two targets: the value acts in one tap, the label explains. The brand tip has nothing
+                    // to launch, so its value shows the tip.
+                    val acts = !isCity && value.amber
                     ValueRow(
-                        rowLabel(item), value, if (isCity && city != null || !needsAction) t.accent else t.warning,
+                        rowLabel(item), value.text, if (value.amber) t.warning else t.accent,
                         onClick = { if (isCity) { onLoadCities(); picking = true } else explaining = item },
                         modifier = Modifier.testTag("setup-${item.id}"),
+                        onValueClick = if (acts) { { if (item.ok || item.fixIntent == null) explaining = item else onFix(item) } } else null,
+                        valueAction = if (item.id == "brand") "Show ${rowLabel(item)} tip" else "Fix ${rowLabel(item).substringBefore(':').lowercase()} setting",
+                        bodyAction = "Why this matters", tag = "setup-${item.id}",
                     )
                 }
             }
@@ -152,17 +176,20 @@ fun SetupContent(
                 PrimaryCta("Done", true, onDone)
             }
         }
-        explaining?.let { item ->
-            val canFix = !item.ok && item.fixIntent != null
+        explaining?.let { shown ->
+            // The row's current state, not the one at the tap: a fix may have landed meanwhile.
+            val item = items.firstOrNull { it.id == shown.id } ?: shown
+            val canFix = !item.ok && item.id != "brand"
             AlertDialog(
                 onDismissRequest = { explaining = null },
+                modifier = if (BuildConfig.DEBUG) Modifier.semantics { testTagsAsResourceId = true } else Modifier,   // so on-device flows can find the dialog's tags
                 title = { Text(rowLabel(item)) },
                 text = { Text(if (item.id == "brand") item.label else WHY[item.id].orEmpty(), Modifier.testTag("setup-explanation")) },
                 confirmButton = {
-                    if (canFix) TextButton(onClick = { explaining = null; onFix(item) }, Modifier.testTag("fix-${item.id}")) { Text("Fix") }
-                    else TextButton(onClick = { explaining = null }) { Text("Got it") }
+                    if (canFix) TextButton(onClick = { explaining = null; onFix(item) }, Modifier.testTag("fix-${item.id}")) { Text(fixLabel(item)) }
+                    else TextButton(onClick = { explaining = null }, Modifier.testTag("explain-close")) { Text("Got it") }
                 },
-                dismissButton = if (canFix) { { TextButton(onClick = { explaining = null }) { Text("Not now") } } } else null,
+                dismissButton = if (canFix) { { TextButton(onClick = { explaining = null }, Modifier.testTag("explain-close")) { Text("Got it") } } } else null,
             )
         }
         if (picking) CityPickerSheet(

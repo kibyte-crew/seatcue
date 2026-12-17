@@ -8,7 +8,8 @@ H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
 restore(){ "$A" broadcast DEBUG_APPEARANCE --ez restore true >/dev/null 2>&1 || true; }
 trap restore EXIT
 has(){ "$A" dump | grep -q "$1"; }
-expect(){ has "$1" || { echo "FLOW STATE WRONG: expected '$1' on screen" >&2; exit 1; }; }
+# expect TEXT: the state may take a moment to show (dialogs, sheets), so look for up to ~6 s before calling the flow wrong.
+expect(){ for _ in 1 2 3 4 5 6 7 8; do has "$1" && return; sleep 0.8; done; echo "FLOW STATE WRONG: expected '$1' on screen" >&2; exit 1; }
 # Scroll the page until the node with text $1 starts above y=$2 (px); swipes 1000 px each, up to 8 times.
 scrolltop(){ for _ in 1 2 3 4 5 6 7 8; do
   y=$("$A" dump | python3 -c '
@@ -33,10 +34,15 @@ expect "Choose your city"
 "$A" tapid "settings-Setup checklist"; sleep 2.5
 expect "Once per phone"
 "$A" shot 03-setup@setup
-"$A" tapid setup-battery; sleep 1.2
-expect "setup-explanation"
+"$A" tapid setup-battery-why; sleep 1.2
+expect "setup-explanation"; expect "fix-battery"   # the dialog's tags are visible, and a not-OK item offers its fix
 "$A" shot 04-setup-explanation
-"$A" back; sleep 1; "$A" back; sleep 1.5
+"$A" back; sleep 1.2
+expect "Once per phone"; ! has "setup-explanation" || { echo "FLOW STATE WRONG: Back did not close the dialog" >&2; exit 1; }   # closing the dialog keeps Setup
+"$A" tapid setup-battery-why; sleep 1.2; expect "setup-explanation"
+"$A" tap 540 200; sleep 1.2   # a tap outside the dialog (top of the scrim) closes it too
+expect "Once per phone"; ! has "setup-explanation" || { echo "FLOW STATE WRONG: tap outside did not close the dialog" >&2; exit 1; }
+"$A" back; sleep 1.5
 "$A" tapid settings-Appearance; sleep 2.5
 expect "MATCH FOUND"
 "$A" shot 05-appearance-look@appearance-1

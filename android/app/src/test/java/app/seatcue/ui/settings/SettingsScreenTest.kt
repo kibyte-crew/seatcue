@@ -35,7 +35,7 @@ class SettingsScreenTest {
         SettingsSection("Setup checklist", "Battery", 2) { opened += "Setup checklist" },
     )
 
-    private fun show(city: City?) = rule.setContent {
+    private fun show(city: City) = rule.setContent {
         SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
             SettingsScreen(sections, city, CityListState.Ready(listOf(hyd, blr)), { loads++ }, { picked += it }, {})
         }
@@ -47,11 +47,6 @@ class SettingsScreenTest {
         rule.onNodeWithTag("settings-City").performClick()
         rule.onNodeWithTag("city-sheet").assertExists()
         assertEquals(1, loads)
-    }
-
-    @Test fun settingsCityDefaultsToHyderabad() {
-        show(null)
-        rule.onNodeWithText("Hyderabad").assertExists()
     }
 
     @Test fun settingsCityChangeIsReported() {

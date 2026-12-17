@@ -137,6 +137,19 @@ class CreateViewModelTest {
         } finally { server.close() }
     }
 
+    @Test fun listingsFollowTheCityStoredWhenCreateOpens() = runTest(UnconfinedTestDispatcher()) {
+        val asked = mutableListOf<City>()
+        val stored = FakeBackend()
+        val backend = object : CreateBackend by stored {
+            override suspend fun listings(city: City): Listings { asked += city; return stored.listings(city) }
+        }
+        val blr = City("Bengaluru", "bengaluru", "BANG")
+        CreateViewModel(backend, backgroundScope, { TODAY }, probeDebounceMs = 0)
+        stored.city = blr   // picked in Settings or Setup between two visits to Create
+        CreateViewModel(backend, backgroundScope, { TODAY }, probeDebounceMs = 0)
+        assertEquals(listOf(CITY, blr), asked)
+    }
+
     private val CHAIN_ICONS = "https://assets-in.bmscdn.com/moviesmaster/movies-showtimes/v4/cinema-icon/"
 
     @Test fun missingHintPerStep() {
