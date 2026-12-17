@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.seatcue.core.bms.City
+import app.seatcue.core.bms.PosterArt
 import app.seatcue.core.model.AlertStatus
 import app.seatcue.ui.city.CityListState
 import app.seatcue.data.Appearance
@@ -52,6 +53,7 @@ private val HYD = City("Hyderabad", "hyderabad", "HYD")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HomeScreenTest {
     @get:Rule val unpark = app.seatcue.testutil.UnparkedMotionRule()
+    @get:Rule val images = app.seatcue.testutil.ImagesNeverLoadRule()
     @get:Rule val rule = createComposeRule()
 
     private var state by mutableStateOf(HomeState(null, emptyList(), "", false))
@@ -65,13 +67,15 @@ class HomeScreenTest {
     private val pickedCities = mutableListOf<City>()
     private var cityList by mutableStateOf<CityListState>(CityListState.Ready(listOf(HYD, City("Bengaluru", "bengaluru", "BANG"))))
 
+    private var posters: Map<String, PosterArt?> = emptyMap()
+
     private fun show(initial: HomeState, motion: Motion = Motion.REDUCED) {
         state = initial
         rule.mainClock.autoAdvance = motion == Motion.REDUCED
         rule.setContent {
             SeatCueTheme(Appearance(animations = motion)) {
                 HomeContent(
-                    state, posters = emptyMap(), now = NOW, city = HYD, cities = { cityList }, onOpen = { opened += it }, onCreate = { createTaps++ },
+                    state, posters = posters, now = NOW, city = HYD, cities = { cityList }, onOpen = { opened += it }, onCreate = { createTaps++ },
                     onSetPaused = { id, p -> paused += id to p }, onDelete = { deleted += it }, onUndoDelete = { undone += it }, onOpenSetup = {},
                     onOpenSettings = { settingsOpened++ }, onLoadCities = { cityLoads++ }, onPickCity = { pickedCities += it },
                 )
@@ -123,9 +127,44 @@ class HomeScreenTest {
     @Test fun spotlightHeroAndStrip() {
         show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, title = "Monsoon Static"), alertView(2, title = "Glass Harbor")))
         rule.onNodeWithTag("hero-1").assertExists()
-        rule.onNodeWithTag("strip").assertExists()
+        rule.onNodeWithTag("grid").assertExists()
         rule.onNodeWithTag("tile-2").assertExists()
         rule.onNodeWithText("My Alerts").assertExists()
+    }
+
+    private fun bounds(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+    @Test fun featuredCardArtIsTwoToOne() {
+        posters = mapOf("ET1" to PosterArt("http://x/l.jpg", "http://x/p.jpg"))
+        show(loaded(alertView(1, title = "Monsoon Static")))
+        val art = bounds("hero-art-1")
+        assertEquals("art ${art.width} x ${art.height}", 2f, art.width / art.height, 0.05f)
+        assertEquals("art spans the card", bounds("hero-1").width.value, art.width.value, 0.5f)
+        rule.onNodeWithTag("art-landscape", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun titleSitsBelowArt() {
+        val home = loaded(alertView(1, title = "Monsoon Static"), alertView(2, title = "Glass Harbor"))
+        show(home)
+        val hero = home.spotlight!!.id; val other = home.others.single().id
+        val art = bounds("hero-art-$hero")
+        assertTrue("title ${bounds("hero-title-$hero").top} below art bottom ${art.bottom}", bounds("hero-title-$hero").top >= art.bottom)
+        val tileArt = bounds("tile-art-$other")
+        assertEquals(2f, tileArt.width / tileArt.height, 0.05f)
+        assertTrue(bounds("tile-title-$other").top >= tileArt.bottom)
+    }
+
+    @Test fun otherAlertsInTwoColumnGrid() {
+        val home = loaded(alertView(1), alertView(2), alertView(3), alertView(4))
+        show(home)
+        revealStrip()
+        val (i, j, k) = home.others.map { it.id }
+        val a = bounds("tile-$i"); val b = bounds("tile-$j"); val c = bounds("tile-$k")
+        assertEquals("tiles 2 and 3 share a row", a.top.value, b.top.value, 0.5f)
+        assertTrue("3 sits right of 2", b.left >= a.right)
+        assertEquals("equal widths", a.width.value, b.width.value, 0.5f)
+        assertTrue("4 starts a new row below 2", c.top >= a.bottom)
+        assertEquals("and sits in the first column", a.left.value, c.left.value, 0.5f)
     }
 
     @Test fun createPillDoesNotCoverLastTile() {

@@ -269,6 +269,18 @@ class LookupApiTest {
         assertTrue(dir.resolve("ET00526528.json").exists())
     }
 
+    @Test fun cacheEntryWithoutLandscapeRefetches() = runBlocking {
+        serveFixtures()
+        val dir = tmp.newFolder()
+        // An entry saved before landscape art existed: no "landscapeUrl" key.
+        dir.resolve("ET00526528.json").writeText("""{"fetchedAt":$now,"posterUrl":"https://x/p.jpg","releaseDate":"2026-12-11","full":true}""")
+        val d = api(dir).movieDetails(hyd, "ET00526528")
+        assertEquals(1, hits.count { it.startsWith("/movies/hyderabad/x/") })
+        assertTrue(d.landscapeUrl!!.contains("et00526528-dbmnwbwjfc-landscape"))
+        api(dir).movieDetails(hyd, "ET00526528")
+        assertEquals("refetched once, then cached", 1, hits.count { it.startsWith("/movies/hyderabad/x/") })
+    }
+
     @Test fun releaseDateFormats() {
         assertEquals(LocalDate.of(2026, 12, 11), MoviePageParser.parseDate("2026-12-11T00:00:00"))
         assertEquals(LocalDate.of(2026, 12, 11), MoviePageParser.parseDate("Dec 11, 2026"))

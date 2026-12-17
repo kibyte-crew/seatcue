@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.seatcue.alert.bookingUrl
 import app.seatcue.appGraph
 import app.seatcue.core.bms.City
+import app.seatcue.core.bms.PosterArt
 import app.seatcue.core.match.SeatMatcher
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.SeatLayout
@@ -84,8 +85,8 @@ class MatchViewModel(
     alerts: Flow<List<AlertView>>,
     /** The live seat layout of a show. May throw (network). */
     private val layoutFor: suspend (Show) -> SeatLayout,
-    /** The poster URL of the alert's movie, or null. May throw: that means no poster. */
-    private val posterFor: suspend (AlertSpec) -> String?,
+    /** The art (banner and portrait URLs) of the alert's movie, or null. May throw: that means no poster. */
+    private val posterFor: suspend (AlertSpec) -> PosterArt?,
     private val now: () -> Long,
     /** Where the server's own error text goes: never onto the screen. */
     private val log: (String) -> Unit = {},
@@ -97,7 +98,7 @@ class MatchViewModel(
     private val inFlight = MutableStateFlow<Pair<String, Any>?>(null)
     private var job: Job? = null
 
-    val poster = MutableStateFlow<String?>(null)
+    val poster = MutableStateFlow<PosterArt?>(null)
 
     val state: StateFlow<MatchState> =
         combine(alerts.onEach { list -> alert = list.firstOrNull { it.id == alertId } }, selected, checks, inFlight) { list, key, done, running ->
@@ -199,7 +200,7 @@ class MatchViewModel(
                     alertId, graph.repository.observeAlerts(),
                     layoutFor = { show -> MatchLayoutOverride.layoutFor?.invoke(show) ?: withContext(Dispatchers.Default) { graph.uiSeatLayoutApi.layout(show.venueCode, show.sessionId) } },
                     posterFor = { spec ->
-                        spec.eventCode?.let { graph.lookupApi.movieDetails(City(spec.city, spec.city, spec.regionCode), it).posterUrl }
+                        spec.eventCode?.let { graph.lookupApi.movieDetails(City(spec.city, spec.city, spec.regionCode), it).art() }
                     },
                     now = System::currentTimeMillis,
                     log = { android.util.Log.w(app.seatcue.TAG, it) },

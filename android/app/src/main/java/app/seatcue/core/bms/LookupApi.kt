@@ -44,7 +44,7 @@ class LookupApi(
     private val cacheDir: File? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private class CacheEntry(val fetchedAt: Long, val posterUrl: String?, val releaseDate: LocalDate?, val full: Boolean)
+    private class CacheEntry(val fetchedAt: Long, val posterUrl: String?, val releaseDate: LocalDate?, val full: Boolean, val landscapeUrl: String? = null)
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
     private var regionLists: Pair<List<JsonObject>, List<JsonObject>>? = null
@@ -317,7 +317,8 @@ class LookupApi(
                 val o = Json.parseToJsonElement(f.readText()).obj()!!
                 CacheEntry(
                     (o["fetchedAt"] as JsonPrimitive).content.toLong(), o["posterUrl"].str(),
-                    o["releaseDate"].str()?.let(LocalDate::parse), (o["full"] as JsonPrimitive).content.toBoolean(),
+                    o["releaseDate"].str()?.let(LocalDate::parse), // An entry saved before landscape art existed has no "landscapeUrl" key (JSON null = the page has none): not full, so refetched once.
+                    (o["full"] as JsonPrimitive).content.toBoolean() && o.containsKey("landscapeUrl"), o["landscapeUrl"].str(),
                 ).also { cache[et] = it }
             } catch (_: Exception) { null }
         }
@@ -332,6 +333,7 @@ class LookupApi(
             f.writeText(buildJsonObject {
                 put("fetchedAt", entry.fetchedAt); put("posterUrl", entry.posterUrl)
                 put("releaseDate", entry.releaseDate?.toString()); put("full", entry.full)
+                put("landscapeUrl", entry.landscapeUrl)
             }.toString())
         } catch (_: Exception) { /* the cache is best effort */ }
     }
@@ -339,13 +341,13 @@ class LookupApi(
     /** Poster and release date from the movie's page, cached 24 h per ET code. Posters of other movies on the page are cached too. */
     suspend fun movieDetails(city: City, eventCode: String): MovieDetails {
         val et = eventCode.uppercase()
-        cached(et)?.takeIf { it.full }?.let { return MovieDetails(it.posterUrl, it.releaseDate) }
+        cached(et)?.takeIf { it.full }?.let { return MovieDetails(it.posterUrl, it.releaseDate, it.landscapeUrl) }
         val parsed = page(url("movies/${city.slug}/x/$et")) { MoviePageParser.parse(it, et) }
         val now = clock()
         for ((code, poster) in parsed.posters) {
             if (code != et && cached(code) == null) store(code, CacheEntry(now, poster, null, false))
         }
-        store(et, CacheEntry(now, parsed.details.posterUrl, parsed.details.releaseDate, true))
+        store(et, CacheEntry(now, parsed.details.posterUrl, parsed.details.releaseDate, true, parsed.details.landscapeUrl))
         return parsed.details
     }
 

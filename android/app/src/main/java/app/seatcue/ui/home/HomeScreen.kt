@@ -6,13 +6,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -56,7 +54,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -76,6 +73,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.seatcue.appGraph
 import app.seatcue.core.bms.City
+import app.seatcue.core.bms.PosterArt
+import app.seatcue.ui.components.BannerArt
 import app.seatcue.core.model.AlertStatus
 import app.seatcue.data.AlertView
 import app.seatcue.data.Prefs
@@ -88,7 +87,6 @@ import app.seatcue.ui.motion.springDropIn
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
-import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -135,7 +133,7 @@ private fun rememberNow(): State<Long> {
 
 @Composable
 fun HomeContent(
-    state: HomeState, posters: Map<String, String?>, now: Long, city: City?, cities: () -> CityListState,
+    state: HomeState, posters: Map<String, PosterArt?>, now: Long, city: City?, cities: () -> CityListState,
     onOpen: (Long) -> Unit, onCreate: () -> Unit, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit,
     onUndoDelete: (Long) -> Unit, onOpenSetup: () -> Unit, onOpenSettings: () -> Unit, onLoadCities: () -> Unit, onPickCity: (City) -> Unit,
 ) {
@@ -170,14 +168,15 @@ fun HomeContent(
                 else -> {
                     val hero = state.spotlight!!
                     Hero(hero, posters, now, isNew(hero), onOpen, onSetPaused, deleteWithUndo)
-                    if (state.others.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        // Exactly two tiles span the content width; more scroll sideways.
-                        val tileWidth = (maxWidth - CardMargin * 2 - StripGap) / 2
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = CardMargin).testTag("strip"),
-                            horizontalArrangement = Arrangement.spacedBy(StripGap),
-                        ) {
-                            state.others.forEachIndexed { i, a -> StripTile(a, i, tileWidth, posters, isNew(a), onOpen, onSetPaused, deleteWithUndo) }
+                    if (state.others.isNotEmpty()) Column(
+                        Modifier.fillMaxWidth().padding(horizontal = CardMargin).testTag("grid"), verticalArrangement = Arrangement.spacedBy(StripGap),
+                    ) {
+                        // Two tiles per row, each half the content width; a lone last tile leaves its right half empty.
+                        state.others.chunked(2).forEachIndexed { row, pair ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(StripGap)) {
+                                pair.forEachIndexed { col, a -> Box(Modifier.weight(1f)) { StripTile(a, row * 2 + col, posters, isNew(a), onOpen, onSetPaused, deleteWithUndo) } }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -345,21 +344,15 @@ private val Placeholders = listOf(
     listOf(Color(0xFFD6B3FF), Color(0xFF5B3F9B), Color(0xFF150D28)),
 )
 
-/** Poster art filling its parent, or the mock's placeholder gradient [fallback] when there is no poster (or it fails to load). */
+/** Banner art filling its parent (portrait over a backdrop without a banner), or the mock's placeholder gradient [fallback] without any poster. */
 @Composable
-private fun Art(url: String?, fallback: Int, modifier: Modifier = Modifier) {
-    var failed by remember(url) { mutableStateOf(false) }
-    if (url == null || failed) {
+private fun Art(art: PosterArt?, fallback: Int) {
+    BannerArt(art?.landscapeUrl, art?.posterUrl) {
         val c = Placeholders[fallback.mod(Placeholders.size)]
-        Box(modifier.fillMaxSize().drawBehind {
+        Box(Modifier.fillMaxSize().drawBehind {
             drawRect(Brush.linearGradient(0f to c[0], 0.55f to c[1], 1f to c[2], start = Offset(size.width * 0.63f, 0f), end = Offset(size.width * 0.37f, size.height)))
         })
-    } else AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.fillMaxSize(), onError = { failed = true })
-}
-
-/** Transparent at 30% of the height, the page background at 95% by 90%: the text sits on this, never on the bare art. */
-private fun Modifier.scrim(bg: Color) = drawBehind {
-    drawRect(Brush.verticalGradient(0.3f to Color.Transparent, 0.9f to bg.copy(alpha = 0.95f), 1f to bg.copy(alpha = 0.95f)))
+    }
 }
 
 /** Status pill: the primary gradient for a match, the failure tint for failing, the secondary pill colours otherwise. */
@@ -384,7 +377,7 @@ private fun AlertTile(
 ) {
     var menu by remember { mutableStateOf(false) }
     Box(modifier.then(if (isNew) Modifier.springDropIn(a.id) else Modifier).testTag(tag)) {
-        Box(Modifier.matchParentSize().combinedClickable(onClick = { onOpen(a.id) }, onLongClick = { menu = true })) { content() }
+        Box(Modifier.fillMaxWidth().combinedClickable(onClick = { onOpen(a.id) }, onLongClick = { menu = true })) { content() }
         DropdownMenu(menu, { menu = false }) {
             if (a.effectiveStatus() != AlertStatus.ENDED) DropdownMenuItem(
                 text = { Text(if (a.paused) "Resume" else "Pause") }, onClick = { menu = false; onSetPaused(a.id, !a.paused) },
@@ -394,10 +387,10 @@ private fun AlertTile(
     }
 }
 
-/** The spotlight: 315 dp tall, 32 dp corners, glow in the accent colour; pill, title, details line and seat crumbs over the scrim. */
+/** The spotlight: a card with 2:1 banner art across the top (status pill on its top-left), then title, details line and seat crumbs below it. */
 @Composable
 private fun Hero(
-    a: AlertView, posters: Map<String, String?>, now: Long, isNew: Boolean,
+    a: AlertView, posters: Map<String, PosterArt?>, now: Long, isNew: Boolean,
     onOpen: (Long) -> Unit, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit,
 ) {
     val t = LocalSeatCueTokens.current
@@ -405,20 +398,24 @@ private fun Hero(
     val muted = t.text.copy(alpha = 0.72f)
     AlertTile(
         a, "hero-${a.id}", isNew, onOpen, onSetPaused, onDelete,
-        Modifier.padding(start = CardMargin, end = CardMargin, bottom = 16.dp).fillMaxWidth().height(315.dp)
-            .shadow(22.dp, shape, ambientColor = t.accent.copy(alpha = 0.45f), spotColor = t.accent.copy(alpha = 0.45f)).clip(shape).background(t.bg),
+        Modifier.padding(start = CardMargin, end = CardMargin, bottom = 16.dp).fillMaxWidth()
+            .shadow(22.dp, shape, ambientColor = t.accent.copy(alpha = 0.45f), spotColor = t.accent.copy(alpha = 0.45f)).clip(shape)
+            .background(t.card.compositeOver(t.bg)).border(1.dp, t.hairline, shape),
     ) {
-        Art(a.spec.eventCode?.let { posters[it] }, 0)
-        Box(Modifier.fillMaxSize().scrim(t.bg))
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 18.7.dp, end = 18.7.dp, bottom = 16.dp)) {
-            HomePill(a.heroPill(now), a.effectiveStatus())
-            Text(
-                a.spec.movieTitle, Modifier.padding(top = 8.dp), color = t.text, fontFamily = t.titleFamily, fontSize = 29.3.sp,
-                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Text(a.heroLine(), Modifier.padding(top = 2.dp), color = Contrast.ensure(muted.compositeOver(t.bg), t.bg), fontSize = 12.7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val seats = a.heroSeats()
-            if (seats.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { seats.forEach { SeatCrumb(it) } }
+        Column {
+            Box(Modifier.fillMaxWidth().aspectRatio(2f).testTag("hero-art-${a.id}")) {
+                Art(a.spec.eventCode?.let { posters[it] }, 0)
+                Box(Modifier.align(Alignment.TopStart).padding(14.dp)) { HomePill(a.heroPill(now), a.effectiveStatus()) }
+            }
+            Column(Modifier.padding(start = 18.7.dp, end = 18.7.dp, top = 12.dp, bottom = 16.dp)) {
+                Text(
+                    a.spec.movieTitle, Modifier.testTag("hero-title-${a.id}"), color = t.text, fontFamily = t.titleFamily, fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(a.heroLine(), Modifier.padding(top = 2.dp), color = Contrast.ensure(muted.compositeOver(t.bg), t.bg), fontSize = 12.7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val seats = a.heroSeats()
+                if (seats.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { seats.forEach { SeatCrumb(it) } }
+            }
         }
     }
 }
@@ -434,20 +431,27 @@ private fun SeatCrumb(id: String) {
     )
 }
 
-/** A strip tile: half the content width x 157 dp, 21 dp corners, pill and one-line title over the scrim. */
+/** A grid tile: the same card at half the content width, 21 dp corners; 2:1 art with the pill on it, then a one-line title. */
 @Composable
 private fun StripTile(
-    a: AlertView, index: Int, width: androidx.compose.ui.unit.Dp, posters: Map<String, String?>, isNew: Boolean,
+    a: AlertView, index: Int, posters: Map<String, PosterArt?>, isNew: Boolean,
     onOpen: (Long) -> Unit, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit,
 ) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(21.dp)
-    AlertTile(a, "tile-${a.id}", isNew, onOpen, onSetPaused, onDelete, Modifier.width(width).height(157.dp).clip(shape).background(t.bg)) {
-        Art(a.spec.eventCode?.let { posters[it] }, index + 1)
-        Box(Modifier.fillMaxSize().scrim(t.bg))
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 10.7.dp, end = 10.7.dp, bottom = 9.3.dp)) {
-            HomePill(a.pillLabel(short = true), a.effectiveStatus())
-            Text(a.spec.movieTitle, Modifier.padding(top = 4.dp), color = t.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    AlertTile(
+        a, "tile-${a.id}", isNew, onOpen, onSetPaused, onDelete,
+        Modifier.fillMaxWidth().clip(shape).background(t.card.compositeOver(t.bg)).border(1.dp, t.hairline, shape),
+    ) {
+        Column {
+            Box(Modifier.fillMaxWidth().aspectRatio(2f).testTag("tile-art-${a.id}")) {
+                Art(a.spec.eventCode?.let { posters[it] }, index + 1)
+                Box(Modifier.align(Alignment.TopStart).padding(8.dp)) { HomePill(a.pillLabel(short = true), a.effectiveStatus()) }
+            }
+            Text(
+                a.spec.movieTitle, Modifier.padding(start = 10.7.dp, end = 10.7.dp, top = 7.dp, bottom = 10.dp).testTag("tile-title-${a.id}"),
+                color = t.text, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

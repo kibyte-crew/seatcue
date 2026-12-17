@@ -40,7 +40,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -52,7 +51,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.seatcue.core.bms.PosterArt
 import app.seatcue.core.model.Show
+import app.seatcue.ui.components.BannerArt
 import app.seatcue.ui.components.LocalHazeState
 import app.seatcue.ui.components.SeatMap
 import app.seatcue.ui.components.ShowTicket
@@ -66,7 +67,6 @@ import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.motion.SkeletonCard
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
-import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeState
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -125,7 +125,7 @@ internal fun msUntilAgoChanges(then: Long, now: Long): Long {
 /** Mock "Screen 7 - Match detail": back link, hero, details, amber freshness card, a read-only seat map; the two actions stay pinned below. */
 @Composable
 fun MatchContent(
-    alertId: Long, state: MatchState, poster: String?, now: Long,
+    alertId: Long, state: MatchState, poster: PosterArt?, now: Long,
     onSelect: (String) -> Unit, onBook: (String) -> Unit, onKeepWatching: () -> Unit, onBack: () -> Unit = {}, onRetry: () -> Unit = {},
 ) {
     val t = LocalSeatCueTokens.current
@@ -172,18 +172,19 @@ fun MatchContent(
 
 private val Placeholder = listOf(Color(0xFFC98B6B), Color(0xFF6E2A3A), Color(0xFF1A0C12))
 
-/** Poster art (or the mock's placeholder gradient) 183 dp tall with the title bottom-left over a scrim into the background. */
+/** Banner art (or the mock's placeholder gradient) 183 dp tall with the title bottom-left over a scrim into the background. */
 @Composable
-private fun Hero(alertId: Long, title: String, poster: String?) {
+private fun Hero(alertId: Long, title: String, poster: PosterArt?) {
     val t = LocalSeatCueTokens.current
-    var failed by remember(poster) { mutableStateOf(false) }
     Box(
         Modifier.padding(start = SidePad, top = 3.dp, end = SidePad, bottom = 15.dp).fillMaxWidth().height(183.dp)
             .clip(RoundedCornerShape(30.5.dp)).testTag("poster"),
     ) {
-        if (poster == null || failed) Box(Modifier.fillMaxSize().drawBehind {
-            drawRect(Brush.linearGradient(0f to Placeholder[0], 0.55f to Placeholder[1], 1f to Placeholder[2], start = Offset(size.width * 0.63f, 0f), end = Offset(size.width * 0.37f, size.height)))
-        }) else AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { failed = true })
+        BannerArt(poster?.landscapeUrl, poster?.posterUrl) {
+            Box(Modifier.fillMaxSize().drawBehind {
+                drawRect(Brush.linearGradient(0f to Placeholder[0], 0.55f to Placeholder[1], 1f to Placeholder[2], start = Offset(size.width * 0.63f, 0f), end = Offset(size.width * 0.37f, size.height)))
+            })
+        }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 0.95f to t.bg)))
         Text(
             title, Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 18.dp, bottom = 13.7.dp).testTag("hero-title"),

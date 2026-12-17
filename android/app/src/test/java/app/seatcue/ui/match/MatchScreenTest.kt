@@ -11,6 +11,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import app.seatcue.core.bms.PosterArt
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -39,7 +41,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MatchScreenTest {
     private val compose = createComposeRule()
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(NoAnimationsRule()).around(compose)
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(NoAnimationsRule()).around(app.seatcue.testutil.ImagesNeverLoadRule()).around(compose)
 
     private val show = Show("V1", "ALLU Kokapet", "20991231", "S1", "ET1", "Film", "2D", "Hindi", "", "Screen 1", LocalDateTime.of(2099, 12, 31, 18, 0))
     private val layout = SeatLayout(
@@ -55,9 +57,9 @@ class MatchScreenTest {
 
     private var back = 0
     private var retried = 0
-    private fun show(s: MatchState = state, now: Long = 0) = compose.setContent {
+    private fun show(s: MatchState = state, now: Long = 0, art: PosterArt? = null) = compose.setContent {
         SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
-            MatchContent(7, s, null, now, onSelect = {}, onBook = { booked += it }, onKeepWatching = { kept++ }, onBack = { back++ }, onRetry = { retried++ })
+            MatchContent(7, s, art, now, onSelect = {}, onBook = { booked += it }, onKeepWatching = { kept++ }, onBack = { back++ }, onRetry = { retried++ })
         }
     }
 
@@ -65,6 +67,23 @@ class MatchScreenTest {
         show()
         compose.onNodeWithText("Book on BookMyShow").performClick()
         assertEquals(listOf("https://example.test/book"), booked)
+    }
+
+    private fun has(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun heroUsesLandscape() {
+        show(art = PosterArt("http://x/l.jpg", "http://x/p.jpg"))
+        assertTrue("landscape", has("art-landscape")); assertTrue("no fit", !has("art-fit"))
+    }
+
+    @Test fun noLandscapeShowsFitOverBackdrop() {
+        show(art = PosterArt(null, "http://x/p.jpg"))
+        assertTrue(has("art-fit")); assertTrue(has("art-backdrop")); assertTrue(!has("art-landscape"))
+    }
+
+    @Test fun noPosterShowsGradientCard() {
+        show(art = PosterArt(null, null))
+        assertTrue(has("art-gradient")); assertTrue(!has("art-fit")); assertTrue(!has("art-landscape"))
     }
 
     @Test fun keepWatchingGoesBack() {

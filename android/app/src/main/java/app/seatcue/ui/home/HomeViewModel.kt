@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.seatcue.appGraph
 import app.seatcue.core.bms.City
+import app.seatcue.core.bms.PosterArt
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.AlertStatus
 import app.seatcue.core.model.FatalBmsException
@@ -100,8 +101,8 @@ class HomeViewModel(
     alerts: Flow<List<AlertView>>,
     /** The setup checklist, already off the main thread. */
     private val setupItems: suspend () -> List<SetupItem>,
-    /** The poster URL of the alert's movie, or null. May throw (network): that means no poster. */
-    private val posterFor: suspend (AlertSpec) -> String?,
+    /** The art (banner and portrait URLs) of the alert's movie, or null. May throw (network): that means no poster. */
+    private val posterFor: suspend (AlertSpec) -> PosterArt?,
     private val now: () -> Long,
     private val pauseAlert: suspend (Long, Boolean) -> Unit,
     private val deleteAlert: suspend (Long) -> Unit,
@@ -124,7 +125,7 @@ class HomeViewModel(
     private val wasPausedBeforeDelete = HashMap<Long, Boolean>()
 
     /** Poster URL by event code; a null value means "looked, none"; failed lookups are absent and retried (the tile draws its title card). Never blocks the state. */
-    val posters = MutableStateFlow<Map<String, String?>>(emptyMap())
+    val posters = MutableStateFlow<Map<String, PosterArt?>>(emptyMap())
 
     val state: StateFlow<HomeState> =
         combine(alerts.onEach { lastAlerts = it; requestPosters(it) }, atRisk, pendingDeletes) { list, risk, hidden ->
@@ -221,7 +222,7 @@ class HomeViewModel(
                     graph.repository.observeAlerts(),
                     setupItems = { withContext(Dispatchers.Default) { checks.items() } },
                     posterFor = { spec ->
-                        spec.eventCode?.let { graph.lookupApi.movieDetails(City(spec.city, spec.city, spec.regionCode), it).posterUrl }
+                        spec.eventCode?.let { graph.lookupApi.movieDetails(City(spec.city, spec.city, spec.regionCode), it).art() }
                     },
                     now = System::currentTimeMillis,
                     // Changing which alerts are active changes whether the watch service should run.

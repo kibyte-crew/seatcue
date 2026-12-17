@@ -1,5 +1,6 @@
 package app.seatcue.ui.home
 
+import app.seatcue.core.bms.PosterArt
 import app.seatcue.core.model.AlertStatus
 import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +90,7 @@ class HomeViewModelTest {
         var offline = true
         val alerts = MutableStateFlow<List<app.seatcue.data.AlertView>>(listOf(alertView(1), alertView(2)))
         val vm = HomeViewModel(
-            alerts, { emptyList() }, posterFor = { calls += it.eventCode; if (offline) error("offline") else "http://p/1.jpg" },
+            alerts, { emptyList() }, posterFor = { calls += it.eventCode; if (offline) error("offline") else PosterArt(null, "http://p/1.jpg") },
             now = { clock }, pauseAlert = { _, _ -> }, deleteAlert = {},
         )
         backgroundScope.launch { vm.state.collect {} }
@@ -100,7 +101,7 @@ class HomeViewModelTest {
         clock += HomeViewModel.POSTER_RETRY_MS + 1; offline = false
         vm.onResume()
         assertEquals(2, calls.size)
-        assertEquals("http://p/1.jpg", vm.posters.value["ET1"])
+        assertEquals(PosterArt(null, "http://p/1.jpg"), vm.posters.value["ET1"])
         vm.onResume()
         assertEquals("a poster that loaded is not asked for again", 2, calls.size)
     }

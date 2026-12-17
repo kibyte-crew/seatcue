@@ -8,6 +8,10 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import app.seatcue.core.model.AlertStatus
@@ -45,6 +49,28 @@ class PosterTileTest {
         rule.onAllNodesWithText("Monsoon Static").assertCountEquals(1)
         rule.onNodeWithText("meta here").assertExists()
         rule.onNodeWithText("Watching").assertExists()
+    }
+
+    private fun banner(landscape: String?, poster: String?) = rule.setContent {
+        SeatCueTheme(Appearance(animations = Motion.REDUCED)) { BannerArt(landscape, poster, fallback = { Box(Modifier.fillMaxSize()) }) }
+    }
+
+    @Test fun bannerShowsLandscapeWhenPresent() {
+        banner("http://x/l.jpg", "http://x/p.jpg")
+        rule.onNodeWithTag("art-landscape", useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithTag("art-fit", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test fun bannerFallsBackToPortraitFitOverBackdrop() {
+        banner(null, "http://x/p.jpg")
+        rule.onNodeWithTag("art-fit", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("art-backdrop", useUnmergedTree = true).assertExists()
+        rule.onAllNodesWithTag("art-landscape", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test fun bannerFallsBackToGradientWithoutAnyPoster() {
+        banner(null, null)
+        rule.onNodeWithTag("art-gradient", useUnmergedTree = true).assertExists()
     }
 
     @Test fun statusPillLabelsEveryStatus() {

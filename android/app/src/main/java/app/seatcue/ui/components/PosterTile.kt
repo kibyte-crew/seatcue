@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +18,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -76,5 +80,35 @@ private fun TitleCard(title: String, hero: Boolean, titleModifier: Modifier) {
             style = if (hero) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge,
             modifier = titleModifier.padding(bottom = 36.dp),
         )
+    }
+}
+
+/**
+ * Movie art filling its parent (BookMyShow's 2:1 banner art). The banner when [landscapeUrl] loads; else the portrait shown whole
+ * over a darkened copy of itself (blurred on Android 12+, where `Modifier.blur` renders; plain darkened on 11); else [fallback].
+ * The blur sits on a static layer, so scrolling does not redo it. The tags name the branch for tests.
+ */
+@Composable
+fun BannerArt(landscapeUrl: String?, posterUrl: String?, modifier: Modifier = Modifier, fallback: @Composable () -> Unit) {
+    var landscapeFailed by remember(landscapeUrl) { mutableStateOf(false) }
+    var posterFailed by remember(posterUrl) { mutableStateOf(false) }
+    when {
+        landscapeUrl != null && !landscapeFailed -> AsyncImage(
+            model = landscapeUrl, contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize().testTag("art-landscape"), onError = { landscapeFailed = true },
+        )
+        posterUrl != null && !posterFailed -> Box(modifier.fillMaxSize()) {
+            val backdrop = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(18.dp, BlurredEdgeTreatment.Unbounded) else Modifier
+            AsyncImage(
+                model = posterUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().then(backdrop).testTag("art-backdrop"), onError = { posterFailed = true },
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+            AsyncImage(
+                model = posterUrl, contentDescription = null, contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().testTag("art-fit"), onError = { posterFailed = true },
+            )
+        }
+        else -> Box(modifier.fillMaxSize().testTag("art-gradient")) { fallback() }
     }
 }

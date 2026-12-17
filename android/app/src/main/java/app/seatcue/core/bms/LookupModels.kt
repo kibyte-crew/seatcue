@@ -19,7 +19,12 @@ data class Movie(val eventCode: String, val eventGroup: String?, val title: Stri
 data class Edition(val eventCode: String, val format: String, val language: String)
 data class Listings(val nowShowing: List<Movie>, val comingSoon: List<Movie>)
 enum class FormatHint { LISTS_FORMAT, NEVER_LISTED, UNKNOWN }
-data class MovieDetails(val posterUrl: String?, val releaseDate: LocalDate?)
+data class MovieDetails(val posterUrl: String?, val releaseDate: LocalDate?, val landscapeUrl: String? = null) {
+    fun art() = PosterArt(landscapeUrl, posterUrl)
+}
+
+/** What a banner card can show for a movie: the 2:1 [landscapeUrl] first, else the portrait [posterUrl]. */
+data class PosterArt(val landscapeUrl: String?, val posterUrl: String?)
 
 
 /** What is shown in a theatre's logo slot: BookMyShow's chain logo, or the chain's first letters when there is none. */

@@ -13,6 +13,7 @@ data class MoviePage(val details: MovieDetails, val posters: Map<String, String>
 
 object MoviePageParser {
     private val POSTER = Regex("""https://[^"'\s\\<>]*/iedb/movies/images/([^"'\s\\<>]*?)-(et\d+)-\d+\.jpg""", RegexOption.IGNORE_CASE)
+    private val OG_IMAGE = Regex("""og:image"\s*content="([^"]+)"""")
     private val META_EVENT = Regex(""""meta":\{"event":(\{[^{}]*\})""")
     private val LD_JSON = Regex("""<script[^>]*application/ld\+json[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
     private val DATE_FIELD = Regex(""""(?:releaseDate|eventReleaseDate|startDate)":"([^"]+)"""")
@@ -31,6 +32,15 @@ object MoviePageParser {
         val head = if (s.length > 10 && s[10] == 'T') s.substring(0, 10) else s
         for (f in DATE_FORMATS) try { return LocalDate.parse(head, f) } catch (_: Exception) {}
         return null
+    }
+
+    /** The 2:1 banner of this movie only: the page's og:image when it is the movie's own landscape, else its listing/xxlarge image. */
+    private fun landscape(text: String, et: String): String? {
+        val code = et.lowercase()
+        OG_IMAGE.findAll(text).map { it.groupValues[1] }
+            .firstOrNull { it.contains("/discovery-catalog/events/$code-") && it.endsWith("-landscape.jpg") }?.let { return it }
+        return POSTER.findAll(text).map { it.value }
+            .firstOrNull { "/mobile/listing/xxlarge/" in it && it.contains("-$code-", ignoreCase = true) }
     }
 
     fun parse(html: String, eventCode: String): MoviePage {
@@ -53,6 +63,6 @@ object MoviePageParser {
             .firstNotNullOfOrNull { k -> ((meta?.get(k)) as? JsonPrimitive)?.content?.let(::parseDate) }
             ?: LD_JSON.findAll(text).map { it.groupValues[1] }.filter { it.contains(et, ignoreCase = true) }
                 .flatMap { DATE_FIELD.findAll(it) }.firstNotNullOfOrNull { parseDate(it.groupValues[1]) }
-        return MoviePage(MovieDetails(posters[et], date), posters)
+        return MoviePage(MovieDetails(posters[et], date, landscape(text, et)), posters)
     }
 }
