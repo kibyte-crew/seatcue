@@ -32,7 +32,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
@@ -48,11 +51,29 @@ import app.seatcue.ui.motion.MotionSpec
 import app.seatcue.ui.motion.rememberSlideMotion
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
+import app.seatcue.ui.theme.SeatCueTokens
 
 enum class StepCtaIcon { Arrow, Check }
 
 private val OrbSize = 56.dp
 private val RingWidth = 4.dp
+
+/** What the orb disc is made of: the [stops] it is painted with (one = solid) and the [icon] colour drawn on them. */
+internal class OrbFill(val stops: List<Color>, val icon: Color) {
+    val brush: Brush get() = if (stops.size == 1) SolidColor(stops[0]) else Brush.horizontalGradient(stops)
+}
+
+internal fun orbDisabledDisc(t: SeatCueTokens): Color = lerp(t.bg, t.text, 0.12f)
+
+internal fun orbDisabledFill(t: SeatCueTokens): OrbFill = orbDisabledDisc(t).let { OrbFill(listOf(it), Contrast.ensure(t.muted, it, 3.0)) }
+
+/** The enabled orb: the theme's primary fill, unless that is too close to the disabled disc (Frost dark: a faint 16% white), then the accent. */
+internal fun orbEnabledFill(t: SeatCueTokens): OrbFill {
+    val off = orbDisabledDisc(t)
+    val stops = if (t.primaryStops.all { Contrast.ratio(it, off) >= 3.0 }) t.primaryStops
+    else listOf(Contrast.ensure(t.accent, off, 3.0))
+    return OrbFill(stops, stops.fold(t.onPrimary) { c, stop -> Contrast.ensure(c, stop) })
+}
 
 /**
  * The Create step button (owner pick C): a 56 dp round arrow with the theme's primary fill and a static glow, ringed by step [progress]
@@ -65,8 +86,8 @@ fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon,
     val shown = animateFloatAsState(progress, if (rememberSlideMotion()) tween(MotionSpec.TRANSITION) else snap(), label = "orb-ring")
     val ringColor = Contrast.ensure(t.primaryStops.last(), t.bg, 3.0)
     val track = t.accent.copy(alpha = 0.18f)
-    val disc = if (enabled) null else lerp(t.bg, t.text, 0.12f)
-    val iconColor = if (enabled) chipTextColor(t, true) else Contrast.ensure(t.muted, disc!!, 3.0)
+    val fill = if (enabled) orbEnabledFill(t) else orbDisabledFill(t)
+    val iconColor = fill.icon
     Box(
         modifier.size(OrbSize)
             .then(if (enabled) Modifier.shadow(14.dp, CircleShape, ambientColor = t.accent.copy(alpha = 0.6f), spotColor = t.accent.copy(alpha = 0.6f)) else Modifier)
@@ -83,7 +104,7 @@ fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon,
         }
         Box(
             Modifier.padding(RingWidth + 1.dp).size(OrbSize - (RingWidth + 1.dp) * 2).clip(CircleShape)
-                .then(if (disc != null) Modifier.background(disc) else Modifier.background(t.primaryBrush)),
+                .background(fill.brush),
             contentAlignment = Alignment.Center,
         ) {
             if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = iconColor, strokeWidth = 2.5.dp)
