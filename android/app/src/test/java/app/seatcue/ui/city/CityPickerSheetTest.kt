@@ -75,4 +75,15 @@ class CityPickerSheetTest {
         rule.onNodeWithTag("city-loading").assertExists()
         rule.onAllNodesWithText("Retry").assertCountEquals(0)
     }
+
+    @Test fun noMatchSaysSo() {
+        show(CityListState.Ready(listOf(hyd, blr)), current = null)
+        rule.onNode(hasSetTextAction()).performTextInput("zzz")
+        rule.onNodeWithText("No cities match \"zzz\"").assertExists()
+    }
+
+    @Test fun emptyListSaysSo() {
+        show(CityListState.Ready(emptyList()), current = null)
+        rule.onNodeWithTag("city-empty").assertExists()
+    }
 }

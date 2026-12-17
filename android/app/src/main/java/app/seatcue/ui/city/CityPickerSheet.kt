@@ -20,6 +20,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,20 +69,26 @@ fun CityPickerSheet(current: City?, state: CityListState, onRetry: () -> Unit, o
                 "Choose your city", color = t.text, fontFamily = t.titleFamily, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp,
                 modifier = Modifier.padding(start = 21.dp, end = 21.dp, top = 6.dp, bottom = 12.dp),
             )
-            when (state) {
-                CityListState.Loading -> Message("Loading cities…", Modifier.testTag("city-loading"))
-                is CityListState.Failed -> Column {
-                    Message(state.message)
-                    Box(Modifier.padding(horizontal = 21.dp)) { SecondaryCta("Retry", onRetry) }
-                }
-                is CityListState.Ready -> {
-                    SearchField(query, "Search cities", { query = it })
-                    val q = foldForSearch(query.trim())
-                    val shown = remember(state.cities, q) { if (q.isEmpty()) state.cities else state.cities.filter { q in foldForSearch(it.name) } }
-                    LazyColumn(Modifier.weight(1f)) {
-                        items(shown, key = { it.slug }) { CityRow(it, selected = it.slug == current?.slug, onClick = { onPick(it) }) }
-                    }
-                }
+            CityBody(state, query, { query = it }, current, onRetry, onPick)
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.CityBody(state: CityListState, query: String, onQuery: (String) -> Unit, current: City?, onRetry: () -> Unit, onPick: (City) -> Unit) {
+    when (state) {
+        CityListState.Loading -> Message("Loading cities…", Modifier.testTag("city-loading"))
+        is CityListState.Failed -> Column {
+            Message(state.message)
+            Box(Modifier.padding(horizontal = 21.dp)) { SecondaryCta("Retry", onRetry) }
+        }
+        is CityListState.Ready -> {
+            SearchField(query, "Search cities", onQuery)
+            val q = foldForSearch(query.trim())
+            val shown = remember(state.cities, q) { if (q.isEmpty()) state.cities else state.cities.filter { q in foldForSearch(it.name) } }
+            if (shown.isEmpty()) Message(if (q.isEmpty()) "No cities to show" else "No cities match \"${query.trim()}\"", Modifier.testTag("city-empty"))
+            LazyColumn(Modifier.weight(1f)) {
+                items(shown, key = { it.slug }) { CityRow(it, selected = it.slug == current?.slug, onClick = { onPick(it) }) }
             }
         }
     }

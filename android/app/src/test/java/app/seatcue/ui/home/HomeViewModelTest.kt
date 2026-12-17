@@ -171,4 +171,10 @@ class HomeViewModelTest {
         assertEquals(alertView(1).detail(), alertView(1).heroLine())
         assertTrue(alertView(1).heroSeats().isEmpty())
     }
+
+    @Test fun riskReasonNamesTheMostImportantFailingItem() {
+        val battery = SetupItemFixture.battery(ok = false)
+        assertEquals("Battery usage is restricted", riskReason(listOf(battery)))
+        assertNull(riskReason(listOf(SetupItemFixture.battery(ok = true))))
+    }
 }

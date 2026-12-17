@@ -63,7 +63,7 @@ class HomeScreenTest {
         rule.setContent {
             SeatCueTheme(Appearance(animations = motion)) {
                 HomeContent(
-                    state, posters = emptyMap(), now = NOW, city = HYD, cities = cityList, onOpen = { opened += it }, onCreate = { createTaps++ },
+                    state, posters = emptyMap(), now = NOW, city = HYD, cities = { cityList }, onOpen = { opened += it }, onCreate = { createTaps++ },
                     onSetPaused = { id, p -> paused += id to p }, onDelete = { deleted += it }, onUndoDelete = { undone += it }, onOpenSetup = {},
                     onOpenSettings = { settingsOpened++ }, onLoadCities = { cityLoads++ }, onPickCity = { pickedCities += it },
                 )
@@ -199,6 +199,12 @@ class HomeScreenTest {
         revealStrip()
         rule.onNodeWithTag("tile-2").performClick()
         assertEquals(listOf(1L, 2L), opened)
+    }
+
+    @Test fun riskBannerShowsTheReasonAndFix() {
+        show(buildHomeState(listOf(alertView(1)), true, NOW, "Battery usage is restricted"))
+        rule.onNodeWithText("Battery usage is restricted").assertExists()
+        rule.onNodeWithText("Fix").assertExists()
     }
 
     @Test fun riskBannerOpensSetup() {

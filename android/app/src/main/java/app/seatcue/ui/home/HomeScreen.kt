@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,6 +35,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -49,9 +51,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -71,6 +72,7 @@ import app.seatcue.appGraph
 import app.seatcue.core.bms.City
 import app.seatcue.core.model.AlertStatus
 import app.seatcue.data.AlertView
+import app.seatcue.data.Prefs
 import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
 import app.seatcue.ui.kit.chipTextColor
@@ -85,12 +87,11 @@ import app.seatcue.ui.theme.LocalSeatCueTokens
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.cos
-import kotlin.math.sin
 
 private const val TICK_MS = 15_000L
 private val SidePad = 21.3.dp
 private val CardMargin = 16.dp
+private val StripGap = 12.dp
 
 /** "My Alerts": the app's front door. Holds the ViewModel; [HomeContent] is the stateless screen. */
 @Composable
@@ -100,7 +101,7 @@ fun HomeScreen(onOpenAlert: (Long) -> Unit, onCreate: () -> Unit, onOpenSetup: (
     val state by vm.state.collectAsState()
     val posters by vm.posters.collectAsState()
     val cities by vm.cityList.collectAsState()
-    val city by context.appGraph.prefs.defaultCity.collectAsState(null)
+    val city by context.appGraph.prefs.defaultCity.collectAsState(Prefs.FALLBACK_CITY)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     androidx.compose.runtime.DisposableEffect(lifecycle) {
         // Back from a system settings screen (battery, notifications...) the checklist may have changed.
@@ -110,7 +111,7 @@ fun HomeScreen(onOpenAlert: (Long) -> Unit, onCreate: () -> Unit, onOpenSetup: (
     }
     val now by rememberNow()
     HomeContent(
-        state, posters, now, city, cities, onOpenAlert, onCreate, vm::setPaused, vm::delete, vm::undoDelete, onOpenSetup, onOpenSettings,
+        state, posters, now, city, { cities }, onOpenAlert, onCreate, vm::setPaused, vm::delete, vm::undoDelete, onOpenSetup, onOpenSettings,
         onLoadCities = vm::loadCities, onPickCity = vm::pickCity,
     )
 }
@@ -130,7 +131,7 @@ private fun rememberNow(): State<Long> {
 
 @Composable
 fun HomeContent(
-    state: HomeState, posters: Map<String, String?>, now: Long, city: City?, cities: CityListState,
+    state: HomeState, posters: Map<String, String?>, now: Long, city: City?, cities: () -> CityListState,
     onOpen: (Long) -> Unit, onCreate: () -> Unit, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit,
     onUndoDelete: (Long) -> Unit, onOpenSetup: () -> Unit, onOpenSettings: () -> Unit, onLoadCities: () -> Unit, onPickCity: (City) -> Unit,
 ) {
@@ -138,7 +139,8 @@ fun HomeContent(
     val appearance = LocalAppearance.current
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var picking by remember { mutableStateOf(false) }
+    // Only the sheet host reads this, so opening and closing the sheet does not recompose the whole Home.
+    val picking = remember { mutableStateOf(false) }
     val deleteWithUndo: (Long) -> Unit = { id ->
         onDelete(id)
         scope.launch {
@@ -154,8 +156,8 @@ fun HomeContent(
     Box(Modifier.fillMaxSize()) {
         AuroraBackground(t.glow, emptyList(), appearance.posterAmbience, appearance.movingBackground)
         Column(Modifier.fillMaxSize().statusBarsPadding().testTag("home-scroll").verticalScroll(rememberScrollState())) {
-            Header(state, city, onOpenSettings, onOpenCities = { picking = true; onLoadCities() })
-            if (state.atRisk) RiskBanner(onOpenSetup)
+            Header(state, city, onOpenSettings, onOpenCities = { picking.value = true; onLoadCities() })
+            if (state.atRisk) RiskBanner(state.riskReason, onOpenSetup)
             when {
                 state.loading -> Column(Modifier.padding(horizontal = CardMargin), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     SkeletonCard(Modifier.testTag("skeleton")); SkeletonCard(Modifier.testTag("skeleton"))
@@ -164,11 +166,15 @@ fun HomeContent(
                 else -> {
                     val hero = state.spotlight!!
                     Hero(hero, posters, now, isNew(hero), onOpen, onSetPaused, deleteWithUndo)
-                    if (state.others.isNotEmpty()) Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = CardMargin).testTag("strip"),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        state.others.forEachIndexed { i, a -> StripTile(a, i, posters, isNew(a), onOpen, onSetPaused, deleteWithUndo) }
+                    if (state.others.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        // Exactly two tiles span the content width; more scroll sideways.
+                        val tileWidth = (maxWidth - CardMargin * 2 - StripGap) / 2
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = CardMargin).testTag("strip"),
+                            horizontalArrangement = Arrangement.spacedBy(StripGap),
+                        ) {
+                            state.others.forEachIndexed { i, a -> StripTile(a, i, tileWidth, posters, isNew(a), onOpen, onSetPaused, deleteWithUndo) }
+                        }
                     }
                 }
             }
@@ -178,8 +184,14 @@ fun HomeContent(
         SnackbarHost(snackbars, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = CreatePillHeight + 21.3.dp + 8.dp))
         if (!state.loading) CreatePill(onCreate, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 21.3.dp))
     }
-    if (picking) CityPickerSheet(
-        current = city, state = cities, onRetry = onLoadCities, onPick = { picking = false; onPickCity(it) }, onDismiss = { picking = false },
+    CitySheetHost(picking, city, cities, onLoadCities, onPickCity)
+}
+
+/** Shows the city sheet while [picking] is set; reads the city list here, not in Home, so list updates only recompose the sheet. */
+@Composable
+private fun CitySheetHost(picking: MutableState<Boolean>, current: City?, cities: () -> CityListState, onRetry: () -> Unit, onPick: (City) -> Unit) {
+    if (picking.value) CityPickerSheet(
+        current = current, state = cities(), onRetry = onRetry, onPick = { picking.value = false; onPick(it) }, onDismiss = { picking.value = false },
     )
 }
 
@@ -212,7 +224,12 @@ private fun CityChip(name: String?, onClick: () -> Unit) {
     }
 }
 
-/** Settings entry: a drawn gear (a glyph would render as a coloured emoji on some phones). */
+// Material "settings" (filled gear), 24 x 24 viewport.
+private val GearPath = androidx.compose.ui.graphics.vector.PathParser().parsePathString(
+    "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z",
+).toPath()
+
+/** Settings entry: the Material gear. */
 @Composable
 private fun GearButton(onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
@@ -223,29 +240,45 @@ private fun GearButton(onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(24.dp)) {
-            val c = center; val r = size.minDimension / 2
-            val w = 2.dp.toPx()
-            drawCircle(color, radius = r * 0.55f, center = c, style = Stroke(w))
-            drawCircle(color, radius = r * 0.2f, center = c, style = Stroke(w))
-            repeat(8) { i ->
-                val a = Math.toRadians(i * 45.0)
-                val dx = cos(a).toFloat(); val dy = sin(a).toFloat()
-                drawLine(color, Offset(c.x + dx * r * 0.62f, c.y + dy * r * 0.62f), Offset(c.x + dx * r * 0.95f, c.y + dy * r * 0.95f), strokeWidth = w * 1.4f, cap = StrokeCap.Round)
-            }
+            scale(size.width / 24f, pivot = Offset.Zero) { drawPath(GearPath, color) }
         }
     }
 }
 
+// Material "warning" triangle, 24 x 24 viewport.
+private val WarningPath = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M1,21h22L12,2L1,21zM13,18h-2v-2h2v2zM13,14h-2v-4h2v4z").toPath()
+
+/** Amber card above the spotlight: warning badge, title, the specific reason, and a "Fix" pill; the whole card opens Setup. */
 @Composable
-private fun RiskBanner(onOpenSetup: () -> Unit) {
+private fun RiskBanner(reason: String?, onOpenSetup: () -> Unit) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(18.dp)
-    Column(
+    // Dark themes use the theme's amber; light ones a livelier amber (the theme's own is a dull brown on white) so the card still stands out.
+    val base = if (t.isDark) t.warning else Color(0xFFF5C38B)
+    val surface = base.copy(alpha = if (t.isDark) 0.12f else 0.32f).compositeOver(t.bg)
+    val badge = base.copy(alpha = if (t.isDark) 0.22f else 0.55f).compositeOver(t.bg)
+    val amber = Contrast.ensure(if (t.isDark) base else Color(0xFF7A4A00), badge)   // icon, readable on the badge
+    val onAmber = Contrast.ensure(Color(0xFF2A1A00), base)
+    Row(
         Modifier.padding(horizontal = CardMargin).padding(bottom = 16.dp).fillMaxWidth().testTag("risk-banner")
-            .background(t.card, shape).border(1.dp, t.hairline, shape).clip(shape).clickable(onClick = onOpenSetup).padding(horizontal = 15.3.dp, vertical = 13.7.dp),
+            .background(surface, shape).border(1.dp, base.copy(alpha = if (t.isDark) 0.35f else 0.9f), shape).clip(shape)
+            .clickable(role = Role.Button, onClick = onOpenSetup).padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Background watching may be unreliable", color = Contrast.ensure(t.warning, t.card.compositeOver(t.bg)), fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("A phone setting can stop SeatCue from catching seats. Tap to fix.", Modifier.padding(top = 2.dp), color = t.text, fontSize = 14.sp)
+        Box(Modifier.size(40.dp).background(badge, CircleShape), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(22.dp)) { scale(size.width / 24f, pivot = Offset.Zero) { drawPath(WarningPath, amber) } }
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Background watching may be unreliable", color = t.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                reason ?: "A phone setting can stop SeatCue from catching seats.", Modifier.padding(top = 2.dp),
+                color = Contrast.ensure(t.muted, surface), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            "Fix", Modifier.background(base, CircleShape).padding(horizontal = 16.dp, vertical = 8.dp),
+            color = onAmber, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        )
     }
 }
 
@@ -370,15 +403,15 @@ private fun SeatCrumb(id: String) {
     )
 }
 
-/** A strip tile: 158 x 157 dp, 21 dp corners, pill and one-line title over the scrim. */
+/** A strip tile: half the content width x 157 dp, 21 dp corners, pill and one-line title over the scrim. */
 @Composable
 private fun StripTile(
-    a: AlertView, index: Int, posters: Map<String, String?>, isNew: Boolean,
+    a: AlertView, index: Int, width: androidx.compose.ui.unit.Dp, posters: Map<String, String?>, isNew: Boolean,
     onOpen: (Long) -> Unit, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit,
 ) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(21.dp)
-    AlertTile(a, "tile-${a.id}", isNew, onOpen, onSetPaused, onDelete, Modifier.width(158.dp).height(157.dp).clip(shape).background(t.bg)) {
+    AlertTile(a, "tile-${a.id}", isNew, onOpen, onSetPaused, onDelete, Modifier.width(width).height(157.dp).clip(shape).background(t.bg)) {
         Art(a.spec.eventCode?.let { posters[it] }, index + 1)
         Box(Modifier.fillMaxSize().scrim(t.bg))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 10.7.dp, end = 10.7.dp, bottom = 9.3.dp)) {

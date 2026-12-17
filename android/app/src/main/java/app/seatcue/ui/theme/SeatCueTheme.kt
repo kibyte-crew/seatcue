@@ -13,12 +13,14 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +64,15 @@ fun SeatCueTheme(appearance: Appearance, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val wallpaper = if (appearance.theme == ThemeId.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) wallpaperScheme(context, dark) else null
     val tokens = remember(appearance, dark, wallpaper) { resolveTokens(appearance, dark, wallpaper) }
+    // System bar icons follow the resolved theme (dark icons on a light theme), also when the mode is switched in Appearance.
+    val view = LocalView.current
+    if (!view.isInEditMode) SideEffect {
+        var c = context
+        while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext
+        (c as? android.app.Activity)?.window?.let {
+            androidx.core.view.WindowCompat.getInsetsController(it, view).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+        }
+    }
     val body = Fonts.body(appearance.theme)
     val motion = rememberMotionPolicy(appearance.animations)
     CompositionLocalProvider(LocalSeatCueTokens provides tokens, LocalAppearance provides appearance, LocalMotion provides motion, LocalMotionRunning provides rememberMotionRunningPolicy(motion)) {
