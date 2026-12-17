@@ -22,6 +22,7 @@ import app.seatcue.core.bms.monogramFor
 import app.seatcue.core.bms.TheatreList
 import app.seatcue.core.match.FormatChip
 import app.seatcue.core.match.FormatChips
+import app.seatcue.core.match.SeatMatcher
 import app.seatcue.core.match.ShowMatcher
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.RowRange
@@ -184,6 +185,24 @@ sealed interface ReviewCheck {
     data object Failed : ReviewCheck
 }
 
+/** What the Review check saw free right now among the seats the alert is about (the alert will not ring for them, design 5.4.1). */
+sealed interface OpenNow {
+    /** The marked seats that are free, in reading order. */
+    data class Marked(val seats: List<String>) : OpenNow
+    /** An "Any seat" alert (nothing marked) and seats are free. */
+    data object AnySeat : OpenNow
+}
+
+/**
+ * The seats of [pref] that are free in [layout] right now, as the Review step reports them; null when none are. With seats marked it is the
+ * marked seats that are free; with nothing marked ("Any seat") it is a match: as many free seats as Seats needed (adjacent when Together).
+ */
+internal fun openNow(layout: SeatLayout, pref: SeatPreference): OpenNow? {
+    if (pref.pickedSeatIds.isNullOrEmpty()) return OpenNow.AnySeat.takeIf { SeatMatcher.match(layout, pref) != null }
+    val free = SeatMatcher.candidates(layout, pref).map { it.id }
+    return OpenNow.Marked(SeatSelection.sortedIds(free)).takeIf { free.isNotEmpty() }
+}
+
 /** What the current step still needs before Next works; null when nothing is missing or the step has no gate. */
 fun CreateState.missingHint(): String? = when (step) {
     Step.MOVIE -> "Pick a movie".takeIf { !draft.hasMovie }
@@ -218,6 +237,8 @@ data class CreateState(
     /** The chip last tapped on the map, so two chips with the same area (a category that is one row) light the one the user tapped. */
     val presetChosen: SeatPreset? = null,
     val review: ReviewCheck = ReviewCheck.Idle,
+    /** Set by the Review check of a fixed-show alert when seats it is about are free right now. */
+    val reviewOpen: OpenNow? = null,
     /** Set when the 12-request cap cut the review check / the listed-shows probe short. */
     val reviewCoverage: Coverage? = null, val listedCoverage: Coverage? = null,
     /** The city sheet's list: fetched when the sheet opens, so it can still be loading or have failed. */
@@ -402,7 +423,7 @@ class CreateViewModel(
                 listings = null, listingsLoading = true, posters = emptyMap(), searchResults = null, editionLanguages = emptyList(), releaseDate = null,
                 theatres = emptyList(), theatresLoading = true, theatresFromSearch = false, theatresFailed = false, theatreQuery = "",
                 formats = emptyMap(), listedShows = emptyList(), listedLoading = false, listedCoverage = null,
-                layout = null, layoutLoading = false, layoutFailed = false, presetChosen = null, review = ReviewCheck.Idle, reviewCoverage = null,
+                layout = null, layoutLoading = false, layoutFailed = false, presetChosen = null, review = ReviewCheck.Idle, reviewOpen = null, reviewCoverage = null,
             )
         }
         scope.launch { try { backend.setDefaultCity(city) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the choice still applies to this alert */ } }
@@ -731,18 +752,30 @@ class CreateViewModel(
         val s = _state.value
         if (s.step == Step.MOVIE) return false
         reviewJob?.cancel()
-        _state.update { it.copy(step = Step.entries[s.step.ordinal - 1], review = ReviewCheck.Idle, cleared = null) }
+        _state.update { it.copy(step = Step.entries[s.step.ordinal - 1], review = ReviewCheck.Idle, reviewOpen = null, cleared = null) }
         return true
     }
 
     // ---- Review ----
 
-    /** One Stage 1 pass over the chosen theatres and dates. A failure only changes the message; saving never depends on it. */
+    /**
+     * One Stage 1 pass over the chosen theatres and dates; for a fixed show, one look at its seats instead, to say which of the seats
+     * the alert is about are free right now (it will not ring for them). A failure only changes the message; saving never depends on it.
+     */
     fun runReviewCheck() {
         reviewJob?.cancel()
         val spec = _state.value.draft.toSpec() ?: return
-        if (spec.fixedShow != null) { _state.update { it.copy(review = ReviewCheck.Live(1)) }; return }
-        _state.update { it.copy(review = ReviewCheck.Checking, reviewCoverage = null) }
+        val fixed = spec.fixedShow
+        if (fixed != null) {
+            _state.update { it.copy(review = ReviewCheck.Live(1), reviewOpen = null) }
+            if (spec.seats.watchSeats) reviewJob = scope.launch {
+                // The map was loaded on the Seats step; look again, a seat may have been released or taken since. If that fails the loaded map is the best there is.
+                val layout = try { backend.seatLayout(fixed.venueCode, fixed.sessionId) } catch (e: CancellationException) { throw e } catch (e: Exception) { _state.value.layout }
+                _state.update { it.copy(reviewOpen = layout?.let { l -> openNow(l, spec.seats) }) }
+            }
+            return
+        }
+        _state.update { it.copy(review = ReviewCheck.Checking, reviewOpen = null, reviewCoverage = null) }
         reviewJob = scope.launch {
             var count = 0; var failed = false
             val all = probePairs(spec.venueCodes, spec.dates)

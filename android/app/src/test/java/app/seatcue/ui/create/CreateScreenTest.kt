@@ -658,6 +658,34 @@ class CreateScreenTest {
         compose.onAllNodesWithTag("seg-on").assertCountEquals(0)   // the mock's Review has no progress bar
     }
 
+    private fun reviewWithMarks(layoutFree: Set<String>, vararg marks: String): CreateViewModel {
+        val vm = setScreen(FakeBackend().apply { layout = rowG(layoutFree) })
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT); vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next()
+        marks.forEach { vm.toggleSeat(it) }
+        compose.waitForIdle()
+        click("next")
+        compose.onNodeWithTag("step-title").assertTextEquals("Review")
+        return vm
+    }
+
+    @Test fun reviewShowsOpenRightNow() {
+        reviewWithMarks(setOf("G10", "G11", "G12"), "G10", "G11")
+        compose.onNodeWithTag("review-open").assertTextEquals("G10, G11 are open right now — book them on BookMyShow")
+        compose.onNodeWithTag("review-check").assertTextEquals("1 show live")   // the Right now row stays
+    }
+
+    @Test fun reviewOpenRightNowForAnAnySeatAlert() {
+        reviewWithMarks(setOf("G3", "G4"))
+        compose.onNodeWithTag("review-open").assertTextEquals("Seats are open right now — book them on BookMyShow")
+    }
+
+    @Test fun reviewHasNoOpenLineWhenTheMarkedSeatsAreHeld() {
+        reviewWithMarks(setOf("G1"), "G10", "G11")
+        compose.onAllNodesWithTag("review-open").assertCountEquals(0)
+        compose.onNodeWithTag("review-check").assertTextEquals("1 show live")
+    }
+
     @Test fun reviewWithoutSeatWatchingHidesTheSeatRows() {
         val vm = toReviewWithFormat(null)
         vm.setWatchSeats(false); compose.waitForIdle()

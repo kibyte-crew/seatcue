@@ -13,7 +13,9 @@ import app.seatcue.core.bms.chainKey
 import app.seatcue.core.bms.SeatLayoutCodec
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.RowRange
+import app.seatcue.core.model.Seat
 import app.seatcue.core.model.SeatLayout
+import app.seatcue.core.model.SeatRow
 import app.seatcue.core.model.Show
 import app.seatcue.core.model.TimeChips
 import app.seatcue.core.model.TimeWindow
@@ -42,6 +44,10 @@ internal val SUN = LocalDate.of(2025, 12, 14)
 
 internal fun show(venue: String, date: String, session: String, attrs: String = "DOLBY CINEMA", hour: Int = 19, title: String = "Monsoon Static") =
     Show(venue, "Venue $venue", date, session, "ET00100", title, "2D", "Telugu", attrs, "Screen 1", LocalDateTime.of(2025, 12, date.takeLast(2).toInt(), hour, 0))
+
+/** One row G of [size] seats; the seats whose ids are in [free] are free, the others booked. */
+internal fun rowG(free: Set<String>, size: Int = 14) =
+    SeatLayout(emptyMap(), listOf(SeatRow("1", "G", "A", (1..size).map { n -> Seat("G", n, n, "A", if ("G$n" in free) '1' else '2') })))
 
 internal class FakeBackend : CreateBackend {
     var city: City? = CITY
@@ -902,5 +908,96 @@ class CreateViewModelTest {
         assertEquals(SeatSelection.presetRows(b.layout, "G", "K", true), vm.marked)
         assertNull("the flag is now the marked area", vm.draft.rows)
         assertEquals(SeatPreset.Rows("G", "K"), vm.selectedPreset())
+    }
+
+    // ---- Review: seats that are open right now (design 5.4.1, "ring only on newly opened seats") ----
+
+    private fun kotlinx.coroutines.test.TestScope.atReview(b: FakeBackend, vararg marks: String): CreateViewModel {
+        val vm = vm(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next()
+        marks.forEach { vm.toggleSeat(it) }
+        assertTrue(vm.next())
+        assertEquals(Step.REVIEW, vm.state.value.step)
+        return vm
+    }
+
+    @Test fun reviewShowsOpenRightNow() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { layout = rowG(setOf("G10", "G11", "G12")) }
+        val vm = atReview(b, "G10", "G11")
+        assertEquals(ReviewCheck.Live(1), vm.state.value.review)
+        assertEquals(OpenNow.Marked(listOf("G10", "G11")), vm.state.value.reviewOpen)
+    }
+
+    @Test fun reviewNamesOnlyTheMarkedSeatsThatAreFreeInReadingOrder() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { layout = rowG(setOf("G10", "G2", "G12")) }
+        val vm = atReview(b, "G12", "G10", "G11", "G2")   // G11 is booked
+        assertEquals(OpenNow.Marked(listOf("G2", "G10", "G12")), vm.state.value.reviewOpen)
+    }
+
+    @Test fun reviewSaysNothingWhenTheMarkedSeatsAreHeld() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { layout = rowG(setOf("G1", "G2")) }   // free seats exist, but not the marked ones
+        assertNull(atReview(b, "G10", "G11").state.value.reviewOpen)
+    }
+
+    @Test fun reviewSaysSeatsAreOpenForAnAnySeatAlert() = runTest(UnconfinedTestDispatcher()) {
+        // Seats needed is 2 (Together is off): two free seats are a match.
+        assertEquals(OpenNow.AnySeat, atReview(FakeBackend().apply { layout = rowG(setOf("G3", "G4")) }).state.value.reviewOpen)
+        assertNull("one free seat is not two", atReview(FakeBackend().apply { layout = rowG(setOf("G3")) }).state.value.reviewOpen)
+        assertNull(atReview(FakeBackend().apply { layout = rowG(emptySet()) }).state.value.reviewOpen)
+    }
+
+    @Test fun reviewChecksTheSeatsAgainRightNow() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { layout = rowG(emptySet()) }   // held when the Seats step loaded the map
+        val vm = vm(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next()
+        vm.toggleSeat("G10")
+        b.layout = rowG(setOf("G10"))   // released while the user was thinking
+        vm.next()
+        assertEquals(OpenNow.Marked(listOf("G10")), vm.state.value.reviewOpen)
+    }
+
+    @Test fun reviewFallsBackOnTheLoadedMapWhenTheCheckFails() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { layout = rowG(setOf("G10")) }
+        val vm = vm(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next()
+        vm.toggleSeat("G10")
+        b.failLayout = true
+        vm.next()
+        assertEquals(OpenNow.Marked(listOf("G10")), vm.state.value.reviewOpen)
+        vm.back()
+        assertNull("leaving Review forgets the result", vm.state.value.reviewOpen)
+    }
+
+    @Test fun reviewHasNoOpenLineWithoutSeatWatchingOrWithoutAShow() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { layout = rowG(setOf("G10")) }
+        val vm = vm(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next()
+        vm.toggleSeat("G10"); vm.setWatchSeats(false)
+        vm.next()
+        assertNull(vm.state.value.reviewOpen)
+
+        val noShow = vm(b)
+        noShow.selectMovie(MOVIE); noShow.toggleTheatre("A"); noShow.toggleDate(SAT)
+        noShow.next(); noShow.next(); noShow.next(); noShow.next()
+        assertEquals(Step.REVIEW, noShow.state.value.step)
+        assertNull(noShow.state.value.reviewOpen)
+    }
+
+    @Test fun reviewOpenLineNamesSixSeatsThenTheRest() {
+        assertEquals("G10, G11 are open right now — book them on BookMyShow", reviewOpenValue(OpenNow.Marked(listOf("G10", "G11"))))
+        assertEquals("G10 is open right now — book it on BookMyShow", reviewOpenValue(OpenNow.Marked(listOf("G10"))))
+        val six = (1..6).map { "G$it" }
+        assertEquals("G1, G2, G3, G4, G5, G6 are open right now — book them on BookMyShow", reviewOpenValue(OpenNow.Marked(six)))
+        assertEquals("G1, G2, G3, G4, G5, G6 +1 are open right now — book them on BookMyShow", reviewOpenValue(OpenNow.Marked(six + "G7")))
+        assertEquals("G1, G2, G3, G4, G5, G6 +9 are open right now — book them on BookMyShow", reviewOpenValue(OpenNow.Marked(six + (7..15).map { "G$it" })))
+        assertEquals("Seats are open right now — book them on BookMyShow", reviewOpenValue(OpenNow.AnySeat))
     }
 }

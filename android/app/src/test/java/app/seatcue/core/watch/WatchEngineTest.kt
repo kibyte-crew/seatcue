@@ -11,6 +11,10 @@ import app.seatcue.core.model.Show
 import app.seatcue.core.model.TransientBmsException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -114,6 +118,13 @@ private fun show(session: String, startsAt: LocalDateTime, venue: String = "V1",
 private fun pref(count: Int = 1, together: Boolean = false, watchSeats: Boolean = true) =
     SeatPreference(count, together, null, false, null, null, watchSeats)
 
+/** A marked set (`pickedSeatIds`): the alert is about exactly these seats. */
+private fun marked(vararg ids: String, count: Int = 2, together: Boolean = true) =
+    SeatPreference(count, together, null, false, null, ids.toSet(), true)
+
+/** One row G of 12 seats, all taken except G10 and G11, which are [g10] and [g11] ('o' free, 'x' taken). */
+private fun rowG(g10: Char, g11: Char) = layoutText("G" to "xxxxxxxxx$g10${g11}x")
+
 private fun spec(
     venues: List<String> = listOf("V1"), dates: List<String> = listOf("20261216"), fixedShow: Show? = null,
     seats: SeatPreference = pref(),
@@ -152,13 +163,21 @@ class WatchEngineTest {
     @Test fun fixedShowSkipsStage1() = runTest {
         val h = Harness()
         val fixed = show("100", at(18))
-        h.bms.layout("V1", "100", layoutText("A" to "xox"))
-        val r = h.tick(spec(fixedShow = fixed))
+        val s = spec(fixedShow = fixed)
+        h.bms.layout("V1", "100", layoutText("A" to "xxx"))
+        val r = h.tick(s)
         assertTrue(h.bms.dayCalls.isEmpty())
         assertEquals(listOf("V1" to "100"), h.bms.layoutCalls)
         assertEquals(setOf("S2:V1:100"), r.state.subWatches.keys)
-        assertEquals(AlertStatus.MATCH_FOUND, r.status)
+        assertEquals(AlertStatus.WATCHING_SEATS, r.status)
         assertTrue(r.eventsOf<WatchEvent.ShowsListed>().isEmpty())
+
+        h.bms.layout("V1", "100", layoutText("A" to "xox"))   // a seat is released
+        h.advance(MIN)
+        val opened = h.tick(s)
+        assertTrue(h.bms.dayCalls.isEmpty())
+        assertEquals(AlertStatus.MATCH_FOUND, opened.status)
+        assertEquals(listOf("A2"), opened.eventsOf<WatchEvent.SeatsFound>().single().seats.map { it.id })
     }
 
     @Test fun fixedShowThatStartedEndsTheAlert() = runTest {
@@ -433,8 +452,11 @@ class WatchEngineTest {
     @Test fun seatsFoundOnlyOnce() = runTest {
         val h = Harness()
         h.bms.day("V1", "20261216", show("1", at(12)))
-        h.bms.layout("V1", "1", layoutText("A" to "ooo"))
+        h.bms.layout("V1", "1", layoutText("A" to "xxx"))
         val s = spec()
+        h.tick(s)
+        h.bms.layout("V1", "1", layoutText("A" to "ooo"))   // the seats are released
+        h.advance(MIN)
         val first = h.tick(s)
         val found = first.eventsOf<WatchEvent.SeatsFound>().single()
         assertEquals("1", found.show.sessionId)
@@ -443,7 +465,7 @@ class WatchEngineTest {
 
         h.advance(MIN)
         val second = h.tick(s)
-        assertEquals(2, h.bms.layoutCalls.size)
+        assertEquals(3, h.bms.layoutCalls.size)
         assertTrue(second.eventsOf<WatchEvent.SeatsFound>().isEmpty())
         assertEquals(AlertStatus.MATCH_FOUND, second.status)   // the seats are still free
     }
@@ -452,7 +474,10 @@ class WatchEngineTest {
         val h = Harness()
         val fixed = show("100", at(18))
         val s = spec(fixedShow = fixed)
-        h.bms.layout("V1", "100", layoutText("A" to "xxx", "B" to "xxx", "C" to "xox"))
+        h.bms.layout("V1", "100", layoutText("A" to "xxx", "B" to "xxx", "C" to "xxx"))
+        assertTrue(h.tick(s).events.isEmpty())
+        h.bms.layout("V1", "100", layoutText("A" to "xxx", "B" to "xxx", "C" to "xox"))   // C2 is released
+        h.advance(MIN)
         val first = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
         assertTrue(first.firstForShow)
         assertEquals(listOf("C2"), first.seats.map { it.id })
@@ -476,7 +501,10 @@ class WatchEngineTest {
     @Test fun seatsFoundRecordsNotifiedSeats() = runTest {
         val h = Harness()
         val s = spec(fixedShow = show("100", at(18)))
+        h.bms.layout("V1", "100", layoutText("A" to "xxx", "B" to "xxx", "C" to "xxx"))
+        h.tick(s)
         h.bms.layout("V1", "100", layoutText("A" to "xxx", "B" to "xxx", "C" to "xox"))
+        h.advance(MIN)
         val first = h.tick(s)
         val w1 = first.state.watchedShows.single()
         assertEquals(listOf("C2"), w1.notifiedSeatIds)
@@ -497,7 +525,10 @@ class WatchEngineTest {
     @Test fun notifiedSeatsSurviveLaterPolls() = runTest {
         val h = Harness()
         val s = spec(fixedShow = show("100", at(18)))
+        h.bms.layout("V1", "100", layoutText("A" to "xxx", "B" to "xxx", "C" to "xxx"))
+        h.tick(s)
         h.bms.layout("V1", "100", layoutText("A" to "xxx", "B" to "xxx", "C" to "xox"))
+        h.advance(MIN)
         val notified = h.tick(s).state.watchedShows.single()
         h.bms.layout("V1", "100", layoutText("A" to "xxx", "B" to "xxx", "C" to "xxx"))   // snapped up
         h.advance(MIN)
@@ -510,7 +541,10 @@ class WatchEngineTest {
     @Test fun subsetShiftDoesNotEmit() = runTest {
         val h = Harness()
         val s = spec(fixedShow = show("100", at(18)), seats = pref(count = 2, together = true))
-        h.bms.layout("V1", "100", layoutText("A" to "ooo"))
+        h.bms.layout("V1", "100", layoutText("A" to "xxx"))
+        h.tick(s)
+        h.bms.layout("V1", "100", layoutText("A" to "ooo"))   // all three are released
+        h.advance(MIN)
         val first = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
         assertEquals(listOf("A1", "A2"), first.seats.map { it.id })
 
@@ -554,7 +588,10 @@ class WatchEngineTest {
     @Test fun failedFetchDoesNotTouchDedupe() = runTest {
         val h = Harness()
         val s = spec(fixedShow = show("100", at(18)))
+        h.bms.layout("V1", "100", layoutText("A" to "xxx"))
+        h.tick(s)
         h.bms.layout("V1", "100", layoutText("A" to "ooo"))
+        h.advance(MIN)
         val first = h.tick(s)
         assertEquals(1, first.eventsOf<WatchEvent.SeatsFound>().size)
         val remembered = first.state.dedupe
@@ -577,8 +614,11 @@ class WatchEngineTest {
         val h = Harness()
         val one = show("1", at(15))
         h.bms.day("V1", "20261216", one)
-        h.bms.layout("V1", "1", layoutText("A" to "ooo"))
+        h.bms.layout("V1", "1", layoutText("A" to "xxx"))
         val s = spec()
+        h.tick(s)
+        h.bms.layout("V1", "1", layoutText("A" to "ooo"))
+        h.advance(MIN)
         assertTrue(h.tick(s).eventsOf<WatchEvent.SeatsFound>().single().firstForShow)
 
         h.bms.day("V1", "20261216")   // the show drops out of the listing for good enough to be dropped (3 polls) ...
@@ -589,8 +629,14 @@ class WatchEngineTest {
 
         h.bms.day("V1", "20261216", one)   // ... and comes back
         h.advance(5 * MIN)
+        assertTrue("its open seats are not news again", h.tick(s).eventsOf<WatchEvent.SeatsFound>().isEmpty())
+
+        h.bms.layout("V1", "1", layoutText("A" to "xxx"))   // but when they are taken and released ...
+        h.advance(MIN); h.tick(s)
+        h.bms.layout("V1", "1", layoutText("A" to "ooo"))
+        h.advance(MIN)
         val back = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
-        assertFalse(back.firstForShow)   // the alarm already rang once for this show
+        assertFalse(back.firstForShow)   // ... it rings, but the alarm already rang once for this show
     }
 
     // ---- fix round 1 (R32 - R36) ----------------------------------------------------------------------------------
@@ -651,8 +697,11 @@ class WatchEngineTest {
         val h = Harness()
         val one = show("1", at(15))
         h.bms.day("V1", "20261216", one)
-        h.bms.layout("V1", "1", layoutText("A" to "ooo"))
+        h.bms.layout("V1", "1", layoutText("A" to "xxx"))
         val s = spec()
+        h.tick(s)
+        h.bms.layout("V1", "1", layoutText("A" to "ooo"))
+        h.advance(MIN)
         val first = h.tick(s)
         assertEquals(1, first.eventsOf<WatchEvent.SeatsFound>().size)
 
@@ -666,7 +715,7 @@ class WatchEngineTest {
             assertEquals(first.state.dedupe, r.state.dedupe)
             assertEquals(AlertStatus.MATCH_FOUND, r.status)
         }
-        assertEquals(7, h.bms.layoutCallsFor("1"))   // still seat-polled while the listing missed it
+        assertEquals(8, h.bms.layoutCallsFor("1"))   // still seat-polled while the listing missed it
         assertTrue(h.state!!.absentPolls.isEmpty())
     }
 
@@ -873,7 +922,10 @@ class WatchEngineTest {
     @Test fun matchFoundOutranksFailing() = runTest {
         val h = Harness()
         val s = spec(fixedShow = show("100", at(18)))
+        h.bms.layout("V1", "100", layoutText("A" to "xxx"))
+        h.tick(s)
         h.bms.layout("V1", "100", layoutText("A" to "ooo"))
+        h.advance(MIN)
         assertEquals(AlertStatus.MATCH_FOUND, h.tick(s).status)
         h.bms.layouts["V1" to "100"] = { throw TransientBmsException("boom") }
         repeat(4) { h.advance(MIN); h.tick(s) }
@@ -923,8 +975,11 @@ class WatchEngineTest {
         val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
         val h = Harness()
         h.bms.day("V1", "20261216", show("1", at(12)), show("2", at(14)))
-        h.bms.layout("V1", "1", layoutText("A" to "ooo"))
+        h.bms.layout("V1", "1", layoutText("A" to "xxx"))
         val s = spec()
+        h.tick(s)
+        h.bms.layout("V1", "1", layoutText("A" to "ooo"))
+        h.advance(MIN)
         val first = h.tick(s)
         assertEquals(1, first.eventsOf<WatchEvent.SeatsFound>().size)
 
@@ -943,5 +998,303 @@ class WatchEngineTest {
         assertTrue(old.alarmedShowKeys.isEmpty())
         assertEquals(null, old.stage1BatchAt)
         assertEquals(null, old.stage2BatchAt)
+    }
+
+    // ---- ring only on newly opened seats (design 5.4.1, rulings R21 - R23) ------------------------------------------
+
+    private val persist = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
+
+    /** What a restart does: the state goes to the database as JSON and comes back. */
+    private fun restarted(state: AlertWatchState?) =
+        persist.decodeFromString(AlertWatchState.serializer(), persist.encodeToString(AlertWatchState.serializer(), state!!))
+
+    @Test fun alreadyOpenSeatsDoNotRing() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = marked("G10", "G11"))
+        h.bms.layout("V1", "100", rowG('o', 'o'))   // both marked seats are free when the alert is made
+        val first = h.tick(s)
+        assertTrue(first.events.isEmpty())
+        assertEquals(AlertStatus.WATCHING_SEATS, first.status)
+        assertTrue(first.state.watchedShows.single().matchedSeatIds.isEmpty())
+        repeat(3) {
+            h.advance(MIN)
+            val r = h.tick(s)
+            assertTrue("still open, still no alarm", r.events.isEmpty())
+            assertEquals(AlertStatus.WATCHING_SEATS, r.status)
+        }
+        assertEquals(4, h.bms.layoutCalls.size)
+    }
+
+    @Test fun seatReleasedAfterBeingBookedRings() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = marked("G10", "G11"))
+        h.bms.layout("V1", "100", rowG('x', 'o'))   // G10 is held, G11 is free
+        val baseline = h.tick(s)
+        assertTrue(baseline.events.isEmpty())
+        assertEquals("only the seats the alert is about are remembered as booked", setOf("G10"), baseline.state.watchedShows.single().everBooked)
+        h.bms.layout("V1", "100", rowG('o', 'o'))   // G10 is released
+        h.advance(MIN)
+        val r = h.tick(s)
+        val found = r.eventsOf<WatchEvent.SeatsFound>().single()
+        assertEquals(listOf("G10", "G11"), found.seats.map { it.id })
+        assertTrue(found.firstForShow)
+        assertEquals(AlertStatus.MATCH_FOUND, r.status)
+        assertEquals(listOf("G10", "G11"), r.state.watchedShows.single().notifiedSeatIds)
+    }
+
+    @Test fun newlyListedShowRingsAtFirstSight() = runTest {
+        val h = Harness()
+        val s = spec(seats = marked("G10", "G11"))
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        h.bms.layout("V1", "1", rowG('o', 'o'))
+        assertTrue("show 1 was listed when the alert began: its open seats are the baseline", h.tick(s).eventsOf<WatchEvent.SeatsFound>().isEmpty())
+
+        h.bms.day("V1", "20261216", show("1", at(15)), show("2", at(16)))   // a show that opens for booking later
+        h.bms.layout("V1", "2", rowG('o', 'o'))
+        h.advance(5 * MIN)
+        val r = h.tick(s)
+        val found = r.eventsOf<WatchEvent.SeatsFound>().single()
+        assertEquals("2", found.show.sessionId)
+        assertEquals(listOf("G10", "G11"), found.seats.map { it.id })
+        assertTrue(found.firstForShow)
+
+        h.advance(MIN)
+        assertTrue("its seats are no longer news at the next check", h.tick(s).events.isEmpty())
+    }
+
+    @Test fun newlyListedShowWithoutAMatchStillCountsItsFreeSeatsAsOpened() = runTest {
+        val h = Harness()
+        val s = spec(seats = marked("G10", "G11"))
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        h.bms.layout("V1", "1", rowG('o', 'o'))
+        h.tick(s)
+        h.bms.day("V1", "20261216", show("1", at(15)), show("2", at(16)))
+        h.bms.layout("V1", "2", rowG('x', 'o'))   // G10 is held when show 2 first appears: no pair yet
+        h.advance(5 * MIN)
+        assertTrue(h.tick(s).eventsOf<WatchEvent.SeatsFound>().isEmpty())
+        h.bms.layout("V1", "2", rowG('o', 'o'))   // the hold is released
+        h.advance(MIN)
+        assertEquals(listOf("G10", "G11"), h.tick(s).eventsOf<WatchEvent.SeatsFound>().single().seats.map { it.id })
+    }
+
+    @Test fun rebookedThenFreedRings() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = marked("G10", "G11"))
+        h.bms.layout("V1", "100", rowG('o', 'o'))   // free when the alert is made
+        assertTrue(h.tick(s).events.isEmpty())
+        h.bms.layout("V1", "100", rowG('x', 'o'))   // somebody books G10
+        h.advance(MIN)
+        assertTrue(h.tick(s).events.isEmpty())
+        h.bms.layout("V1", "100", rowG('o', 'o'))   // and lets it go
+        h.advance(MIN)
+        assertEquals(listOf("G10", "G11"), h.tick(s).eventsOf<WatchEvent.SeatsFound>().single().seats.map { it.id })
+
+        // Every further cycle rings again, as a follow-up.
+        h.bms.layout("V1", "100", rowG('x', 'o')); h.advance(MIN); assertTrue(h.tick(s).events.isEmpty())
+        h.bms.layout("V1", "100", rowG('o', 'o')); h.advance(MIN)
+        assertFalse(h.tick(s).eventsOf<WatchEvent.SeatsFound>().single().firstForShow)
+    }
+
+    @Test fun baselineSurvivesRestart() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = marked("G10", "G11"))
+        h.bms.layout("V1", "100", rowG('o', 'o'))
+        assertTrue(h.tick(s).events.isEmpty())
+
+        // Process death after the baseline check: a fresh engine on the stored state reaches the same decision.
+        val h2 = Harness(at(10, 1)).also { it.state = restarted(h.state) }
+        h2.bms.layout("V1", "100", rowG('o', 'o'))
+        assertTrue("still the baseline, still no ring", h2.tick(s).events.isEmpty())
+        h2.bms.layout("V1", "100", rowG('x', 'o'))
+        h2.advance(MIN)
+        assertTrue(h2.tick(s).events.isEmpty())
+
+        // Process death while G10 is held: what was seen booked is not forgotten.
+        val h3 = Harness(at(10, 3)).also { it.state = restarted(h2.state) }
+        h3.bms.layout("V1", "100", rowG('o', 'o'))
+        assertEquals(listOf("G10", "G11"), h3.tick(s).eventsOf<WatchEvent.SeatsFound>().single().seats.map { it.id })
+    }
+
+    @Test fun baselineOfShowsKnownAtCreationSurvivesRestart() = runTest {
+        val h = Harness()
+        val s = spec(seats = marked("G10", "G11"))
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        h.bms.layout("V1", "1", rowG('o', 'o'))
+        h.tick(s)   // Stage 1 lists show 1: known at creation
+        // Restart, then show 1 is seat-polled for the first time by the new process (its first check was lost to a failing fetch).
+        val h2 = Harness(at(10, 1)).also { it.state = restarted(h.state) }
+        h2.bms.day("V1", "20261216", show("1", at(15)))
+        h2.bms.layout("V1", "1", rowG('o', 'o'))
+        assertTrue(h2.tick(s).eventsOf<WatchEvent.SeatsFound>().isEmpty())
+    }
+
+    @Test fun anySeatAlertRingsOnlyForTheSeatThatOpened() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = pref(count = 1))   // no marks: any seat
+        h.bms.layout("V1", "100", layoutText("A" to "xooxo"))   // A2, A3 and A5 are free; A1 and A4 are held
+        assertTrue(h.tick(s).events.isEmpty())
+        h.bms.layout("V1", "100", layoutText("A" to "xoooo"))   // A4 is released; the centre seat A3 was open all along
+        h.advance(MIN)
+        val found = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
+        assertEquals("the alarm is about the seat that opened, not the better-placed seat that was open before", listOf("A4"), found.seats.map { it.id })
+    }
+
+    @Test fun aSeatThatOpenedWithoutAPairRingsOnceItsNeighbourOpens() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = marked("G10", "G11"))
+        h.bms.layout("V1", "100", rowG('x', 'x'))
+        assertTrue(h.tick(s).events.isEmpty())
+        h.bms.layout("V1", "100", rowG('o', 'x'))   // G10 opens, but a pair needs G11 too
+        h.advance(MIN)
+        assertTrue(h.tick(s).events.isEmpty())
+        h.bms.layout("V1", "100", rowG('o', 'o'))   // G11 opens: that completes the pair, and G11 is the seat that just opened
+        h.advance(MIN)
+        assertEquals(listOf("G10", "G11"), h.tick(s).eventsOf<WatchEvent.SeatsFound>().single().seats.map { it.id })
+    }
+
+    @Test fun togetherPairWithAlwaysFreeNeighbourRings() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = marked("G8", "G9", "G10", "G11"))
+        h.bms.layout("V1", "100", layoutText("G" to "xxxxxxxoooxx"))   // G8, G9, G10 free; G11 held
+        assertTrue(h.tick(s).events.isEmpty())
+        h.bms.layout("V1", "100", layoutText("G" to "xxxxxxxoooox"))   // G11 released
+        h.advance(MIN)
+        val found = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
+        assertEquals("G8-G9 is the better pair, but only G10-G11 contains the seat that opened", listOf("G10", "G11"), found.seats.map { it.id })
+    }
+
+    @Test fun firstPassFailureBaselineIsNextSuccess() = runTest {
+        val h = Harness()
+        val s = spec(seats = marked("G10", "G11"))
+        h.bms.days["V1" to "20261216"] = { throw TransientBmsException("BookMyShow is down") }
+        val failed = h.tick(s)
+        assertTrue(failed.state.knownShowKeys.isEmpty())
+
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        h.bms.layout("V1", "1", rowG('o', 'o'))
+        h.advance(5 * MIN)
+        val first = h.tick(s)
+        assertEquals(setOf("V1:1"), first.state.knownShowKeys)
+        assertTrue("the first successful pass is the baseline", first.eventsOf<WatchEvent.SeatsFound>().isEmpty())
+
+        h.bms.day("V1", "20261216", show("1", at(15)), show("2", at(16)))
+        h.bms.layout("V1", "2", rowG('o', 'o'))
+        h.advance(5 * MIN)
+        assertEquals("2", h.tick(s).eventsOf<WatchEvent.SeatsFound>().single().show.sessionId)
+    }
+
+    @Test fun eachStage1SubWatchTakesItsOwnBaseline() = runTest {
+        val h = Harness()
+        val s = spec(venues = listOf("V1", "V2"), seats = marked("G10", "G11"))
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        h.bms.days["V2" to "20261216"] = { throw TransientBmsException("V2 failed") }   // one theatre fails in the creation pass
+        h.bms.layout("V1", "1", rowG('o', 'o'))
+        assertTrue(h.tick(s).events.none { it is WatchEvent.SeatsFound })
+
+        h.bms.day("V2", "20261216", show("1", at(16), venue = "V2"))   // V2 answers later with a show that was listed all along
+        h.bms.layout("V2", "1", rowG('o', 'o'))
+        h.advance(5 * MIN)
+        assertTrue("V2's first successful poll is its baseline", h.tick(s).eventsOf<WatchEvent.SeatsFound>().isEmpty())
+
+        h.bms.day("V2", "20261216", show("1", at(16), venue = "V2"), show("2", at(17), venue = "V2"))
+        h.bms.layout("V2", "2", rowG('o', 'o'))
+        h.advance(5 * MIN)
+        val found = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
+        assertEquals("V2:2", "${found.show.venueCode}:${found.show.sessionId}")
+    }
+
+    /** The state as the version before this rule saved it: none of the new fields in the JSON. */
+    private fun savedByThePreviousVersion(state: AlertWatchState): AlertWatchState {
+        val obj = persist.encodeToJsonElement(AlertWatchState.serializer(), state).jsonObject
+        fun JsonObject.without(vararg keys: String) = JsonObject(filterKeys { it !in keys })
+        fun JsonElement.eachObject(f: (JsonObject) -> JsonObject) = JsonObject(jsonObject.mapValues { f(it.value.jsonObject) })
+        val old = obj.without("knownShowKeys", "ringsOnNewlyOpened").let { o ->
+            JsonObject(o + mapOf(
+                "subWatches" to o.getValue("subWatches").eachObject { it.without("baselined") },
+                "watchedShows" to JsonArray((o.getValue("watchedShows") as JsonArray).map { it.jsonObject.without("everBooked") }),
+            ))
+        }
+        return persist.decodeFromJsonElement(AlertWatchState.serializer(), old)
+    }
+
+    @Test fun upgradedAlertDoesNotRingForAlreadyOpenSeats() = runTest {
+        val h = Harness()
+        val s = spec(seats = marked("G10", "G11"))
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        h.bms.layout("V1", "1", rowG('o', 'o'))
+        h.tick(s)
+        h.state = savedByThePreviousVersion(h.state!!).also {
+            assertFalse(it.ringsOnNewlyOpened); assertTrue(it.knownShowKeys.isEmpty()); assertEquals(null, it.watchedShows.single().everBooked)
+        }
+
+        h.advance(MIN)   // the first check after the upgrade is the baseline: the seats are open, the old version rang for them long ago
+        val after = h.tick(s)
+        assertTrue(after.events.isEmpty())
+        assertEquals(AlertStatus.WATCHING_SEATS, after.status)
+        h.advance(MIN)
+        assertTrue(h.tick(s).events.isEmpty())
+
+        h.bms.layout("V1", "1", rowG('x', 'o')); h.advance(MIN); h.tick(s)
+        h.bms.layout("V1", "1", rowG('o', 'o')); h.advance(MIN)
+        assertEquals(listOf("G10", "G11"), h.tick(s).eventsOf<WatchEvent.SeatsFound>().single().seats.map { it.id })
+    }
+
+    @Test fun upgradedAlertStillRingsForShowsListedAfterTheUpgrade() = runTest {
+        val h = Harness()
+        val s = spec(seats = marked("G10", "G11"))
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        h.bms.layout("V1", "1", rowG('o', 'o'))
+        h.tick(s)
+        h.state = savedByThePreviousVersion(h.state!!)
+
+        h.bms.day("V1", "20261216", show("1", at(15)), show("2", at(16)))   // the first pass after the upgrade finds a new show
+        h.bms.layout("V1", "2", rowG('o', 'o'))
+        h.advance(5 * MIN)
+        val r = h.tick(s)
+        assertEquals(listOf("2"), r.eventsOf<WatchEvent.SeatsFound>().map { it.show.sessionId })
+        assertTrue(r.state.ringsOnNewlyOpened)
+    }
+
+    /**
+     * Random layouts check after check, against a plain statement of the rule: from the second check on, an alarm is due exactly when
+     * some valid match (N free seats of the alert, adjacent when Together) holds a seat that was booked at the previous check and is free now.
+     * The state goes through the database (JSON) at random points, which must change nothing.
+     */
+    @Test fun ringsExactlyWhenAMatchHoldsAJustOpenedSeat() = runTest {
+        val rnd = java.util.Random(20261217)
+        var rings = 0; var silent = 0
+        repeat(150) { run ->
+            val n = 1 + rnd.nextInt(2)
+            val together = n == 2 && rnd.nextBoolean()
+            val picked = if (rnd.nextInt(3) == 0) null else (1..6).filter { rnd.nextBoolean() }.map { "A$it" }.toSet().takeIf { it.size >= n }
+            val s = spec(fixedShow = show("100", at(18)), seats = SeatPreference(n, together, null, false, null, picked, true))
+            val about = picked ?: (1..6).map { "A$it" }.toSet()
+            val h = Harness()
+            var previousFree: Set<String>? = null
+            repeat(12) { check ->
+                val free = (1..6).filter { rnd.nextInt(5) < 2 }.map { "A$it" }.toSet()
+                h.bms.layout("V1", "100", layoutText("A" to (1..6).joinToString("") { if ("A$it" in free) "o" else "x" }))
+                if (rnd.nextInt(3) == 0 && h.state != null) h.state = restarted(h.state)
+                val found = h.tick(s).eventsOf<WatchEvent.SeatsFound>().singleOrNull()
+                val now = free.filter { it in about }.toSet()
+                val justOpened = previousFree?.let { prev -> now.filter { it !in prev }.toSet() }.orEmpty()
+                val groups: List<Set<String>> = when {
+                    now.size < n -> emptyList()
+                    together && n == 2 -> (1..5).map { setOf("A$it", "A${it + 1}") }.filter { now.containsAll(it) }
+                    else -> listOf(now)
+                }
+                val due = groups.any { g -> g.any { it in justOpened } }
+                assertEquals("run $run check $check: free=$free about=$about n=$n together=$together", due, found != null)
+                if (due) rings++ else silent++
+                if (found != null) {
+                    val ids = found.seats.map { it.id }
+                    assertEquals(n, ids.size); assertTrue(now.containsAll(ids)); assertTrue(ids.any { it in justOpened })
+                    if (together) assertEquals(ids.map { it.drop(1).toInt() }.let { it.max() - it.min() }, n - 1)
+                }
+                previousFree = now
+                h.advance(MIN)
+            }
+        }
+        assertTrue("the random runs cover both outcomes: $rings alarms, $silent quiet checks", rings > 100 && silent > 100)
     }
 }

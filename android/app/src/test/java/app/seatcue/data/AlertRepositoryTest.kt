@@ -92,6 +92,38 @@ class AlertRepositoryTest {
         assertEquals(st, repo.loadWatchState(id))
     }
 
+    @Test fun seatBaselineRoundTripsThroughTheDatabase() = runBlocking {
+        val id = repo.create(spec())
+        val key = "S1:ALUC:20261216"
+        val st = AlertWatchState(
+            alertId = id, subWatches = mapOf(key to SubWatchState(key, baselined = true)),
+            watchedShows = listOf(WatchedShowState(show, everBooked = setOf("G10", "G2"))),
+            knownShowKeys = setOf("ALUC:77", "ALUC:78"), ringsOnNewlyOpened = true,
+        )
+        repo.saveWatchState(st)
+        val back = repo.loadWatchState(id)!!
+        assertEquals(st, back)
+        assertEquals(setOf("G10", "G2"), back.watchedShows.single().everBooked)
+        assertEquals(setOf("ALUC:77", "ALUC:78"), back.knownShowKeys)
+        assertTrue(back.subWatches.getValue(key).baselined)
+    }
+
+    @Test fun stateSavedBeforeTheSeatBaselineHasNone() = runBlocking {
+        // No schema change: the watch state is one JSON column, so an old row decodes with the new fields at their defaults.
+        val stateJson = """{"alertId":1,"subWatches":{"S1:ALUC:20261216":{"key":"S1:ALUC:20261216","lastOkAt":5}},
+            "watchedShows":[{"show":{"venueCode":"ALUC","venueName":"Venue","date":"20261216","sessionId":"77","eventCode":"ET1","title":"A",
+            "edition":"2D","language":"Telugu","attributes":"","screen":"S1","startsAt":"2026-12-16T20:30:00"},"alarmed":true}],
+            "listedSessionIds":["ALUC:77"],"dedupe":{"ALUC:77":["G10"]},"nextDueAtMs":5,"status":"WATCHING_SEATS"}"""
+        val id = repo.create(spec())
+        db.alertDao().upsertState(WatchStateEntity(id, stateJson.replace("\"alertId\":1", "\"alertId\":$id"), 1))
+        val s = repo.loadWatchState(id)!!
+        assertEquals(false, s.ringsOnNewlyOpened)
+        assertTrue(s.knownShowKeys.isEmpty())
+        assertNull(s.watchedShows.single().everBooked)
+        assertEquals(false, s.subWatches.getValue("S1:ALUC:20261216").baselined)
+        assertEquals(setOf("G10"), s.dedupe.getValue("ALUC:77"))
+    }
+
     @Test fun deleteCascadesState() = runBlocking {
         val id = repo.create(spec())
         repo.saveWatchState(AlertWatchState(id))

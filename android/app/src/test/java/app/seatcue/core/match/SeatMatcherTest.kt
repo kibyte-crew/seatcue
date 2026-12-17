@@ -544,4 +544,79 @@ class SeatMatcherTest {
         assertEquals(15, l.rows.size)
         assertEquals(zones(front = 5, middle = 5, back = 5), l.rows.map { rowZone(l, it.name) })
     }
+
+    // ---- Newly opened seats (a match must include one) ----
+
+    private fun matchNew(l: SeatLayout, p: SeatPreference, vararg newlyOpened: String) = ids(SeatMatcher.match(l, p, newlyOpened.toSet()))
+
+    @Test fun noNewlyOpenedSetLeavesTheChoiceAlone() {
+        val l = layout(row("A", "ooooooooo"), row("B", "oxoxooxoo"))
+        listOf(pref(2, together = true), pref(3), pref(1), pref(2, rows = RowRange("B", "B"))).forEach {
+            assertEquals(match(l, it), ids(SeatMatcher.match(l, it, null)))
+        }
+    }
+
+    @Test fun togetherChoiceAlreadyHoldingANewSeatIsKept() {
+        val l = layout(row("A", "oooooooooo"))
+        assertEquals(match(l, pref(2, together = true)), matchNew(l, pref(2, together = true), "A5"))
+    }
+
+    @Test fun togetherMatchMustContainANewSeat() {
+        // all ten are free and the best pair is in the middle, but the seat that just opened is A1
+        val l = layout(row("A", "oooooooooo"))
+        assertEquals(listOf("A5", "A6"), match(l, pref(2, together = true)))
+        assertEquals(listOf("A1", "A2"), matchNew(l, pref(2, together = true), "A1"))
+    }
+
+    @Test fun togetherPicksTheBestPairAmongThoseWithTheNewSeat() {
+        val l = layout(row("A", "oooooooooooo"))
+        assertEquals(listOf("A6", "A7"), matchNew(l, pref(2, together = true), "A6"))   // A5-A6 and A6-A7 both qualify: A6-A7 is more central
+    }
+
+    @Test fun togetherPairWithAnAlwaysFreeNeighbourCounts() {
+        // G10 just opened, G11 was free all along and is the only way to make a pair
+        val l = layout(row("G", "xxxxxxxxxoox"))
+        assertEquals(listOf("G10", "G11"), matchNew(l, pref(2, together = true), "G10"))
+    }
+
+    @Test fun notTogetherSwapsTheNewSeatInForTheLeastPreferredOne() {
+        val l = layout(row("A", "ooooo"))
+        assertEquals(listOf("A2", "A3"), match(l, pref(2)))
+        assertEquals("A3 stays, A5 takes the place of A2", listOf("A3", "A5"), matchNew(l, pref(2), "A5"))
+        assertEquals(listOf("A2", "A3"), matchNew(l, pref(2), "A2"))   // already among the best two
+    }
+
+    @Test fun nothingMatchesWithoutAFreeNewSeat() {
+        val l = layout(row("A", "ooxoo"))
+        assertNull(matchNew(l, pref(2)))                    // an empty set: nothing opened
+        assertNull(matchNew(l, pref(2), "A3", "Z9"))        // A3 is taken, Z9 is not in the layout
+        assertNull(matchNew(l, pref(2, picked = setOf("A1", "A2")), "A5"))   // A5 is free but not one of the marked seats
+    }
+
+    @Test fun newSeatMustBeInsideTheChosenGroup() {
+        val l = layout(row("A", "ooxoo"))
+        assertEquals(listOf("A1", "A2"), match(l, pref(2, together = true)))
+        assertEquals(listOf("A4", "A5"), matchNew(l, pref(2, together = true), "A4"))   // the group is the other pair, the one with A4
+    }
+
+    // ---- Eligible seats (booked or free) ----
+
+    @Test fun eligibleIdsAreThePickedSeatsWhetherBookedOrFree() {
+        val l = layout(row("A", "oxo.xo"), row("B", "oooooo"))
+        assertEquals(setOf("A2", "A3"), SeatMatcher.eligibleIds(l, pref(1, picked = setOf("A2", "A3", "A9"))))
+    }
+
+    @Test fun eligibleIdsFollowTheFlagsWhenNothingIsPicked() {
+        val l = layout(row("A", "oxo.xo"), row("B", "xxoo"))
+        assertEquals(setOf("A1", "A2", "A3", "A4", "A5", "B1", "B2", "B3", "B4"), SeatMatcher.eligibleIds(l, pref(1)))
+        assertEquals(setOf("B1", "B2", "B3", "B4"), SeatMatcher.eligibleIds(l, pref(1, rows = RowRange("B", "B"))))
+    }
+
+    @Test fun candidatesAreTheFreeEligibleSeats() {
+        val l = layout(row("A", "oxo.xo"), row("B", "xxoo"))
+        val p = pref(1)
+        val free = SeatMatcher.candidates(l, p).map { it.id }.toSet()
+        assertEquals(setOf("A1", "A3", "A5", "B3", "B4"), free)
+        assertTrue(SeatMatcher.eligibleIds(l, p).containsAll(free))
+    }
 }

@@ -58,6 +58,11 @@ fun rowZone(layout: SeatLayout, row: String): RowZone {
  * and the first option (together) or the first `count` options (not together) win. The result is in layout order
  * (row position, then column), not ranking order. Returns null when there are not enough candidates.
  *
+ * Newly opened seats ([match]'s `newlyOpened`): when it is not null the match must contain at least one seat whose id is in it
+ * (design 5.4.1, "ring only on newly opened seats"). The rules above are unchanged: among the options that contain such a seat the
+ * ranking decides (for Together, the best group that holds one; otherwise the best `count` seats, and when none of them is a newly
+ * opened seat the least preferred is replaced by the best-ranked newly opened one). Null returns exactly what it always did.
+ *
  * `watchSeats` is not looked at: whether to watch seats is the caller's decision.
  *
  * @throws IllegalArgumentException if `count` is outside 1..6.
@@ -87,8 +92,23 @@ object SeatMatcher {
             layout.rows[r.row].seats.filterIndexed { c, _ -> r.candidate[c] }
         }
 
-    /** The best [SeatPreference.count] of the [candidates], or null when there are not enough of them. */
-    fun match(layout: SeatLayout, pref: SeatPreference): List<Seat>? {
+    /**
+     * Ids of every seat the alert is about, whether it is free or booked right now, never a gap: the free ones are the [candidates].
+     * (A booked wheelchair seat cannot be told from any other booked seat, so it is listed; it only matters once it is free.)
+     * The engine remembers which of these were seen booked, because only those can be "newly opened" when they come free.
+     *
+     * @throws IllegalArgumentException if `count` is outside 1..6.
+     */
+    fun eligibleIds(layout: SeatLayout, pref: SeatPreference): Set<String> =
+        qualifying(layout, pref, freeOnly = false).rows.flatMapTo(LinkedHashSet()) { r ->
+            layout.rows[r.row].seats.filterIndexed { c, _ -> r.candidate[c] }.map { it.id }
+        }
+
+    /**
+     * The best [SeatPreference.count] of the [candidates], or null when there are not enough of them. With [newlyOpened] not null the
+     * result must also contain one of those seats (see the class doc), else it is null.
+     */
+    fun match(layout: SeatLayout, pref: SeatPreference, newlyOpened: Set<String>? = null): List<Seat>? {
         val q = qualifying(layout, pref)
         val size = if (pref.together) pref.count else 1
         val choices = ArrayList<Choice>()
@@ -102,13 +122,21 @@ object SeatMatcher {
         }
 
         val needed = if (pref.together) 1 else pref.count
-        val chosen = choices.sortedWith(RANKING).take(needed)
+        val ranked = choices.sortedWith(RANKING)
+        var chosen = ranked.take(needed)
         if (chosen.size < needed) return null
+        if (newlyOpened != null) {
+            fun Choice.opens() = (this.start until this.start + this.size).any { layout.rows[this.row].seats[it].id in newlyOpened }
+            if (chosen.none { it.opens() }) {
+                val opened = ranked.drop(needed).firstOrNull { it.opens() } ?: return null
+                chosen = chosen.dropLast(1) + opened
+            }
+        }
         return chosen.sortedWith(compareBy({ it.row }, { it.start }))
             .flatMap { layout.rows[it.row].seats.subList(it.start, it.start + it.size) }
     }
 
-    private fun qualifying(layout: SeatLayout, pref: SeatPreference): Qualifying {
+    private fun qualifying(layout: SeatLayout, pref: SeatPreference, freeOnly: Boolean = true): Qualifying {
         require(pref.count in 1..MAX_COUNT) { "seat count must be 1..$MAX_COUNT, got ${pref.count}" }
         val rows = layout.rows
         val picked = pref.pickedSeatIds
@@ -125,7 +153,7 @@ object SeatMatcher {
             val width = last - first + 1
             val candidate = BooleanArray(seats.size) { c ->
                 val seat = seats[c]
-                seat.available && (pref.includeAccessible || !seat.accessible || (picked != null && seat.id in picked)) && when {
+                (if (freeOnly) seat.available else !seat.isGap) && (pref.includeAccessible || !seat.accessible || (picked != null && seat.id in picked)) && when {
                     picked != null -> seat.id in picked
                     centreOnly && !inMiddleHalf(c - first, width) -> false
                     category != null -> categoryName(layout, seat).contains(category, ignoreCase = true)

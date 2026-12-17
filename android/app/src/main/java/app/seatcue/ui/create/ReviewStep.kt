@@ -32,6 +32,19 @@ import app.seatcue.ui.theme.LocalSeatCueTokens
 internal fun reviewLiveValue(shows: Int, coverage: Coverage?): String =
     (if (shows == 1) "1 show live" else "$shows shows live") + (coverage?.let { " (${it.checked} of ${it.total} theatre-dates checked)" } ?: "")
 
+/** How many open seats the "open right now" line names before it says "+N". */
+private const val OPEN_SEATS_NAMED = 6
+
+/** The muted line under "Right now" when seats the alert is about are open already: they do not ring, so the owner is told to book them. */
+internal fun reviewOpenValue(open: OpenNow): String = when (open) {
+    OpenNow.AnySeat -> "Seats are open right now — book them on BookMyShow"
+    is OpenNow.Marked -> {
+        val more = open.seats.size - OPEN_SEATS_NAMED
+        val named = open.seats.take(OPEN_SEATS_NAMED).joinToString(", ") + if (more > 0) " +$more" else ""
+        if (open.seats.size == 1) "$named is open right now — book it on BookMyShow" else "$named are open right now — book them on BookMyShow"
+    }
+}
+
 private fun every(ms: Long) = if (ms % 60_000 == 0L && ms >= 120_000) "every ${ms / 60_000} min" else "every ${ms / 1000} s"
 
 /** Value of the "Then watching seats" row; the cap is the real one the watcher applies. */
@@ -76,6 +89,11 @@ fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
                 tag = "review-check",
             )
             ReviewCheck.Failed -> KvRow("Right now", "Couldn't check, we'll keep trying", valueColor = t.warning, tag = "review-check")
+        }
+        state.reviewOpen?.let {
+            Text(
+                reviewOpenValue(it), Modifier.padding(start = SidePad, end = SidePad, top = 9.dp, bottom = 3.dp).testTag("review-open"), color = muted, fontSize = 14.5.sp,
+            )
         }
         KvRow("Waiting for shows", every(intervals.stage1Ms))
         if (d.watchSeats) {

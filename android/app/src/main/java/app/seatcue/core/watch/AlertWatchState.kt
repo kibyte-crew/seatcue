@@ -7,12 +7,20 @@ import kotlinx.serialization.Serializable
 /** Persisted as JSON: every new field must have a default. */
 @Serializable data class SubWatchState(val key: String /* "S1:<venue>:<date>" or "S2:<venue>:<session>" */, val consecutiveFailures: Int = 0,
     val lastOkAt: Long? = null, val lastError: String? = null, val stopped: Boolean = false, val stoppedReason: String? = null,
-    val lastCheckedAt: Long? = null, val failingNotified: Boolean = false)
+    val lastCheckedAt: Long? = null, val failingNotified: Boolean = false,
+    /** Stage 1 only: true once this sub-watch's first successful poll has put the shows it listed into [AlertWatchState.knownShowKeys]. */
+    val baselined: Boolean = false)
 /** Persisted as JSON: every new field must have a default. */
 @Serializable data class WatchedShowState(val show: Show, val matchedSeatIds: List<String> = emptyList(),
     val lastMatchAt: Long? = null, val alarmed: Boolean = false /* first match already rang (softer follow-ups) */,
     /** The seats of the last notification (alarm or follow-up) and when its poll completed; unlike [matchedSeatIds] they are not overwritten by later polls, so the match screen can tell which of them were taken since. */
-    val notifiedSeatIds: List<String> = emptyList(), val notifiedAt: Long? = null)
+    val notifiedSeatIds: List<String> = emptyList(), val notifiedAt: Long? = null,
+    /**
+     * Ids of the seats this alert is about that were booked at any check of this show so far; null until the show's first seat
+     * check. A free seat in this set is newly opened (it was booked and has been released); a free seat not in it was open all
+     * along and never rings. Kept for as long as the show is watched, so a seat that was freed, rebooked and freed again still counts.
+     */
+    val everBooked: Set<String>? = null)
 /** Persisted as JSON: every new field must have a default. */
 @Serializable data class AlertWatchState(val alertId: Long, val subWatches: Map<String, SubWatchState> = emptyMap(),
     val watchedShows: List<WatchedShowState> = emptyList(), val listedSessionIds: Set<String> = emptySet() /* "<venue>:<session>" */,
@@ -27,4 +35,12 @@ import kotlinx.serialization.Serializable
     /** When the last Stage 1 batch (every live S1 sub-watch, polled together) began; null before the first. Stage 1 is next due `stage1BatchAt + stage1 interval`. */
     val stage1BatchAt: Long? = null,
     /** Same for Stage 2 (every watched show's seats); null until a seat batch has run. */
-    val stage2BatchAt: Long? = null)
+    val stage2BatchAt: Long? = null,
+    /**
+     * "<venue>:<session>" of the shows whose free seats are not news at their first seat check: the shows each Stage 1 sub-watch listed
+     * on its first successful poll (known at creation), the fixed show, and every show whose seats have been checked once. A watched
+     * show that is not in here was listed later: all its free seats count as newly opened at its first check.
+     */
+    val knownShowKeys: Set<String> = emptySet(),
+    /** False only for a state saved before "ring only on newly opened seats"; the engine upgrades such a state on its next tick (no baseline: the next check is the baseline). */
+    val ringsOnNewlyOpened: Boolean = false)

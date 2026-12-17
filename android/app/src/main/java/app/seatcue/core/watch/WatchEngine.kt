@@ -37,6 +37,14 @@ const val FAILING_AFTER = 5
  * Cancellation is never swallowed; any other exception counts as a transient failure. `lastCheckedAt` / `lastOkAt` are
  * stamped when each poll completes (for display and failure bookkeeping only; they no longer decide what is due).
  *
+ * Seats ring only when they open (design 5.4.1). At a show's first seat check its free seats are the baseline: they never ring.
+ * A seat rings once it has been seen booked at some check and is free again ([WatchedShowState.everBooked]); a match must contain
+ * such a seat that the dedupe has not reported yet. The exception is a show listed after the alert was made (not in
+ * [AlertWatchState.knownShowKeys]): all its free seats count as just opened at its first check. A show is "known at creation"
+ * when a Stage 1 sub-watch's first successful poll listed it (each sub-watch takes its own baseline), or it is the fixed show.
+ * A state saved before this rule is upgraded on its first tick: the shows it already knew are known, and each of them takes its
+ * baseline at its next seat check, so an upgrade never rings for seats that were already open.
+ *
  * A show stays in its Stage 1 sub-watch's known shows until it has been missing from [DROP_AFTER_ABSENCES] successful
  * polls in a row (a flapping listing must not drop a show and forget its seats) or until it starts. A fatally stopped
  * Stage 1 sub-watch stops refreshing but its known shows stay until they start; a fatally stopped Stage 2 show
@@ -55,10 +63,30 @@ class WatchEngine(
     suspend fun tick(alertId: Long, spec: AlertSpec, state: AlertWatchState?): TickResult {
         // Ended is terminal and was announced by the tick that ended the alert.
         if (state != null && state.status == AlertStatus.ENDED) return TickResult(state, emptyList(), AlertStatus.ENDED, NEVER)
-        return Tick(alertId, spec, state ?: AlertWatchState(alertId)).run()
+        return Tick(alertId, spec, startState(alertId, state)).run()
     }
 
-    private class SeatPoll(val layout: SeatLayout, val candidates: List<Seat>, val chosen: List<Seat>?, val availableIds: Set<String>)
+    /** The state a tick starts from: a new alert's, or a stored one, upgraded to the newly-opened rule when it predates it. */
+    private fun startState(alertId: Long, state: AlertWatchState?): AlertWatchState = when {
+        state == null -> AlertWatchState(alertId, ringsOnNewlyOpened = true)
+        state.ringsOnNewlyOpened -> state
+        else -> state.copy(
+            ringsOnNewlyOpened = true,
+            // Everything the alert already knew about is old news; a show listed from now on is new. Each watched show's first seat check is its baseline.
+            knownShowKeys = state.knownShowKeys + state.listedSessionIds + state.watchedShows.map { showKey(it.show) } +
+                state.knownShows.values.flatten().map(::showKey),
+            subWatches = state.subWatches.mapValues { (key, sub) -> if (key.startsWith("S1:") && sub.lastOkAt != null) sub.copy(baselined = true) else sub },
+        )
+    }
+
+    /**
+     * What one fetched layout says. [opened] are the free qualifying seats that count as newly opened at this check and [matched]
+     * is the match that contains one of them (what the status shows); [eligibleIds] are the seats the alert is about, free or booked.
+     */
+    private class SeatPoll(
+        val layout: SeatLayout, val candidates: List<Seat>, val availableIds: Set<String>, val eligibleIds: Set<String>,
+        val opened: Set<String>, val matched: List<Seat>?,
+    )
 
     private inner class Tick(val alertId: Long, val spec: AlertSpec, val prev: AlertWatchState) {
         private val startedAt = clock.instant()   // one read: the same moment as epoch ms and as an IST time
@@ -73,6 +101,7 @@ class WatchEngine(
         val known = LinkedHashMap(prev.knownShows)
         val listed = LinkedHashSet(prev.listedSessionIds)
         val alarmed = LinkedHashSet(prev.alarmedShowKeys)
+        val knownKeys = LinkedHashSet(prev.knownShowKeys)
         val absent = LinkedHashMap(prev.absentPolls)
         val dedupe = SeatDedupe(prev.dedupe)
         var watched: List<WatchedShowState> = prev.watchedShows
@@ -85,6 +114,7 @@ class WatchEngine(
 
         suspend fun run(): TickResult {
             val fixed = spec.fixedShow
+            if (fixed != null) knownKeys += showKey(fixed)   // the fixed show is known at creation
             if (fixed == null) pollStage1()
             do {   // a show that stops for good frees its slot, and the show that takes it is polled in this same tick
                 val stoppedBefore = stoppedSeatWatches()
@@ -117,7 +147,7 @@ class WatchEngine(
                 subWatches = subs, watchedShows = watched, listedSessionIds = listed,
                 dedupe = dedupe.snapshot().filterKeys { it in watchedKeys }, nextDueAtMs = nextDue, status = status,
                 lastCheckedAt = now, knownShows = known, alarmedShowKeys = alarmed, absentPolls = absent,
-                stage1BatchAt = stage1BatchAt, stage2BatchAt = stage2BatchAt,
+                stage1BatchAt = stage1BatchAt, stage2BatchAt = stage2BatchAt, knownShowKeys = knownKeys,
             )
             return TickResult(state, events, status, nextDue)
         }
@@ -170,7 +200,12 @@ class WatchEngine(
                 if (sub.stopped || !stage1Due) continue
                 stage1BatchAt = now   // the batch began with this tick
                 val day = poll(key) { venueApi.day(venue, date) } ?: continue
-                refreshKnown(key, day.shows.filter { ShowMatcher.matches(it, spec) })
+                val listing = day.shows.filter { ShowMatcher.matches(it, spec) }
+                refreshKnown(key, listing)
+                if (!subs.getValue(key).baselined) {   // the first successful poll of a sub-watch lists what was there at creation
+                    knownKeys += listing.map(::showKey)
+                    subs[key] = subs.getValue(key).copy(baselined = true)
+                }
             }
             // A date that is over: forget its sub-watch and shows.
             subs.keys.removeAll { it.startsWith("S1:") && it !in liveKeys }
@@ -236,17 +271,26 @@ class WatchEngine(
                 val sub = subs.getValue(key)
                 if (sub.stopped || !seatPolled.add(key)) return@map ws
                 if (seatPolled.size == 1) stage2BatchAt = completedAt()   // the batch begins with its first poll, after Stage 1 is done
-                val seats = poll(key) { pollSeats(ws.show) } ?: return@map ws
+                val seats = poll(key) { pollSeats(ws) } ?: return@map ws
                 applySeats(ws, seats)
             }
         }
 
-        /** Everything the matcher says about one layout, computed before anything is remembered, so a throw changes nothing. */
-        private suspend fun pollSeats(show: Show): SeatPoll {
+        /**
+         * Everything the matcher says about one layout, computed before anything is remembered, so a throw changes nothing.
+         * A free seat counts as newly opened when it was seen booked at an earlier check of this show; at the first check of a
+         * show that was listed after the alert was made, every free seat counts (that is the moment its seats opened).
+         */
+        private suspend fun pollSeats(ws: WatchedShowState): SeatPoll {
+            val show = ws.show
             val layout = seatApi.layout(show.venueCode, show.sessionId)
+            val candidates = SeatMatcher.candidates(layout, spec.seats)
+            val newlyListed = ws.everBooked == null && showKey(show) !in knownKeys
+            val booked = ws.everBooked.orEmpty()
+            val opened = candidates.map { it.id }.filterTo(HashSet()) { newlyListed || it in booked }
             return SeatPoll(
-                layout, SeatMatcher.candidates(layout, spec.seats), SeatMatcher.match(layout, spec.seats),
-                layout.rows.flatMap { row -> row.seats.filter { it.available }.map { it.id } }.toSet(),
+                layout, candidates, layout.rows.flatMap { row -> row.seats.filter { it.available }.map { it.id } }.toSet(),
+                SeatMatcher.eligibleIds(layout, spec.seats), opened, if (opened.isEmpty()) null else SeatMatcher.match(layout, spec.seats, opened),
             )
         }
 
@@ -255,9 +299,16 @@ class WatchEngine(
             val key = showKey(show)
             // The dedupe must see every successful poll, and only those (see SeatDedupe's caller contract).
             val fresh = dedupe.newMatches(key, poll.candidates, poll.availableIds)
-            val chosen = poll.chosen
-            val updated = ws.copy(matchedSeatIds = chosen?.map { it.id }.orEmpty())
-            if (chosen == null || fresh.isEmpty()) return updated
+            val freshIds = fresh.mapTo(HashSet()) { it.id }
+            // A match rings only when it contains a seat that opened (was booked before) and that the dedupe has not reported yet.
+            val ringing = poll.opened.filterTo(HashSet()) { it in freshIds }
+            val chosen = if (ringing.isEmpty()) null else SeatMatcher.match(poll.layout, spec.seats, ringing)
+            knownKeys += key   // from its first check on, a show is no longer "listed after creation"
+            val updated = ws.copy(
+                everBooked = ws.everBooked.orEmpty() + (poll.eligibleIds - poll.availableIds) + poll.opened,
+                matchedSeatIds = (chosen ?: poll.matched)?.map { it.id }.orEmpty(),
+            )
+            if (chosen == null) return updated
             val first = !ws.alarmed && key !in alarmed
             events += WatchEvent.SeatsFound(alertId, show, chosen, first, rowZone(poll.layout, chosen.first().row))
             alarmed += key
