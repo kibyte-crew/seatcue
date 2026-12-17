@@ -10,6 +10,9 @@ import app.seatcue.appGraph
 import app.seatcue.core.bms.City
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.AlertStatus
+import app.seatcue.core.model.FatalBmsException
+import app.seatcue.core.model.TransientBmsException
+import app.seatcue.ui.city.CityListState
 import app.seatcue.data.AlertView
 import app.seatcue.service.ServiceController
 import app.seatcue.ui.setup.SetupChecks
@@ -55,7 +58,7 @@ fun AlertView.effectiveStatus(): AlertStatus = when {
     else -> state?.status ?: AlertStatus.WAITING_FOR_SHOWS
 }
 
-private fun AlertView.matchedAt(): Long = state?.watchedShows?.mapNotNull { it.lastMatchAt }?.maxOrNull() ?: 0L
+internal fun AlertView.matchedAt(): Long = state?.watchedShows?.mapNotNull { it.lastMatchAt }?.maxOrNull() ?: 0L
 
 private fun AlertView.nextShow(now: Long): LocalDateTime? {
     val at = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), IST)
@@ -90,6 +93,9 @@ class HomeViewModel(
     private val now: () -> Long,
     private val pauseAlert: suspend (Long, Boolean) -> Unit,
     private val deleteAlert: suspend (Long) -> Unit,
+    /** Every BookMyShow city; throws [TransientBmsException] / [FatalBmsException] when the list cannot be loaded. */
+    private val loadCities: suspend () -> List<City> = { emptyList() },
+    private val setDefaultCity: suspend (City) -> Unit = {},
     /** Outlives this ViewModel: commits a pending delete if the screen goes away inside the undo window. */
     private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : ViewModel() {
@@ -112,7 +118,31 @@ class HomeViewModel(
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState.Loading)
 
+    /** What the city sheet shows; [loadCities] fills it when the sheet opens and again on Retry. */
+    private val _cityList = MutableStateFlow<CityListState>(CityListState.Loading)
+    val cityList: StateFlow<CityListState> = _cityList
+
     init { refreshSetup() }
+
+    fun loadCities() {
+        _cityList.value = CityListState.Loading
+        viewModelScope.launch {
+            _cityList.value = try {
+                CityListState.Ready(loadCities.invoke())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: TransientBmsException) {
+                CityListState.Failed("Couldn't load cities. Check your connection and try again.")
+            } catch (e: FatalBmsException) {
+                CityListState.Failed(e.message ?: "Couldn't read the city list.")
+            } catch (e: Exception) {
+                CityListState.Failed("Couldn't load cities. Try again.")
+            }
+        }
+    }
+
+    /** The new default city; Home's chip follows it through the preference. */
+    fun pickCity(city: City) { viewModelScope.launch { setDefaultCity(city) } }
 
     /** Re-read the checklist (the user may have just come back from a system settings screen). */
     fun refreshSetup() {
@@ -197,6 +227,8 @@ class HomeViewModel(
                     // Changing which alerts are active changes whether the watch service should run.
                     pauseAlert = { id, paused -> graph.repository.setPaused(id, paused); ServiceController.syncFromStore(app) },
                     deleteAlert = { id -> graph.repository.delete(id); ServiceController.syncFromStore(app) },
+                    loadCities = { graph.lookupApi.cities() },
+                    setDefaultCity = { graph.prefs.setDefaultCity(it) },
                     appScope = graph.appScope,
                 )
             }

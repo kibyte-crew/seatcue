@@ -39,3 +39,37 @@ fun AlertView.detail(): String = when (effectiveStatus()) {
     AlertStatus.WATCHING_SEATS -> state?.watchedShows?.size?.let { "Watching $it ${if (it == 1) "show" else "shows"}" } ?: "Watching seats"
     AlertStatus.WAITING_FOR_SHOWS -> "Waiting for shows to be listed"
 }
+
+private val DAY = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)
+private val CLOCK = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH)
+
+private fun showLine(s: app.seatcue.core.model.Show) = listOfNotNull(
+    s.startsAt.format(DAY), s.startsAt.format(CLOCK), s.venueName.takeIf { it.isNotBlank() }, s.edition.takeIf { it.isNotBlank() },
+).joinToString(" · ")
+
+private fun AlertView.matchedShow() = state?.watchedShows?.filter { it.lastMatchAt != null }?.maxByOrNull { it.lastMatchAt!! }
+
+/** The spotlight's details line: "Sat 13 Dec · 7:30 PM · ALLU Kokapet · Dolby" for a matched or fixed show, else the status detail. */
+fun AlertView.heroLine(): String =
+    (if (effectiveStatus() == AlertStatus.MATCH_FOUND) matchedShow()?.show else null)?.let(::showLine)
+        ?: spec.fixedShow?.let(::showLine) ?: detail()
+
+/** The seat crumbs under the spotlight: the seats that opened, else the seats the alert waits for. */
+fun AlertView.heroSeats(): List<String> =
+    (if (effectiveStatus() == AlertStatus.MATCH_FOUND) matchedShow()?.matchedSeatIds?.takeIf { it.isNotEmpty() } else null)
+        ?: spec.seats.pickedSeatIds?.sorted().orEmpty().take(6)
+
+/** The status pill text, UPPERCASE as in the mock; [short] trims "Waiting for shows" to fit a strip tile. */
+fun AlertView.pillLabel(short: Boolean = false): String = when (effectiveStatus()) {
+    AlertStatus.WAITING_FOR_SHOWS -> if (short) "WAITING" else "WAITING FOR SHOWS"
+    AlertStatus.WATCHING_SEATS -> "WATCHING"
+    AlertStatus.MATCH_FOUND -> "MATCH FOUND"
+    AlertStatus.PAUSED -> "PAUSED"
+    AlertStatus.FAILING -> "FAILING"
+    AlertStatus.STOPPED -> "STOPPED"
+    AlertStatus.ENDED -> "ENDED"
+}
+
+/** The spotlight pill: "MATCH FOUND · 2m ago" while there is a match time, else [pillLabel]. */
+fun AlertView.heroPill(now: Long): String =
+    if (effectiveStatus() == AlertStatus.MATCH_FOUND && matchedAt() > 0) "MATCH FOUND · ${relativeAgo(matchedAt(), now)}" else pillLabel()

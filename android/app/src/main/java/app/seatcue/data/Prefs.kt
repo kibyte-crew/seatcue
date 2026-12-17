@@ -31,7 +31,8 @@ class Prefs(private val dataStore: DataStore<Preferences>) {
     }
     /** Null when ntfy is disabled. */
     val ntfy: Flow<NtfyConfig?> = dataStore.data.map { decode(it[NTFY], NtfyConfig.serializer()) }
-    val defaultCity: Flow<City?> = dataStore.data.map { decode(it[CITY], City.serializer()) }
+    /** The chosen city; Hyderabad until the user picks another. */
+    val defaultCity: Flow<City> = dataStore.data.map { decode(it[CITY], City.serializer()) ?: FALLBACK_CITY }
 
     suspend fun setAppearance(a: Appearance) = put(APPEARANCE, json.encodeToString(Appearance.serializer(), a))
     suspend fun setSeatMs(ms: Long) = dataStore.edit { it[SEAT_MS] = ms.coerceAtLeast(Intervals.MIN_SEAT_MS) }.let {}
@@ -46,12 +47,13 @@ class Prefs(private val dataStore: DataStore<Preferences>) {
     private fun <T> decode(raw: String?, s: KSerializer<T>): T? =
         raw?.let { runCatching { json.decodeFromString(s, it) }.getOrNull() }
 
-    private companion object {
-        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
-        val APPEARANCE = stringPreferencesKey("appearance")
-        val NTFY = stringPreferencesKey("ntfy")
-        val CITY = stringPreferencesKey("default_city")
-        val SEAT_MS = longPreferencesKey("seat_ms")
-        val STAGE1_MS = longPreferencesKey("stage1_ms")
+    companion object {
+        val FALLBACK_CITY = City("Hyderabad", "hyderabad", "HYD")
+        private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
+        private val APPEARANCE = stringPreferencesKey("appearance")
+        private val NTFY = stringPreferencesKey("ntfy")
+        private val CITY = stringPreferencesKey("default_city")
+        private val SEAT_MS = longPreferencesKey("seat_ms")
+        private val STAGE1_MS = longPreferencesKey("stage1_ms")
     }
 }

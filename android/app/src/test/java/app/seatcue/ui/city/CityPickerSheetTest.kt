@@ -1,0 +1,78 @@
+package app.seatcue.ui.city
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import app.seatcue.core.bms.City
+import app.seatcue.data.Appearance
+import app.seatcue.testutil.SeatCueTestRunner
+import app.seatcue.ui.theme.SeatCueTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(SeatCueTestRunner::class)
+@Config(sdk = [34])
+class CityPickerSheetTest {
+    @get:Rule val rule = createComposeRule()
+
+    private val hyd = City("Hyderabad", "hyderabad", "HYD")
+    private val blr = City("Bengaluru", "bengaluru", "BANG")
+    private val chn = City("Chennai", "chennai", "CHEN")
+    private val picked = mutableListOf<City>()
+    private var retries = 0
+
+    private fun show(state: CityListState, current: City? = hyd) = rule.setContent {
+        SeatCueTheme(Appearance()) { CityPickerSheet(current, state, onRetry = { retries++ }, onPick = { picked += it }, onDismiss = {}) }
+    }
+
+    @Test fun cityPickFiltersAndSelects() {
+        show(CityListState.Ready(listOf(hyd, blr, chn)), current = null)
+        rule.onNodeWithTag("city-sheet").assertExists()
+        rule.onNodeWithText("Bengaluru").assertExists()
+        rule.onNode(hasSetTextAction()).performTextInput("hyd")
+        rule.onAllNodesWithText("Bengaluru").assertCountEquals(0)
+        rule.onAllNodesWithText("Chennai").assertCountEquals(0)
+        rule.onNodeWithText("Hyderabad").performClick()
+        assertEquals(listOf(hyd), picked)
+    }
+
+    @Test fun filterIgnoresCaseAndDiacritics() {
+        val pondy = City("Puducherry", "puducherry", "PUDU")
+        val accented = City("Hyderābād", "hyd2", "HYD2")
+        show(CityListState.Ready(listOf(pondy, accented, chn)), current = null)
+        rule.onNode(hasSetTextAction()).performTextInput("HYDERABAD")
+        rule.onNodeWithText("Hyderābād").assertExists()
+        rule.onAllNodesWithText("Puducherry").assertCountEquals(0)
+    }
+
+    @Test fun currentCityIsTicked() {
+        show(CityListState.Ready(listOf(hyd, blr)))
+        rule.onNodeWithTag("city-current").assertExists()
+        rule.onAllNodesWithText("✓").assertCountEquals(1)
+        val sel = rule.onNodeWithText("Hyderabad").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected)
+        assertEquals(true, sel)
+    }
+
+    @Test fun cityPickerFailureShowsRetry() {
+        show(CityListState.Failed("Couldn't load cities"))
+        rule.onNodeWithText("Couldn't load cities").assertExists()
+        rule.onNodeWithText("Retry").performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test fun loadingShowsNoRowsAndNoRetry() {
+        show(CityListState.Loading)
+        rule.onNodeWithTag("city-loading").assertExists()
+        rule.onAllNodesWithText("Retry").assertCountEquals(0)
+    }
+}

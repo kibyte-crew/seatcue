@@ -125,4 +125,50 @@ class HomeViewModelTest {
         assertEquals("3 alerts · 1 stopped", build(alertView(1), alertView(2, AlertStatus.STOPPED), alertView(3)).subtitle)
         assertEquals("3 alerts · 1 failing · 1 stopped", build(alertView(1, AlertStatus.FAILING), alertView(2, AlertStatus.STOPPED), alertView(3)).subtitle)
     }
+
+    private val hyd = app.seatcue.core.bms.City("Hyderabad", "hyderabad", "HYD")
+
+    @Test fun cityListLoadsThenFailsThenRetries() = runTest(UnconfinedTestDispatcher()) {
+        var fail = true
+        val vm = HomeViewModel(
+            MutableStateFlow(emptyList()), { emptyList() }, { null }, { NOW }, { _, _ -> }, {},
+            loadCities = { if (fail) throw app.seatcue.core.model.TransientBmsException("offline") else listOf(hyd) },
+        )
+        assertTrue(vm.cityList.value is app.seatcue.ui.city.CityListState.Loading)
+        vm.loadCities()
+        assertTrue(vm.cityList.value is app.seatcue.ui.city.CityListState.Failed)
+        fail = false
+        vm.loadCities()
+        assertEquals(app.seatcue.ui.city.CityListState.Ready(listOf(hyd)), vm.cityList.value)
+    }
+
+    @Test fun fatalFailureShowsItsMessage() = runTest(UnconfinedTestDispatcher()) {
+        val vm = HomeViewModel(
+            MutableStateFlow(emptyList()), { emptyList() }, { null }, { NOW }, { _, _ -> }, {},
+            loadCities = { throw app.seatcue.core.model.FatalBmsException("unexpected response") },
+        )
+        vm.loadCities()
+        assertEquals("unexpected response", (vm.cityList.value as app.seatcue.ui.city.CityListState.Failed).message)
+    }
+
+    @Test fun pickingACityStoresItAsDefault() = runTest(UnconfinedTestDispatcher()) {
+        val saved = mutableListOf<app.seatcue.core.bms.City>()
+        val vm = HomeViewModel(
+            MutableStateFlow(emptyList()), { emptyList() }, { null }, { NOW }, { _, _ -> }, {}, setDefaultCity = { saved += it },
+        )
+        vm.pickCity(hyd)
+        assertEquals(listOf(hyd), saved)
+    }
+
+    @Test fun heroLineUsesTheMatchedShow() {
+        val v = alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 120_000)
+        assertEquals("Thu 1 Jan · 6:00 PM · ALLU Kokapet · 2D", v.heroLine())
+        assertEquals(listOf("G10", "G11"), v.heroSeats())
+        assertEquals("MATCH FOUND · 2m ago", v.heroPill(NOW))
+    }
+
+    @Test fun heroLineFallsBackToTheStatusDetail() {
+        assertEquals(alertView(1).detail(), alertView(1).heroLine())
+        assertTrue(alertView(1).heroSeats().isEmpty())
+    }
 }

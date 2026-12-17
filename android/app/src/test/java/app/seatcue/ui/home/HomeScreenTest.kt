@@ -3,7 +3,13 @@ package app.seatcue.ui.home
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -16,7 +22,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Dp
+import app.seatcue.core.bms.City
 import app.seatcue.core.model.AlertStatus
+import app.seatcue.ui.city.CityListState
 import app.seatcue.data.Appearance
 import app.seatcue.data.Motion
 import app.seatcue.ui.theme.SeatCueTheme
@@ -28,6 +36,8 @@ import org.junit.runner.RunWith
 import app.seatcue.testutil.SeatCueTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+
+private val HYD = City("Hyderabad", "hyderabad", "HYD")
 
 @RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34])
@@ -41,6 +51,11 @@ class HomeScreenTest {
     private val paused = mutableListOf<Pair<Long, Boolean>>()
     private val deleted = mutableListOf<Long>()
     private val undone = mutableListOf<Long>()
+    private var settingsOpened = 0
+    private var createTaps = 0
+    private var cityLoads = 0
+    private val pickedCities = mutableListOf<City>()
+    private var cityList by mutableStateOf<CityListState>(CityListState.Ready(listOf(HYD, City("Bengaluru", "bengaluru", "BANG"))))
 
     private fun show(initial: HomeState, motion: Motion = Motion.REDUCED) {
         state = initial
@@ -48,8 +63,9 @@ class HomeScreenTest {
         rule.setContent {
             SeatCueTheme(Appearance(animations = motion)) {
                 HomeContent(
-                    state, posters = emptyMap(), now = NOW, cityName = "Hyderabad", onOpen = { opened += it }, onCreate = {},
-                    onSetPaused = { id, p -> paused += id to p }, onDelete = { deleted += it }, onUndoDelete = { undone += it }, onOpenSetup = {}, onOpenSettings = {},
+                    state, posters = emptyMap(), now = NOW, city = HYD, cities = cityList, onOpen = { opened += it }, onCreate = { createTaps++ },
+                    onSetPaused = { id, p -> paused += id to p }, onDelete = { deleted += it }, onUndoDelete = { undone += it }, onOpenSetup = {},
+                    onOpenSettings = { settingsOpened++ }, onLoadCities = { cityLoads++ }, onPickCity = { pickedCities += it },
                 )
             }
         }
@@ -79,20 +95,58 @@ class HomeScreenTest {
         rule.onNodeWithTag("hero-1").assertExists()
     }
 
-    @Test fun spotlightHeroAndAlsoWatchingStrip() {
+    @Test fun spotlightHeroAndStrip() {
         show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, title = "Monsoon Static"), alertView(2, title = "Glass Harbor")))
         rule.onNodeWithTag("hero-1").assertExists()
-        rule.onNodeWithText("Also watching").assertExists()
+        rule.onNodeWithTag("strip").assertExists()
         rule.onNodeWithTag("tile-2").assertExists()
         rule.onNodeWithText("My Alerts").assertExists()
     }
 
-    @Test fun fabDoesNotCoverLastTile() {
+    @Test fun createPillDoesNotCoverLastTile() {
         show(loaded(*(1L..7L).map { alertView(it) }.toTypedArray()))
         revealStrip()
-        val fabTop = rule.onNodeWithTag("fab").getUnclippedBoundsInRoot().top
-        val lastTileBottom = rule.onNodeWithTag("tile-6").getUnclippedBoundsInRoot().bottom   // the strip is the last thing on the page
-        assertTrue("tile bottom $lastTileBottom must clear fab top $fabTop", lastTileBottom <= fabTop)
+        val pillTop = rule.onNodeWithTag("create-pill").getUnclippedBoundsInRoot().top
+        val lastTileBottom = rule.onNodeWithTag("tile-6").getUnclippedBoundsInRoot().bottom
+        assertTrue("tile bottom $lastTileBottom must clear pill top $pillTop", lastTileBottom <= pillTop)
+    }
+
+    @Test fun cityChipOpensCityPicker() {
+        show(loaded(alertView(1)))
+        rule.onAllNodesWithTag("city-sheet").assertCountEquals(0)
+        rule.onNodeWithTag("city-chip").performClick()
+        rule.onNodeWithTag("city-sheet").assertExists()
+        assertEquals(0, settingsOpened)
+        assertEquals(1, cityLoads)
+    }
+
+    @Test fun pickingACityInTheSheetReportsItAndCloses() {
+        show(loaded(alertView(1)))
+        rule.onNodeWithTag("city-chip").performClick()
+        rule.onNodeWithText("Bengaluru").performClick()
+        assertEquals(listOf("Bengaluru"), pickedCities.map { it.name })
+        rule.onAllNodesWithTag("city-sheet").assertCountEquals(0)
+    }
+
+    @Test fun gearOpensSettings() {
+        show(loaded(alertView(1)))
+        rule.onNodeWithTag("settings-gear").performClick()
+        assertEquals(1, settingsOpened)
+        rule.onAllNodesWithTag("city-sheet").assertCountEquals(0)
+    }
+
+    @Test fun emptyHomeShowsCreatePill() {
+        show(loaded())
+        rule.onNodeWithText("Create your first alert").assertExists()
+        rule.onNode(hasText("+ Create alert") and hasClickAction()).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        rule.onNodeWithText("+ Create alert").performClick()
+        assertEquals(1, createTaps)
+    }
+
+    @Test fun createPillShownWithAlertsToo() {
+        show(loaded(alertView(1)))
+        rule.onNodeWithText("+ Create alert").assertExists()
+        rule.onAllNodesWithTag("fab").assertCountEquals(0)
     }
 
     @Test fun newAlertDropsIn() {

@@ -44,12 +44,13 @@ class PrefsTest {
         assertNull(p.ntfy.first())
     }
 
-    @Test fun defaultCityRoundTrips() = runBlocking {
+    @Test fun defaultCityIsHyderabadUntilChanged() = runBlocking {
         val p = prefs()
-        assertNull(p.defaultCity.first())
-        p.setDefaultCity(City("Hyderabad", "hyderabad", "HYD"))
         assertEquals(City("Hyderabad", "hyderabad", "HYD"), p.defaultCity.first())
+        val mumbai = City("Mumbai", "mumbai", "MUMBAI")
+        p.setDefaultCity(mumbai)
+        assertEquals(mumbai, p.defaultCity.first())
         p.setDefaultCity(null)
-        assertNull(p.defaultCity.first())
+        assertEquals(City("Hyderabad", "hyderabad", "HYD"), p.defaultCity.first())
     }
 }
