@@ -166,6 +166,14 @@ class HomeViewModelTest {
         assertEquals("Thu 1 Jan · 6:00 PM · ALLU Kokapet · 2D", long.heroLine())
     }
 
+    @Test fun heroLineShowsTheSameFormatAsTheTicket() {
+        val v = alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 120_000)
+        fun line(attributes: String, edition: String) = v.copy(state = v.state!!.copy(watchedShows = v.state!!.watchedShows.map { it.copy(show = it.show.copy(attributes = attributes, edition = edition)) })).heroLine()
+        assertEquals("BookMyShow's attributes first, as the ticket reads them", "Thu 1 Jan · 6:00 PM · ALLU Kokapet · Dolby Cinema", line("DOLBY CINEMA", "2D"))
+        assertEquals("else the edition", "Thu 1 Jan · 6:00 PM · ALLU Kokapet · 2D", line("", "2D"))
+        assertEquals("else nothing", "Thu 1 Jan · 6:00 PM · ALLU Kokapet", line("", ""))
+    }
+
     @Test fun heroLineUsesTheMatchedShow() {
         val v = alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 120_000)
         assertEquals("Thu 1 Jan · 6:00 PM · ALLU Kokapet · 2D", v.heroLine())
