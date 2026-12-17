@@ -4,9 +4,13 @@ Runs a flow on the owner's phone (wireless adb), saves screenshots and puts each
 
 ```sh
 android/e2e/run.sh smoke                       # debug app (app.seatcue.debug), the default
-android/e2e/run.sh smoke --app app.seatcue     # the release app
 android/e2e/run.sh smoke --app app.seatcue.bench # the bench (release-like) app
 ```
+
+**The owner's real app (`app.seatcue`) is never driven.** `run.sh` and `adb.sh` refuse `APP=app.seatcue` (exit 1 / 2, nothing sent to the
+phone) unless `E2E_REAL_APP=1` is set on purpose; even then `launch` and `run.sh` print a loud warning, because they force-stop and restart the
+real app. `flows/alarm.sh` is stricter: it rings an alarm, so it only runs on a `*.debug` build, with no override, and its cleanup force-stops
+only `$APP`. `bash android/e2e/guards-test.sh` checks these rules with a fake adb (no phone needed).
 
 Needs the debug app installed (`cd android && ./gradlew :app:installDebug`), the phone unlocked and connected, Maestro
 (`/opt/homebrew/bin/maestro`, run with Java 17 from `/opt/homebrew/opt/openjdk@17`; `run.sh` sets that) and ffmpeg.
@@ -36,9 +40,10 @@ the same shell and again by a separate adb call afterwards, so a dropped session
 switches it must restore it at the end) go to the debug receiver of
 `$APP` (default `app.seatcue.debug`). Seed with a past show date so the watcher can never find seats and ring.
 
-`tap`, `tapt`, `type`, `back`, `swipe` and `pinch` refuse (stderr message, exit 1) unless the focused window is `app.seatcue.debug`, `app.seatcue.bench` or
-`app.seatcue`, so a stray input never lands in another app on the owner's phone. `E2E_ALLOW_ANY_APP=1` skips that check for a
-flow that must act outside the app on purpose. `shot`, `tree`, `launch` and `broadcast` are not guarded.
+`tap`, `tapt`, `type`, `back`, `swipe` and `pinch` refuse (stderr message, exit 1) unless the focused window is exactly `$APP`, so a stray input never
+lands in another app, or in another SeatCue build such as the real app, on the owner's phone. `E2E_ALLOW_ANY_APP=1` skips that check for a
+flow that must act outside the app on purpose. `shot`, `tree`, `launch` and `broadcast` are not guarded by it (`launch` force-stops `$APP`, which is
+why the real app is refused above).
 
 ## Maestro vs adb fallback
 

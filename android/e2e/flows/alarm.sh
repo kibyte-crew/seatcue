@@ -4,11 +4,16 @@
 # The full-screen alarm only shows over a locked, dark screen (an unlocked phone gets a heads-up instead), so this flow turns the screen off
 # first: afterwards the owner must unlock the phone. The ring is always stopped on exit, and the flow fails if an AlarmService is still up.
 # Pairs 01-alarm with mocks/alarm.png and 02-match with mocks/match.png. Run via: android/e2e/run.sh alarm
+# Only a debug build (*.debug) is allowed: the flow rings an alarm and force-stops $APP, and must never do either to the owner's real app.
 set -e
 H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
 ADB=${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}; SERIAL=${SERIAL:-adb-RZGL11T2CLX-5xmNgf._adb-tls-connect._tcp}
 APP=${APP:-app.seatcue.debug}
 a(){ "$ADB" -s "$SERIAL" "$@"; }
+case "$APP" in
+  *.debug) ;;
+  *) echo "alarm.sh: refusing APP=$APP: this flow rings an alarm and force-stops the app, so it only runs on a debug build (*.debug)." >&2; exit 1;;
+esac
 
 # Fail before ringing anything if the alarm screen could not show: without this permission the ring runs with no screen to dismiss it.
 fsi=$(a shell appops get "$APP" USE_FULL_SCREEN_INTENT 2>/dev/null | tr -d '\r')
