@@ -1,0 +1,277 @@
+/* Hero: layout, copy, small phone, toast and chip, scroll-out stage.
+   Colours come from tokens.css only. Shared .btn styles live in site.css. */
+
+.hero {
+  position: relative;
+  min-height: max(100svh, 700px);
+  display: flex;
+  align-items: flex-end;
+  padding: calc(var(--nav-h) + 24px) var(--gutter) clamp(40px, 7vh, 80px);
+}
+
+/* The room. Fills the hero; hero.js tilts it back as the hero scrolls away. */
+.hero__stage {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+  -webkit-mask-image: linear-gradient(#000 0, #000 88%, transparent 100%);
+  mask-image: linear-gradient(#000 0, #000 88%, transparent 100%);
+}
+.hero__canvas { display: block; width: 100%; height: 100%; }
+
+.hero__content {
+  position: relative;
+  z-index: 2;
+  max-width: min(var(--maxw), 64vw);
+  pointer-events: none;
+}
+.hero__content > * { pointer-events: auto; }
+
+.hero__title {
+  margin: 0;
+  width: fit-content;
+  font: 800 clamp(64px, 7.2vw, 116px) / .9 var(--font-display);
+  font-stretch: 75%;
+  text-transform: uppercase;
+  letter-spacing: -.012em;
+  color: var(--ink);
+}
+.hero__title-main { display: block; }
+.hero__title-accent {
+  display: block;
+  margin-top: .1em;
+  padding-right: .12em;
+  width: fit-content;
+  font: italic 400 .46em / 1.1 var(--font-serif);
+  font-stretch: 100%;
+  letter-spacing: 0;
+  text-transform: none;
+  background: var(--grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.hero__sub {
+  width: fit-content;
+  max-width: 34rem;
+  margin: clamp(18px, 3vh, 30px) 0 0;
+  font: 400 clamp(16px, 1.25vw, 19px) / 1.55 var(--font-body);
+  color: var(--muted);
+}
+.hero__ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: fit-content;
+  margin-top: clamp(20px, 3.4vh, 32px);
+}
+.hero__meta {
+  width: fit-content;
+  margin: clamp(16px, 2.6vh, 24px) 0 0;
+  font: 500 12px / 1.4 var(--font-mono);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.meta-grp { white-space: nowrap; }
+
+/* ---------- toast + chip ---------- */
+.hero__toast,
+.hero__chip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  margin: 0;
+  padding: 9px 15px;
+  border-radius: var(--r-pill);
+  background: var(--hero-toast-bg);
+  border: 1px solid var(--hero-toast-border);
+  font: 500 13px / 1.3 var(--font-mono);
+  color: var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .45s var(--ease-out);
+}
+.hero__toast.is-on,
+.hero__chip.is-on { opacity: 1; }
+.hero__toast i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--hero-toast-dot);
+  box-shadow: 0 0 8px var(--hero-toast-dot);
+  vertical-align: 1px;
+}
+.hero__toast b { font-weight: 600; color: var(--mint); }
+.hero__chip { border-color: color-mix(in srgb, var(--seat-wanted-stroke) 55%, transparent); color: var(--seat-wanted-stroke); }
+
+/* ---------- small phone ---------- */
+.hero-phone {
+  --pw: clamp(160px, 12.5vw, 188px);
+  position: absolute;
+  z-index: 2;
+  right: max(var(--gutter), 64px);   /* phone + tilt + halo stay >= 24 px inside the viewport */
+  bottom: clamp(40px, 7vh, 80px);
+  width: var(--pw);
+  aspect-ratio: 9 / 19;
+  transform: perspective(1000px) rotateY(-9deg) rotateZ(3deg);
+  pointer-events: none;
+}
+.hero-phone::before {   /* alarm glow: radial, fades to zero inside its own box */
+  content: "";
+  position: absolute;
+  inset: -24px;
+  z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--mint) 34%, transparent), transparent);
+  opacity: 0;
+  transition: opacity .6s var(--ease-out);
+}
+.hero-phone.is-ringing::before { opacity: 1; animation: hp-glow 1.6s ease-in-out infinite; }
+.hp-body {
+  position: absolute;
+  inset: 0;
+  padding: 7px;
+  border-radius: 9% / 4.3%;
+  background: var(--hero-phone-body);
+  border: 1px solid var(--hero-phone-edge);
+  box-shadow: 0 28px 50px color-mix(in srgb, var(--bg-deep) 85%, transparent);
+}
+.hp-cam {
+  position: absolute;
+  z-index: 3;
+  top: 14px;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: 0 0 0 1px var(--hero-phone-edge);
+}
+.hp-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 8% / 3.8%;
+  background: var(--bg);
+  font: 400 calc(var(--pw) / 17) / 1.4 var(--font-body);
+  color: var(--ink);
+}
+.hp-lock, .hp-alarm { position: absolute; inset: 0; transition: opacity .45s var(--ease-out); }
+.hp-alarm { opacity: 0; background: var(--bg-deep); }
+.hero-phone.is-ringing .hp-alarm { opacity: 1; }
+.hero-phone.is-ringing .hp-lock { opacity: 0; }
+
+.hp-lock { padding: 5.6em 1.3em 0; text-align: center; }
+.hp-time { font: 200 4.4em / 1 var(--font-body); letter-spacing: -.03em; }
+.hp-date { margin-top: .5em; font-size: .85em; color: var(--muted); }
+.hp-notif {
+  position: absolute;
+  left: 1em; right: 1em; bottom: 3.4em;
+  display: flex; align-items: center; gap: .7em;
+  padding: .8em .9em;
+  border-radius: 1.2em;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: .7em; text-align: left; color: var(--muted);
+}
+.hp-notif .mark { flex: none; width: 1.9em; height: 1.9em; color: var(--mark); }
+.hp-notif b { color: var(--ink); font-weight: 600; }
+
+.hp-wash {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(70% 45% at 50% 36%, color-mix(in srgb, var(--mint) 34%, transparent), transparent 70%),
+    radial-gradient(90% 40% at 50% 100%, color-mix(in srgb, var(--lilac) 26%, transparent), transparent 70%);
+}
+.hero-phone.is-ringing .hp-wash { animation: hp-wash 1.6s ease-in-out infinite; }
+.hp-ring {
+  position: relative;
+  width: 5.4em; height: 5.4em;
+  margin: 4.6em auto 1.3em;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  border: 2px solid var(--mint);
+  box-shadow: 0 0 0 .7em color-mix(in srgb, var(--mint) 8%, transparent), 0 0 0 1.5em color-mix(in srgb, var(--mint) 5%, transparent), 0 0 2.5em color-mix(in srgb, var(--mint) 45%, transparent);
+  color: var(--mint);
+}
+.hp-count { font: 800 2em / 1 var(--font-wordmark); }
+.hp-ring i {
+  position: absolute; inset: -2px;
+  border-radius: 50%;
+  border: 1px solid var(--mint);
+  opacity: 0;
+}
+.hero-phone.is-ringing .hp-ring i { animation: hp-pulse 1.8s ease-out infinite; }
+.hero-phone.is-ringing .hp-ring i + i { animation-delay: .9s; }
+.hp-film, .hp-when, .hp-seats { position: relative; text-align: center; }
+.hp-film { padding: 0 .8em; font: 800 1.12em / 1.2 var(--font-wordmark); letter-spacing: -.02em; }
+.hp-when { margin-top: .6em; padding: 0 1em; font-size: .78em; color: var(--ink); opacity: .85; }
+.hp-seats { display: flex; justify-content: center; gap: .5em; margin-top: 1.1em; }
+.hp-seats span {
+  padding: .4em .7em;
+  border-radius: .7em .7em .35em .35em;
+  background: var(--mint);
+  color: var(--on-grad);
+  font: 800 1.1em / 1 var(--font-wordmark);
+}
+.hp-slide {
+  position: absolute; left: 1em; right: 1em; bottom: 3.6em;
+  height: 3.2em; padding: .25em;
+  display: flex; align-items: center;
+  border-radius: 1.7em;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  font-size: .78em; color: var(--muted);
+}
+.hp-slide b { flex: none; width: 2.7em; height: 2.7em; margin-right: 1em; border-radius: 50%; background: var(--grad); }
+.hero-phone.is-ringing .hp-slide b { animation: hp-knob 2.2s var(--ease-in-out) infinite; }
+
+@keyframes hp-glow { 50% { opacity: .55; } }
+@keyframes hp-wash { 50% { opacity: .55; } }
+@keyframes hp-pulse { from { opacity: .7; transform: scale(1); } to { opacity: 0; transform: scale(2.1); } }
+@keyframes hp-knob { 0%, 15% { transform: translateX(0); } 70%, 100% { transform: translateX(1.2em); } }
+
+.motion-paused .hero-phone *, .motion-paused .hero-phone::before { animation: none !important; }
+.motion-paused .hp-ring i { display: none; }
+
+/* Too narrow for one line: stack the two groups, drop the separator between them */
+@media (max-width: 379px) {
+  .meta-sep { display: none; }
+  .meta-grp { display: block; }
+}
+
+/* ---------- tablet ---------- */
+@media (max-width: 1023px) {
+  .hero-phone { --pw: clamp(150px, 18vw, 176px); }
+}
+
+/* ---------- mobile: text on top, shorter room beneath ---------- */
+@media (max-width: 767px) {
+  .hero { display: block; min-height: 0; padding-top: calc(var(--nav-h) + 20px); padding-bottom: 0; }
+  .hero__content { max-width: none; padding-bottom: clamp(380px, 112vw, 470px); }
+  .hero__title { font-size: clamp(48px, 14vw, 68px); }
+  .hero__sub { font-size: 15px; line-height: 1.5; margin-top: 14px; }
+  .hero__ctas { margin-top: 18px; gap: 10px; }
+  .hero__ctas .btn { min-height: 48px; padding: 0 22px; font-size: 15px; }
+  .hero__meta { font-size: 10.5px; letter-spacing: .08em; margin-top: 16px; }
+  .hero__toast { max-width: calc(100% - 20px); padding: 8px 13px; font-size: 11.5px; }
+  .hero__chip { font-size: 11.5px; }
+  .hero-phone { display: none; }
+}
+
+/* ---------- finale canvas (sized by site.css; edges feathered so no light is cut) ---------- */
+.finale__stage {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent), linear-gradient(transparent, #000 14%, #000 78%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 12%, #000 88%, transparent), linear-gradient(transparent, #000 14%, #000 78%, transparent);
+  mask-composite: intersect;
+}
