@@ -1,6 +1,11 @@
 package app.seatcue.ui.nav
 
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -25,6 +30,9 @@ import app.seatcue.ui.motion.SeatCueSharedLayout
 import app.seatcue.ui.settings.settingsScreen
 import app.seatcue.ui.setup.SetupFirstLaunch
 import app.seatcue.ui.setup.setupScreen
+
+/** Parked motion: screens change with a plain horizontal slide (no fade, so no blended double exposure). */
+private val SlideSpec = tween<IntOffset>(300, easing = FastOutSlowInEasing)
 
 /** Route strings and builders: the one place features learn each other's addresses. */
 object Routes {
@@ -83,7 +91,13 @@ fun SeatCueNav(activity: ComponentActivity) {
         }
     }
     SeatCueSharedLayout(Modifier.fillMaxSize()) {
-        NavHost(nav, startDestination = Routes.HOME) {
+        NavHost(
+            nav, startDestination = Routes.HOME,
+            enterTransition = { slideInHorizontally(SlideSpec) { it } },
+            exitTransition = { slideOutHorizontally(SlideSpec) { -it / 4 } },
+            popEnterTransition = { slideInHorizontally(SlideSpec) { -it / 4 } },
+            popExitTransition = { slideOutHorizontally(SlideSpec) { it } },
+        ) {
             homeScreen(nav, graph)
             createScreen(nav, graph)
             matchScreen(nav, graph)

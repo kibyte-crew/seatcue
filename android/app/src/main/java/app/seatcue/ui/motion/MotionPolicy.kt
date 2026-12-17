@@ -38,6 +38,15 @@ internal fun motionAllowed(motion: Motion, animatorScale: Float) = when (motion)
     Motion.SYSTEM -> animatorScale != 0f
 }
 
+/**
+ * The one switch that parks all motion (mock-parity design 6): while true, [LocalMotion] and [LocalMotionRunning] are always false
+ * and the aurora is never composed (a static glow is drawn instead). The code and the stored Appearance prefs stay intact.
+ */
+const val MOTION_PARKED = true
+
+/** [MOTION_PARKED] at runtime; only motion tests flip it, to exercise the parked code. */
+internal var motionParked = MOTION_PARKED
+
 /** Resolved by [SeatCueTheme][app.seatcue.ui.theme.SeatCueTheme]; outside a theme there is no motion (the safe default). */
 val LocalMotion = compositionLocalOf { false }
 
@@ -83,7 +92,7 @@ internal fun rememberMotionPolicy(motion: Motion): Boolean {
             onDispose { context.contentResolver.unregisterContentObserver(observer) }
         }
     }
-    return motionAllowed(motion, scale.floatValue)
+    return !motionParked && motionAllowed(motion, scale.floatValue)
 }
 
 /** [policy] while the host is at least STARTED; false while stopped. */

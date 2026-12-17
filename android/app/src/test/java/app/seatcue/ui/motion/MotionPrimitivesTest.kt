@@ -62,6 +62,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MotionPrimitivesTest {
+    @get:Rule val unpark = app.seatcue.testutil.UnparkedMotionRule()
     @get:Rule val rule = createComposeRule()
 
     /** State writes from the test thread are not seen by the paused clock; make them on the UI thread, then render a frame. */

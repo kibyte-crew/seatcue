@@ -1,0 +1,269 @@
+package app.seatcue.ui.kit
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.seatcue.ui.theme.Contrast
+import app.seatcue.ui.theme.LocalSeatCueTokens
+import app.seatcue.ui.theme.SeatCueTokens
+
+// Mock spec section 0 geometry. Colours come from the active theme's tokens; Borealis dark equals the mock values.
+private val SidePad = 21.dp
+private val RowShape = RoundedCornerShape(18.dp)
+
+private fun SeatCueTokens.accentLine(alpha: Float) = accent.copy(alpha = alpha)
+
+/** Text readable on [bg]: the mock's soft `#cfe0da` on dark themes, the theme text on light ones, then pushed to 4.5:1. */
+private fun SeatCueTokens.soft(bg: Color) = Contrast.ensure(if (isDark) Color(0xFFCFE0DA) else text, bg)
+
+/** Chip text: selected = on-accent over every gradient stop, unselected = soft text over the screen background; always >= 4.5:1. */
+internal fun chipTextColor(t: SeatCueTokens, selected: Boolean): Color =
+    if (selected) t.primaryStops.fold(t.onPrimary) { c, stop -> Contrast.ensure(c, stop.compositeOver(t.bg)) } else t.soft(t.bg)
+
+/** Pill chip: one line, fixed 39 dp height, ellipsis. Selected = primary gradient with bold on-accent text. */
+@Composable
+fun MockChip(text: String, selected: Boolean, onClick: () -> Unit, leading: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {
+    val t = LocalSeatCueTokens.current
+    val color = chipTextColor(t, selected)
+    Row(
+        modifier.height(39.dp).clip(CircleShape)
+            .then(if (selected) Modifier.background(t.primaryBrush) else Modifier.border(1.5.dp, t.accentLine(0.2f), CircleShape))
+            .clickable(role = Role.Checkbox, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 15.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        leading?.invoke()
+        Text(text, color = color, fontSize = 14.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Read-only summary pills of the earlier choices, scrolling sideways. */
+@Composable
+fun CrumbStrip(items: List<String>) {
+    if (items.isEmpty()) return
+    val t = LocalSeatCueTokens.current
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = SidePad, end = SidePad, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.6.dp)) {
+        items.forEach {
+            Box(Modifier.height(24.4.dp).background(t.accentLine(0.10f), CircleShape).padding(horizontal = 10.7.dp), contentAlignment = Alignment.Center) {
+                Text(it, color = Contrast.ensure(t.accent, t.accentLine(0.10f).compositeOver(t.bg)), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** UPPERCASE small label above a group. */
+@Composable
+fun SectionLabel(text: String) {
+    val t = LocalSeatCueTokens.current
+    Text(
+        text.uppercase(), color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp,
+        modifier = Modifier.padding(start = SidePad, end = SidePad, top = 3.dp, bottom = 9.dp),
+    )
+}
+
+/** Search box with a drawn magnifier (no icon dependency). */
+@Composable
+fun SearchField(value: String, placeholder: String, onValueChange: (String) -> Unit, onFocusChange: (Boolean) -> Unit = {}, modifier: Modifier = Modifier) {
+    val t = LocalSeatCueTokens.current
+    val muted = Contrast.ensure(t.muted, t.bg)
+    Row(
+        modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 15.dp)
+            .background(t.text.copy(alpha = 0.05f), RoundedCornerShape(21.dp)).border(1.dp, t.hairline, RoundedCornerShape(21.dp))
+            .padding(horizontal = 16.8.dp, vertical = 13.7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Canvas(Modifier.size(18.dp)) {
+            val w = 2.dp.toPx()
+            drawCircle(muted, radius = size.width * 0.34f, center = Offset(size.width * 0.42f, size.height * 0.42f), style = Stroke(w))
+            drawLine(muted, Offset(size.width * 0.68f, size.height * 0.68f), Offset(size.width * 0.92f, size.height * 0.92f), strokeWidth = w, cap = StrokeCap.Round)
+        }
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text(placeholder, color = muted, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicTextField(
+                value, onValueChange, singleLine = true, textStyle = TextStyle(color = t.text, fontSize = 16.sp), cursorBrush = SolidColor(t.accent),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChange(it.isFocused) },
+            )
+        }
+    }
+}
+
+/** Surface for a group of rows: card fill, hairline border, 18 dp corners. */
+@Composable
+fun HairlineCard(content: @Composable ColumnScope.() -> Unit) {
+    val t = LocalSeatCueTokens.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = SidePad).background(t.card, RowShape).border(1.dp, t.hairline, RowShape).clip(RowShape), content = content)
+}
+
+/** Multi-select list row: checkbox, one-line title, optional one-line subtitle. */
+@Composable
+fun CheckRow(title: String, subtitle: String?, checked: Boolean, onToggle: () -> Unit, leading: (@Composable () -> Unit)? = null) {
+    val t = LocalSeatCueTokens.current
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = SidePad).padding(bottom = 9.dp)
+            .background(t.card, RowShape).border(1.dp, t.accentLine(0.10f), RowShape).clip(RowShape)
+            .clickable(role = Role.Checkbox, onClick = onToggle).semantics { this.selected = checked }
+            .padding(horizontal = 15.3.dp, vertical = 13.7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(24.dp).clip(RoundedCornerShape(7.6.dp))
+                .then(if (checked) Modifier.background(t.accent) else Modifier.border(2.3.dp, t.accentLine(0.4f), RoundedCornerShape(7.6.dp))),
+            contentAlignment = Alignment.Center,
+        ) { if (checked) Text("✓", color = Contrast.ensure(t.onPrimary, t.accent), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
+        leading?.invoke()
+        Column(Modifier.weight(1f)) {
+            Text(title, color = t.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.5.dp))
+        }
+    }
+}
+
+/** Single-select option card: radio glyph, title, optional subtitle; selected = accent border and tint. */
+@Composable
+fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    val shape = RoundedCornerShape(21.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 10.7.dp)
+            .background(if (selected) t.accentLine(0.07f) else t.text.copy(alpha = 0.03f), shape)
+            .border(1.dp, if (selected) t.accent else t.accentLine(0.14f), shape).clip(shape)
+            .clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected }
+            .padding(15.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(if (selected) "◉" else "○", color = if (selected) t.accent else Contrast.ensure(t.muted, t.bg), fontSize = 16.sp)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = t.text, fontSize = 16.sp)
+            if (subtitle != null) Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
+        }
+    }
+}
+
+/** Label left, value right (bold). Tappable when [onClick] is set. Mock screen 8 row. */
+@Composable
+fun ValueRow(label: String, value: String, valueColor: Color? = null, onClick: (() -> Unit)?) {
+    val t = LocalSeatCueTokens.current
+    Row(
+        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 10.7.dp)
+            .background(t.card, RowShape).border(1.dp, t.accentLine(0.10f), RowShape).clip(RowShape)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(horizontal = 15.3.dp, vertical = 13.7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(label, color = t.text, fontSize = 15.3.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(value, color = Contrast.ensure(valueColor ?: t.accent, t.card.compositeOver(t.bg)), fontSize = 15.3.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+/** Full-width gradient pill, 55 dp tall. */
+@Composable
+fun PrimaryCta(text: String, enabled: Boolean, onClick: () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    Box(
+        Modifier.fillMaxWidth().height(55.dp).alpha(if (enabled) 1f else 0.4f).clip(CircleShape).background(t.primaryBrush)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = chipTextColor(t, true), fontSize = 17.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1) }
+}
+
+/** Outlined full-width pill, 55 dp tall. */
+@Composable
+fun SecondaryCta(text: String, onClick: () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    Box(
+        Modifier.fillMaxWidth().height(55.dp).clip(CircleShape).border(BorderStroke(1.5.dp, t.accentLine(0.3f)), CircleShape).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = Contrast.ensure(t.accent, t.bg), fontSize = 17.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+}
+
+/**
+ * The shared wizard frame: back/close control and optional [topEnd] slot, 4-segment progress ([step] filled; null = no bar), title,
+ * [subtitle] (the caller writes "Step N of 4"), crumbs, scrolling content and a pinned gradient CTA.
+ */
+@Composable
+fun StepScaffold(
+    step: Int?, title: String, subtitle: String, backLabel: String, onBack: () -> Unit, crumbs: List<String>,
+    ctaText: String, ctaEnabled: Boolean, onCta: () -> Unit, topEnd: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+) {
+    val t = LocalSeatCueTokens.current
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(start = 9.2.dp, end = SidePad, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    backLabel, color = Contrast.ensure(t.muted, t.bg), fontSize = 16.8.sp, maxLines = 1,
+                    modifier = Modifier.clickable(role = Role.Button, onClick = onBack).padding(horizontal = 12.dp, vertical = 12.dp),
+                )
+                Spacer(Modifier.weight(1f))
+                topEnd?.invoke()
+            }
+            if (step != null) Row(Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, top = 6.dp, bottom = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                repeat(4) { i ->
+                    val on = i < step
+                    Box(
+                        Modifier.weight(1f).height(4.6.dp).testTag(if (on) "seg-on" else "seg-off").clip(RoundedCornerShape(3.dp))
+                            .background(if (on) t.primaryBrush else SolidColor(t.accentLine(0.15f))),
+                    )
+                }
+            }
+            Text(
+                title, color = t.text, fontFamily = t.titleFamily, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp,
+                modifier = Modifier.padding(start = SidePad, end = SidePad, top = if (step == null) 21.dp else 6.dp),
+            )
+            Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp, modifier = Modifier.padding(start = SidePad, end = SidePad, top = 3.dp, bottom = 12.dp))
+            CrumbStrip(crumbs)
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                content()
+                Spacer(Modifier.height(55.dp + 21.dp + 21.dp).navigationBarsPadding())
+            }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = SidePad, end = SidePad, bottom = 21.dp)) {
+            PrimaryCta(ctaText, ctaEnabled, onCta)
+        }
+    }
+}

@@ -24,6 +24,7 @@ import org.robolectric.annotation.Config
 @RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34])
 class MotionPolicyTest {
+    @get:Rule val unpark = app.seatcue.testutil.UnparkedMotionRule()
     @get:Rule val rule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
 

@@ -32,6 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MotionLifecycleTest {
+    @get:Rule val unpark = app.seatcue.testutil.UnparkedMotionRule()
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private fun frame(): Bitmap = rule.onRoot().captureToImage().asAndroidBitmap().copy(Bitmap.Config.ARGB_8888, false)

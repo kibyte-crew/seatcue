@@ -33,6 +33,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HomeScreenTest {
+    @get:Rule val unpark = app.seatcue.testutil.UnparkedMotionRule()
     @get:Rule val rule = createComposeRule()
 
     private var state by mutableStateOf(HomeState(null, emptyList(), "", false))

@@ -1,0 +1,95 @@
+package app.seatcue.ui.kit
+
+import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import app.seatcue.data.Appearance
+import app.seatcue.data.Motion
+import app.seatcue.data.ThemeId
+import app.seatcue.testutil.SeatCueTestRunner
+import app.seatcue.ui.motion.LocalMotion
+import app.seatcue.ui.motion.LocalMotionRunning
+import app.seatcue.ui.theme.Contrast
+import app.seatcue.ui.theme.Palettes
+import app.seatcue.ui.theme.SeatCueTheme
+import androidx.compose.ui.graphics.compositeOver
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(SeatCueTestRunner::class)
+@Config(sdk = [34])
+class MockKitTest {
+    @get:Rule val rule = createComposeRule()
+
+    @Test fun chipExposesSelectedState() {
+        rule.setContent {
+            SeatCueTheme(Appearance()) {
+                MockChip("On", true, {}); MockChip("Off", false, {})
+            }
+        }
+        assertEquals(true, rule.onNodeWithText("On").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+        assertEquals(false, rule.onNodeWithText("Off").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected))
+    }
+
+    @Test fun chipStaysOneLine() {
+        val label = "Asian Lakshmikala Cinepride: Moosapet and a very long suffix 12345"
+        rule.setContent { SeatCueTheme(Appearance()) { MockChip(label, false, {}) } }
+        val results = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithText(label).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult]
+            .action?.invoke(results)
+        assertEquals(1, results.single().lineCount)
+    }
+
+    @Test fun stepScaffoldShowsSegments() {
+        rule.setContent {
+            SeatCueTheme(Appearance()) {
+                StepScaffold(2, "Theatres & dates", "Step 2 of 4", "Back", {}, listOf("Monsoon Static"), "Next", true, {}) { Text("body") }
+            }
+        }
+        rule.onAllNodesWithTag("seg-on").assertCountEquals(2)
+        rule.onAllNodesWithTag("seg-off").assertCountEquals(2)
+        rule.onNodeWithText("Step 2 of 4").assertExists()
+        rule.onNodeWithText("Next").assertExists()
+    }
+
+    @Test fun stepScaffoldWithoutStepHasNoBar() {
+        rule.setContent { SeatCueTheme(Appearance()) { StepScaffold(null, "Review", "Read it back", "Back", {}, emptyList(), "Go", true, {}) { } } }
+        rule.onAllNodesWithTag("seg-on").assertCountEquals(0)
+        rule.onAllNodesWithTag("seg-off").assertCountEquals(0)
+    }
+
+    @Test fun chipContrastLightFrost() {
+        val t = Palettes.tokens(ThemeId.FROST, false, 0, null, null)
+        assertTrue(Contrast.ratio(chipTextColor(t, false), t.bg) >= 4.5)
+        t.primaryStops.forEach { assertTrue(Contrast.ratio(chipTextColor(t, true), it.compositeOver(t.bg)) >= 4.5) }
+    }
+
+    @Test fun motionParkedDisablesMotion() {
+        var motion = true; var running = true
+        rule.setContent {
+            SeatCueTheme(Appearance(animations = Motion.FULL)) { motion = LocalMotion.current; running = LocalMotionRunning.current }
+        }
+        assertFalse(motion); assertFalse(running)
+    }
+
+    @Test fun parkedMotionNeverComposesTheAurora() {
+        rule.setContent {
+            SeatCueTheme(Appearance(animations = Motion.FULL)) {
+                app.seatcue.ui.motion.AuroraBackground(emptyList(), emptyList(), app.seatcue.data.Ambience.VIVID, true)
+            }
+        }
+        rule.onAllNodesWithTag(app.seatcue.ui.motion.AuroraTags.SHADER).assertCountEquals(0)
+        rule.onAllNodesWithTag(app.seatcue.ui.motion.AuroraTags.FALLBACK).assertCountEquals(0)
+    }
+}

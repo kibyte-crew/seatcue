@@ -20,6 +20,7 @@ import app.seatcue.data.Ambience
 import app.seatcue.ui.components.DriftBackground
 import app.seatcue.ui.components.LocalHazeState
 import app.seatcue.ui.components.tintGlow
+import app.seatcue.ui.kit.MockGlow
 import app.seatcue.ui.theme.GlowBlob
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import dev.chrisbanes.haze.hazeSource
@@ -37,7 +38,8 @@ internal fun auroraSupported(sdk: Int = Build.VERSION.SDK_INT) = sdk >= Build.VE
  */
 @Composable
 fun AuroraBackground(glow: List<GlowBlob>, posterColors: List<Color>, ambience: Ambience, moving: Boolean, modifier: Modifier = Modifier) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) AuroraShader(glow, posterColors, ambience, moving, modifier.testTag(AuroraTags.SHADER))
+    if (motionParked) MockGlow(modifier)
+    else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) AuroraShader(glow, posterColors, ambience, moving, modifier.testTag(AuroraTags.SHADER))
     else DriftBackground(glow, posterColors, ambience, moving, modifier.testTag(AuroraTags.FALLBACK))
 }
 

@@ -23,6 +23,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(SeatCueTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AuroraFallbackTest {
+    @get:Rule val unpark = app.seatcue.testutil.UnparkedMotionRule()
     @get:Rule val rule = createComposeRule()
 
     private fun show(moving: Boolean = true) {

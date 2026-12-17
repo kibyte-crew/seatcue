@@ -1,0 +1,48 @@
+package app.seatcue.ui.kit
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
+import app.seatcue.data.ThemeId
+import app.seatcue.ui.theme.LocalAppearance
+import app.seatcue.ui.theme.LocalSeatCueTokens
+
+/** One elliptical glow: centre and radii as fractions of the frame; [color] carries its alpha and fades to clear by 60%. */
+internal data class GlowSpec(val color: Color, val cx: Float, val cy: Float, val rx: Float, val ry: Float)
+
+/** Mock spec section 0 "Background glow" for Borealis dark with the default palette. */
+internal val MockBorealisGlow = listOf(
+    GlowSpec(Color(0xFF5EEAD4).copy(alpha = 0.18f), 0.20f, 0.08f, 1.20f, 0.40f),
+    GlowSpec(Color(0xFFA78BFA).copy(alpha = 0.14f), 0.90f, 0.22f, 0.90f, 0.35f),
+)
+
+/**
+ * Static background: the bg colour plus the theme's glow. Borealis dark (default palette) draws the mock's two radials exactly;
+ * every other theme/mode draws its own main-spec 5.4.1 glow tokens. Never animates.
+ */
+@Composable
+fun MockGlow(modifier: Modifier = Modifier) {
+    val t = LocalSeatCueTokens.current
+    val a = LocalAppearance.current
+    val mock = a.theme == ThemeId.BOREALIS && t.isDark && a.paletteIndex == 0 && a.customSeed == null
+    Canvas(modifier.fillMaxSize()) {
+        drawRect(t.bg)
+        val specs = if (mock) MockBorealisGlow else t.glow.map { b ->
+            // Token blobs are circles whose radius is a fraction of the width: the same ellipse maths with equal pixel radii.
+            GlowSpec(b.color, b.x, b.y, b.radius / 0.6f, b.radius / 0.6f * size.width / size.height)
+        }
+        specs.forEach { s ->
+            val c = Offset(s.cx * size.width, s.cy * size.height)
+            val r = s.rx * size.width
+            val k = (s.ry * size.height) / r
+            scale(1f, k, pivot = c) {
+                drawCircle(Brush.radialGradient(0f to s.color, 0.6f to Color.Transparent, center = c, radius = r), radius = r, center = c)
+            }
+        }
+    }
+}
