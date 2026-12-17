@@ -84,8 +84,6 @@ import app.seatcue.ui.city.CityPickerSheet
 import app.seatcue.ui.kit.chipTextColor
 import app.seatcue.ui.motion.AuroraBackground
 import app.seatcue.ui.motion.SkeletonCard
-import app.seatcue.ui.motion.sharedPoster
-import app.seatcue.ui.motion.sharedTitle
 import app.seatcue.ui.motion.springDropIn
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalAppearance
@@ -410,12 +408,12 @@ private fun Hero(
         Modifier.padding(start = CardMargin, end = CardMargin, bottom = 16.dp).fillMaxWidth().height(315.dp)
             .shadow(22.dp, shape, ambientColor = t.accent.copy(alpha = 0.45f), spotColor = t.accent.copy(alpha = 0.45f)).clip(shape).background(t.bg),
     ) {
-        Art(a.spec.eventCode?.let { posters[it] }, 0, Modifier.sharedPoster(a.id))
+        Art(a.spec.eventCode?.let { posters[it] }, 0)
         Box(Modifier.fillMaxSize().scrim(t.bg))
         Column(Modifier.align(Alignment.BottomStart).padding(start = 18.7.dp, end = 18.7.dp, bottom = 16.dp)) {
             HomePill(a.heroPill(now), a.effectiveStatus())
             Text(
-                a.spec.movieTitle, Modifier.padding(top = 8.dp).sharedTitle(a.id), color = t.text, fontFamily = t.titleFamily, fontSize = 29.3.sp,
+                a.spec.movieTitle, Modifier.padding(top = 8.dp), color = t.text, fontFamily = t.titleFamily, fontSize = 29.3.sp,
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(a.heroLine(), Modifier.padding(top = 2.dp), color = Contrast.ensure(muted.compositeOver(t.bg), t.bg), fontSize = 12.7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

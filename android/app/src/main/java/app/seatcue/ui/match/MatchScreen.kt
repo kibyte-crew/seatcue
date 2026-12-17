@@ -64,8 +64,6 @@ import app.seatcue.ui.kit.PrimaryCta
 import app.seatcue.ui.kit.SecondaryCta
 import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.motion.SkeletonCard
-import app.seatcue.ui.motion.sharedPoster
-import app.seatcue.ui.motion.sharedTitle
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import coil3.compose.AsyncImage
@@ -180,7 +178,7 @@ private fun Hero(alertId: Long, title: String, poster: String?) {
     val t = LocalSeatCueTokens.current
     var failed by remember(poster) { mutableStateOf(false) }
     Box(
-        Modifier.padding(start = SidePad, top = 3.dp, end = SidePad, bottom = 15.dp).fillMaxWidth().height(183.dp).sharedPoster(alertId)
+        Modifier.padding(start = SidePad, top = 3.dp, end = SidePad, bottom = 15.dp).fillMaxWidth().height(183.dp)
             .clip(RoundedCornerShape(30.5.dp)).testTag("poster"),
     ) {
         if (poster == null || failed) Box(Modifier.fillMaxSize().drawBehind {
@@ -188,7 +186,7 @@ private fun Hero(alertId: Long, title: String, poster: String?) {
         }) else AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { failed = true })
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 0.95f to t.bg)))
         Text(
-            title, Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 18.dp, bottom = 13.7.dp).sharedTitle(alertId).testTag("hero-title"),
+            title, Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 18.dp, bottom = 13.7.dp).testTag("hero-title"),
             color = t.text, fontFamily = t.titleFamily, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }

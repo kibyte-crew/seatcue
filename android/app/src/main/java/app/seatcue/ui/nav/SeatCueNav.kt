@@ -26,7 +26,6 @@ import app.seatcue.appGraph
 import app.seatcue.ui.create.createScreen
 import app.seatcue.ui.home.homeScreen
 import app.seatcue.ui.match.matchScreen
-import app.seatcue.ui.motion.SeatCueSharedLayout
 import app.seatcue.ui.settings.settingsScreen
 import app.seatcue.ui.setup.SetupFirstLaunch
 import app.seatcue.ui.setup.setupScreen
@@ -90,22 +89,20 @@ fun SeatCueNav(activity: ComponentActivity) {
             ) nav.navigate(Routes.SETUP)
         }
     }
-    SeatCueSharedLayout(Modifier.fillMaxSize()) {
-        NavHost(
-            nav, startDestination = Routes.HOME,
-            enterTransition = { slideInHorizontally(SlideSpec) { it } },
-            exitTransition = { slideOutHorizontally(SlideSpec) { -it / 4 } },
-            popEnterTransition = { slideInHorizontally(SlideSpec) { -it / 4 } },
-            popExitTransition = { slideOutHorizontally(SlideSpec) { it } },
-            // Back gesture: the same slide as Back (the library default is a scale-out to 70 % with a fade-in, owner: "worst").
-            predictivePopEnterTransition = { slideInHorizontally(SlideSpec) { -it / 4 } },
-            predictivePopExitTransition = { slideOutHorizontally(SlideSpec) { it } },
-        ) {
-            homeScreen(nav, graph)
-            createScreen(nav, graph)
-            matchScreen(nav, graph)
-            setupScreen(nav, graph)
-            settingsScreen(nav, graph)
-        }
+    NavHost(
+        nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize(),
+        enterTransition = { slideInHorizontally(SlideSpec) { it } },
+        exitTransition = { slideOutHorizontally(SlideSpec) { -it / 4 } },
+        popEnterTransition = { slideInHorizontally(SlideSpec) { -it / 4 } },
+        popExitTransition = { slideOutHorizontally(SlideSpec) { it } },
+        // Back gesture: the same slide as Back (the library default is a scale-out to 70 % with a fade-in, owner: "worst").
+        predictivePopEnterTransition = { slideInHorizontally(SlideSpec) { -it / 4 } },
+        predictivePopExitTransition = { slideOutHorizontally(SlideSpec) { it } },
+    ) {
+        homeScreen(nav, graph)
+        createScreen(nav, graph)
+        matchScreen(nav, graph)
+        setupScreen(nav, graph)
+        settingsScreen(nav, graph)
     }
 }
