@@ -260,6 +260,39 @@ class CreateScreenTest {
         assertEquals(1, results.single().lineCount)
     }
 
+    private fun dateChipCount() = compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("date chip") { n ->
+        androidx.compose.ui.semantics.SemanticsProperties.TestTag in n.config && n.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag].startsWith("date-")
+    }).fetchSemanticsNodes().size
+
+    @Test fun datesShowSevenThenMore() {
+        toStep2(FakeBackend())
+        assertEquals(7, dateChipCount())
+        compose.onNodeWithTag("dates-more").assertExists()
+        compose.onNodeWithText("More dates").assertExists()
+    }
+
+    @Test fun moreDatesRevealsAll() {
+        toStep2(FakeBackend())
+        compose.onNodeWithTag("dates-more").performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
+        assertEquals(14, dateChipCount())
+        compose.onAllNodesWithTag("dates-more").assertCountEquals(0)
+    }
+
+    @Test fun moreDatesNamesHiddenPremiere() {
+        toStep2(FakeBackend().apply { releaseDate = TODAY.plusDays(10) })   // days 0-9 are Premiere, day 10 is Opening day
+        compose.onNodeWithTag("dates-more").assertTextContains("More dates · Premiere", substring = false)
+    }
+
+    @Test fun selectedHiddenDateStartsExpanded() {
+        val b = FakeBackend()
+        val vm = setScreen(b)
+        click("poster-ET00100")
+        vm.toggleDate(TODAY.plusDays(10)); compose.waitForIdle()
+        click("next")
+        assertEquals(14, dateChipCount())
+        compose.onAllNodesWithTag("dates-more").assertCountEquals(0)
+    }
+
     @Test fun theatresFailureShowsRetry() {
         val b = FakeBackend().apply { failTheatres = true }
         toStep2(b)

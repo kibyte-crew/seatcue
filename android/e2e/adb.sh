@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tiny adb driver for the owner's phone.
-#   adb.sh shot NAME | tree | tap X Y | tapt TEXT | tapid TEST_TAG | type TEXT | back | swipe X1 Y1 X2 Y2 [MS] | launch | broadcast ACTION [extra am args]
+#   adb.sh shot NAME | tree | dump | tap X Y | tapt TEXT | tapid TEST_TAG | type TEXT | back | swipe X1 Y1 X2 Y2 [MS] | launch | broadcast ACTION [extra am args]
 # APP (default app.seatcue.debug) is the package driven; E2E_OUT (default e2e/out/adhoc) is where `shot` writes.
 # ACTION is the short name, e.g. DEBUG_SEED; it goes to the debug receiver of $APP only.
 ADB=${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}
@@ -25,6 +25,7 @@ case "$1" in
   shot) mkdir -p "$OUT"
      if a exec-out screencap -p > "$OUT/$2.png" && [ -s "$OUT/$2.png" ]; then echo "$OUT/$2.png"
      else rm -f "$OUT/$2.png"; echo "adb.sh: screencap failed for $2" >&2; exit 1; fi;;
+  dump) dump;;
   tree) dump | python3 -c '
 import sys,xml.etree.ElementTree as E
 r=E.fromstring(sys.stdin.read())

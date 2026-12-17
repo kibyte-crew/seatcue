@@ -58,6 +58,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val SidePad = 21.dp
+private const val FIRST_DATES = 7
 private val CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 
 /**
@@ -95,24 +96,32 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
     if (d.theatres.isNotEmpty()) {
         SectionLabel("Format")
         ChipGroup {
-            MockChip("Any", d.format == null, { vm.selectFormat(null) })
-            state.formatChips.forEach { chip ->
+            MockChip("Any", d.format == null, { vm.selectFormat(null) }, modifier = Modifier.testTag("format-any"))
+            state.formatChips.forEachIndexed { i, chip ->
                 val selected = d.format == chip.label
-                MockChip(FormatLogos.displayName(chip.label), selected, { vm.selectFormat(chip.label) }, leading = { FormatMark(chip.label, chipTextColor(LocalSeatCueTokens.current, selected), markHeight(chip.label)) })
+                MockChip(FormatLogos.displayName(chip.label), selected, { vm.selectFormat(chip.label) }, leading = { FormatMark(chip.label, chipTextColor(LocalSeatCueTokens.current, selected), markHeight(chip.label)) }, modifier = Modifier.testTag("format-$i"))
             }
         }
     }
 
     SectionLabel("Dates")
+    val options = dateOptions(today)
+    // The first week; "More dates" reveals the rest in place. A selected date beyond the first week starts the list expanded.
+    var expanded by remember { mutableStateOf(d.dates.any { it !in options.take(FIRST_DATES) }) }
+    val shown = if (expanded) options else options.take(FIRST_DATES)
     ChipGroup {
-        dateOptions(today).forEach { date -> MockChip(dateChipLabel(date, state.releaseDate), date in d.dates, { vm.toggleDate(date) }) }
+        shown.forEach { date -> MockChip(dateChipLabel(date, state.releaseDate), date in d.dates, { vm.toggleDate(date) }, modifier = Modifier.testTag("date-$date")) }
+        if (!expanded) {
+            val hidden = options.drop(FIRST_DATES).firstNotNullOfOrNull { dateLabel(it, state.releaseDate)?.takeIf { l -> l == "Premiere" || l == "Opening day" } }
+            MockChip(if (hidden != null) "More dates · $hidden" else "More dates", false, { expanded = true }, modifier = Modifier.testTag("dates-more"))
+        }
     }
 
     SectionLabel("Time window")
     ChipGroup {
-        MockChip("Any", d.timeChips.isEmpty(), { vm.toggleTimeChip(TimeChip.ANY) })
+        MockChip("Any", d.timeChips.isEmpty(), { vm.toggleTimeChip(TimeChip.ANY) }, modifier = Modifier.testTag("time-any"))
         listOf(TimeChip.MORNING to "Morning", TimeChip.AFTERNOON to "Afternoon", TimeChip.EVENING to "Evening", TimeChip.NIGHT to "Night", TimeChip.CUSTOM to "Custom").forEach { (chip, label) ->
-            MockChip(label, chip in d.timeChips, { vm.toggleTimeChip(chip) })
+            MockChip(label, chip in d.timeChips, { vm.toggleTimeChip(chip) }, modifier = Modifier.testTag("time-${chip.name.lowercase()}"))
         }
     }
     val custom = d.custom

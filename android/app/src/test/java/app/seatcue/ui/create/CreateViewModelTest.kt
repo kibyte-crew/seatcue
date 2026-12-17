@@ -57,6 +57,7 @@ internal class FakeBackend : CreateBackend {
     var failListings = false
     var failCities = false
     var failTheatres = false
+    var releaseDate: LocalDate = LocalDate.of(2025, 12, 12)
     var theatresFromSearch = false
     var logos: Map<String, String> = mapOf("A" to "https://logos/a.png")
     var found: List<Movie> = listOf(MOVIE)
@@ -65,7 +66,7 @@ internal class FakeBackend : CreateBackend {
     override suspend fun defaultCity() = city
     override suspend fun listings(city: City): Listings { if (failListings) throw TransientBmsException("down"); return Listings(nowShowing, emptyList()) }
     override suspend fun searchMovies(city: City, text: String): List<Movie> { searches++; return found }
-    override suspend fun movieDetails(city: City, eventCode: String) = MovieDetails(null, LocalDate.of(2025, 12, 12))
+    override suspend fun movieDetails(city: City, eventCode: String) = MovieDetails(null, releaseDate)
     override suspend fun editions(city: City, eventCode: String) = listOf(Edition("ET00100", "2D", "Telugu"), Edition("ET00101", "2D", "Hindi"))
     override suspend fun cities(): List<City> { if (failCities) throw TransientBmsException("down"); return listOf(CITY, City("Mumbai", "mumbai", "MUMBAI")) }
     override suspend fun venueLogos(city: City, eventCode: String) = logos
