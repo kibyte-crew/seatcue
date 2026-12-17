@@ -99,12 +99,14 @@ class AlertRepositoryTest {
             alertId = id, subWatches = mapOf(key to SubWatchState(key, baselined = true)),
             watchedShows = listOf(WatchedShowState(show, everBooked = setOf("G10", "G2"))),
             knownShowKeys = setOf("ALUC:77", "ALUC:78"), ringsOnNewlyOpened = true,
+            everBookedByShow = mapOf("ALUC:77" to setOf("G10", "G2"), "ALUC:78" to setOf("H1")),
         )
         repo.saveWatchState(st)
         val back = repo.loadWatchState(id)!!
         assertEquals(st, back)
         assertEquals(setOf("G10", "G2"), back.watchedShows.single().everBooked)
         assertEquals(setOf("ALUC:77", "ALUC:78"), back.knownShowKeys)
+        assertEquals(mapOf("ALUC:77" to setOf("G10", "G2"), "ALUC:78" to setOf("H1")), back.everBookedByShow)
         assertTrue(back.subWatches.getValue(key).baselined)
     }
 
@@ -119,6 +121,7 @@ class AlertRepositoryTest {
         val s = repo.loadWatchState(id)!!
         assertEquals(false, s.ringsOnNewlyOpened)
         assertTrue(s.knownShowKeys.isEmpty())
+        assertTrue(s.everBookedByShow.isEmpty())
         assertNull(s.watchedShows.single().everBooked)
         assertEquals(false, s.subWatches.getValue("S1:ALUC:20261216").baselined)
         assertEquals(setOf("G10"), s.dedupe.getValue("ALUC:77"))

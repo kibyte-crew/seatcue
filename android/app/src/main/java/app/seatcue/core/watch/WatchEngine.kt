@@ -42,13 +42,15 @@ const val FAILING_AFTER = 5
  * such a seat that the dedupe has not reported yet. The exception is a show listed after the alert was made (not in
  * [AlertWatchState.knownShowKeys]): all its free seats count as just opened at its first check. A show is "known at creation"
  * when a Stage 1 sub-watch's first successful poll listed it (each sub-watch takes its own baseline), or it is the fixed show.
+ * A show that leaves the watched set (a show listed earlier pushes it out of the earliest [MAX_WATCHED]) keeps its seat history and its
+ * dedupe in the state until it starts, and takes them back when it returns: a seat held when it left and released meanwhile still rings.
  * A state saved before this rule is upgraded on its first tick: the shows it already knew are known, and each of them takes its
  * baseline at its next seat check, so an upgrade never rings for seats that were already open.
  *
  * A show stays in its Stage 1 sub-watch's known shows until it has been missing from [DROP_AFTER_ABSENCES] successful
  * polls in a row (a flapping listing must not drop a show and forget its seats) or until it starts. A fatally stopped
  * Stage 1 sub-watch stops refreshing but its known shows stay until they start; a fatally stopped Stage 2 show
- * gives its watched slot to the next one.
+ * gives its watched slot to the next one. A show dropped for absence forgets its seat history: if it returns, its first check is a baseline.
  */
 class WatchEngine(
     private val venueApi: VenueShowsApi,
@@ -102,6 +104,7 @@ class WatchEngine(
         val listed = LinkedHashSet(prev.listedSessionIds)
         val alarmed = LinkedHashSet(prev.alarmedShowKeys)
         val baselineKeys = LinkedHashSet(prev.knownShowKeys)
+        val everBooked = LinkedHashMap(prev.everBookedByShow)   // by show key; includes the shows that are not in the watched set right now
         val absent = LinkedHashMap(prev.absentPolls)
         val dedupe = SeatDedupe(prev.dedupe)
         var watched: List<WatchedShowState> = prev.watchedShows
@@ -142,12 +145,17 @@ class WatchEngine(
             val nextDue = if (ended) NEVER else maxOf(now, dues.minOrNull() ?: (now + stage1Interval))
             if (ended) events += WatchEvent.Ended(alertId)
 
-            val watchedKeys = watched.map { showKey(it.show) }.toSet()
+            bankSeatHistory(watched)
+            // A show that has started can never be watched again (its date passing implies it): forget what we knew of its seats.
+            // The shows that have not started keep their seat history and their dedupe while they are outside the watched set, so a seat
+            // held (or already reported) when the show left is judged against that when it returns.
+            val upcoming = candidates().map(::showKey).toSet()
+            everBooked.keys.retainAll(upcoming)
             val state = prev.copy(
                 subWatches = subs, watchedShows = watched, listedSessionIds = listed,
-                dedupe = dedupe.snapshot().filterKeys { it in watchedKeys }, nextDueAtMs = nextDue, status = status,
+                dedupe = dedupe.snapshot().filterKeys { it in upcoming }, nextDueAtMs = nextDue, status = status,
                 lastCheckedAt = now, knownShows = known, alarmedShowKeys = alarmed, absentPolls = absent,
-                stage1BatchAt = stage1BatchAt, stage2BatchAt = stage2BatchAt, knownShowKeys = baselineKeys,
+                stage1BatchAt = stage1BatchAt, stage2BatchAt = stage2BatchAt, knownShowKeys = baselineKeys, everBookedByShow = everBooked,
             )
             return TickResult(state, events, status, nextDue)
         }
@@ -255,11 +263,17 @@ class WatchEngine(
             val pool = candidates()
             val chosen = pool.filter { subs[s2Key(it)]?.stopped != true }.sortedWith(SHOW_ORDER).take(MAX_WATCHED)
             val old = watched.associateBy { showKey(it.show) }
-            watched = chosen.map { s -> old[showKey(s)]?.copy(show = s) ?: WatchedShowState(s) }
+            bankSeatHistory(watched)   // a show that leaves the watched set takes nothing with it: it comes back with its history
+            watched = chosen.map { s -> old[showKey(s)]?.copy(show = s) ?: WatchedShowState(s, everBooked = everBooked[showKey(s)]) }
             val watchedKeys = chosen.map(::s2Key).toSet()
             val poolKeys = pool.map(::s2Key).toSet()
             subs.keys.removeAll { it.startsWith("S2:") && it !in watchedKeys && !(subs.getValue(it).stopped && it in poolKeys) }
             watchedKeys.forEach { subs.getOrPut(it) { SubWatchState(it) } }
+        }
+
+        /** Notes each watched show's seat history in [everBooked], where it stays for as long as the show is a candidate. */
+        private fun bankSeatHistory(shows: List<WatchedShowState>) {
+            shows.forEach { ws -> ws.everBooked?.let { everBooked[showKey(ws.show)] = it } }
         }
 
         // ---- Stage 2 -------------------------------------------------------------------------------------------

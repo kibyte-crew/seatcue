@@ -18,7 +18,8 @@ import kotlinx.serialization.Serializable
     /**
      * Ids of the seats this alert is about that were booked at any check of this show so far; null until the show's first seat
      * check. A free seat in this set is newly opened (it was booked and has been released); a free seat not in it was open all
-     * along and never rings. Kept for as long as the show is watched, so a seat that was freed, rebooked and freed again still counts.
+     * along and never rings. Kept for as long as the show can still be watched (see [AlertWatchState.everBookedByShow]), so a seat
+     * that was freed, rebooked and freed again still counts, and one released while the show was outside the watched set rings too.
      */
     val everBooked: Set<String>? = null)
 /** Persisted as JSON: every new field must have a default. */
@@ -42,5 +43,11 @@ import kotlinx.serialization.Serializable
      * show that is not in here was listed later: all its free seats count as newly opened at its first check.
      */
     val knownShowKeys: Set<String> = emptySet(),
+    /**
+     * "<venue>:<session>" -> [WatchedShowState.everBooked] of every known show that has not started, kept also while the show is outside the
+     * watched set (it is one of the earliest 5 only some of the time). A show that comes back is seeded from here, so a seat that was held
+     * when it left and was released meanwhile still rings. Forgotten when the show starts or its date passes.
+     */
+    val everBookedByShow: Map<String, Set<String>> = emptyMap(),
     /** False only for a state saved before "ring only on newly opened seats"; the engine upgrades such a state on its next tick (no baseline: the next check is the baseline). */
     val ringsOnNewlyOpened: Boolean = false)

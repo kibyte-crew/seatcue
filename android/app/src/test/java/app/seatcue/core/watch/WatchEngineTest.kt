@@ -1208,7 +1208,7 @@ class WatchEngineTest {
         val obj = persist.encodeToJsonElement(AlertWatchState.serializer(), state).jsonObject
         fun JsonObject.without(vararg keys: String) = JsonObject(filterKeys { it !in keys })
         fun JsonElement.eachObject(f: (JsonObject) -> JsonObject) = JsonObject(jsonObject.mapValues { f(it.value.jsonObject) })
-        val old = obj.without("knownShowKeys", "ringsOnNewlyOpened").let { o ->
+        val old = obj.without("knownShowKeys", "ringsOnNewlyOpened", "everBookedByShow").let { o ->
             JsonObject(o + mapOf(
                 "subWatches" to o.getValue("subWatches").eachObject { it.without("baselined") },
                 "watchedShows" to JsonArray((o.getValue("watchedShows") as JsonArray).map { it.jsonObject.without("everBooked") }),
@@ -1360,5 +1360,88 @@ class WatchEngineTest {
         h.moveTo(at(11, 10))   // show 1 started: show 6 is seat-watched for the first time, and it is new
         val entered = h.tick(s)
         assertEquals(listOf("6"), entered.eventsOf<WatchEvent.SeatsFound>().map { it.show.sessionId })
+    }
+
+    // ---- final review C1: a show outside the watched set keeps its seat history -----------------------------------
+
+    /** Shows 1-5 (11:00 .. 15:00) are watched at 10:00; at 10:05 a 10:30 show (6) is listed and pushes show 5 out of the earliest five. */
+    private suspend fun Harness.pushShowFiveOut(s: AlertSpec) {
+        val five = (1..5).map { show("$it", at(10 + it)) }
+        bms.day("V1", "20261216", *five.toTypedArray())
+        (1..4).forEach { bms.layout("V1", "$it", rowG('o', 'o')) }
+        bms.layout("V1", "6", layoutText("G" to "xxxxxxxxxxxx"))   // the 10:30 show has nothing free: it is not what these tests are about
+        val first = tick(s)
+        assertEquals(listOf("1", "2", "3", "4", "5"), first.watchedSessions())
+        assertTrue(first.eventsOf<WatchEvent.SeatsFound>().isEmpty())
+        bms.day("V1", "20261216", show("6", at(10, 30)), *five.toTypedArray())
+        advance(5 * MIN)
+        assertEquals(listOf("6", "1", "2", "3", "4"), tick(s).watchedSessions())   // show 5 is out of the watched set
+    }
+
+    @Test fun heldSeatReleasedWhileShowWasOutsideTheWatchedSetRings() = runTest {
+        val h = Harness()
+        val s = spec(seats = marked("G10", "G11"))
+        h.bms.layout("V1", "5", rowG('x', 'o'))   // G10 is held when the alert is made
+        h.pushShowFiveOut(s)
+
+        h.bms.layout("V1", "5", rowG('o', 'o'))   // G10 is released while show 5 is not being watched
+        h.moveTo(at(10, 35))                      // the 10:30 show has started: show 5 is watched again
+        val back = h.tick(s)
+        assertEquals(listOf("1", "2", "3", "4", "5"), back.watchedSessions())
+        val found = back.eventsOf<WatchEvent.SeatsFound>().single()
+        assertEquals("5", found.show.sessionId)
+        assertEquals(listOf("G10", "G11"), found.seats.map { it.id })
+        assertTrue(found.firstForShow)
+    }
+
+    @Test fun showPushedOutAndBackStaysQuietForSeatsThatStayedOpen() = runTest {
+        val h = Harness()
+        val s = spec(seats = marked("G10", "G11"))
+        h.bms.layout("V1", "5", rowG('x', 'o'))
+        val five = (1..5).map { show("$it", at(10 + it)) }
+        h.bms.day("V1", "20261216", *five.toTypedArray())
+        (1..4).forEach { h.bms.layout("V1", "$it", rowG('o', 'o')) }
+        h.bms.layout("V1", "6", layoutText("G" to "xxxxxxxxxxxx"))
+        h.tick(s)
+        h.bms.layout("V1", "5", rowG('o', 'o'))   // G10 is released while show 5 is watched: it rings once
+        h.advance(MIN)
+        assertTrue(h.tick(s).eventsOf<WatchEvent.SeatsFound>().single { it.show.sessionId == "5" }.firstForShow)
+
+        h.bms.day("V1", "20261216", show("6", at(10, 30)), *five.toTypedArray())   // show 5 is pushed out, its seats still open
+        h.advance(5 * MIN)
+        assertEquals(listOf("6", "1", "2", "3", "4"), h.tick(s).watchedSessions())
+        h.moveTo(at(10, 35))
+        val back = h.tick(s)
+        assertEquals(listOf("1", "2", "3", "4", "5"), back.watchedSessions())
+        assertTrue("seats that stayed open throughout are not news when the show returns", back.eventsOf<WatchEvent.SeatsFound>().isEmpty())
+
+        h.bms.layout("V1", "5", rowG('x', 'o')); h.advance(MIN); h.tick(s)   // taken and released again: that rings
+        h.bms.layout("V1", "5", rowG('o', 'o')); h.advance(MIN)
+        val again = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
+        assertEquals("5", again.show.sessionId)
+        assertFalse(again.firstForShow)
+    }
+
+    @Test fun seatHistoryOfAShowThatStartedOrWhoseDatePassedIsForgotten() = runTest {
+        val h = Harness()
+        val s = spec(dates = listOf("20261216", "20261217"), seats = marked("G10", "G11"))
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        h.bms.day("V1", "20261217", show("2", at(15, day = 17)))
+        h.bms.layout("V1", "1", rowG('x', 'o'))
+        h.bms.layout("V1", "2", rowG('x', 'o'))
+        val first = h.tick(s)
+        assertEquals(setOf("V1:1", "V1:2"), first.state.everBookedByShow.keys)
+        assertEquals(setOf("G10"), first.state.everBookedByShow.getValue("V1:2"))
+
+        h.moveTo(at(15, 5))   // show 1 has started
+        assertEquals(setOf("V1:2"), h.tick(s).state.everBookedByShow.keys)
+
+        h.bms.day("V1", "20261217", show("2", at(15, day = 17)), show("3", at(16, day = 17)))
+        h.bms.layout("V1", "3", rowG('x', 'o'))
+        h.moveTo(at(9, day = 17))   // the 16th is over
+        assertEquals(setOf("V1:2", "V1:3"), h.tick(s).state.everBookedByShow.keys)
+
+        h.moveTo(at(15, 5, day = 17))   // show 2 has started, show 3 has not
+        assertEquals(setOf("V1:3"), h.tick(s).state.everBookedByShow.keys)
     }
 }
