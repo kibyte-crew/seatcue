@@ -26,4 +26,9 @@ First release of the SeatCue Android app (`app.seatcue`, Android 11+).
 - The Node.js watchers `lookup.js` (theatre codes, editions, session ids), `bms.js` (seat watcher) and `formats.js` (format watcher) are documented in [docs/cli.md](docs/cli.md).
 - `bms.js` now reads the third ("zone") seat-map format used by AMB, Cinepolis Lulu and others, and the PVR/INOX seat layout.
 
+### Upgrading from the 2026-12-16 build
+
+- Alerts at AMB, Cinepolis Lulu and other theatres with the zone seat-map format that show Stopped were stopped by a layout the earlier build could not read. Delete them and create them again.
+- Alerts with marked seats at single screens that repeat row letters per class (the same letters again in each class) were saved with seat ids that did not tell the classes apart. Delete them and create them again.
+
 [0.1.0]: https://github.com/kibyte-crew/seatcue/releases/tag/v0.1.0

@@ -186,6 +186,8 @@ Unknown flags are rejected.
 
 A row listed in no entry is never alerted on. If no seats are configured at all, every available seat in the show is alerted. Row names are case-sensitive and must match the seat map exactly (check with `--print-layout`).
 
+At a single screen that restarts its row letters per class (the same letters again in each class, as at some theatres with box, balcony and circle sections), `bms.js` cannot tell the classes apart: a row letter in `--seats` matches that letter in every class, and the same letter and seat number in two classes count as one seat. The Android app lets the rows of each class be chosen apart.
+
 #### Environment variables
 
 | Env var | Purpose |
