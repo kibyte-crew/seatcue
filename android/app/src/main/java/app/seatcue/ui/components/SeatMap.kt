@@ -251,7 +251,7 @@ private fun SeatRowView(
                 val sem = Modifier.semantics {
                     contentDescription = desc
                     // Booked seats too: marking one is the point (BookMyShow frees held seats at random).
-                    if (onSeatTap != null) onClick(label = "Select ${seat.id}") { onSeatTap(seat); true }
+                    if (onSeatTap != null) onClick(label = if (seat.id in marked) "Stop watching ${seat.id}" else "Watch ${seat.id}") { onSeatTap(seat); true }
                 }
                 // Only matched seats read the animated glow, so the pulse redraws just those.
                 Box(Modifier.size(dims.cellW, dims.cellH).then(sem).seatDrawing(seat, state, palette, colourBlind, seatGlow(state, glow), if (seat.id in rippleFrom) ripple else null))

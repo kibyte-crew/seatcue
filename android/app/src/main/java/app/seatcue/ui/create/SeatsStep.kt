@@ -2,17 +2,22 @@ package app.seatcue.ui.create
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -26,8 +31,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.ui.components.SeatMap
 import app.seatcue.ui.kit.MockChip
+import app.seatcue.ui.kit.chipTextColor
 import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.motion.SkeletonCard
 import app.seatcue.ui.theme.Contrast
@@ -66,54 +74,116 @@ fun SeatsStep(state: CreateState, vm: CreateViewModel) {
             Stepper(d.seatsNow, d.seatsNow > 1, d.seatsNow < d.maxSeatsNeeded, { vm.setSeatsNeeded(d.seatsNow - 1) }, { vm.setSeatsNeeded(d.seatsNow + 1) })
         }
         SwitchRow("Together", d.together, { vm.toggleTogether() }, "together")
-        Chips(state, vm)
+        Presets(state, vm)
         if (d.fixedShow == null) FreeTextCategory(d, vm)
         SwitchRow("Include wheelchair-accessible seats", d.includeAccessible, vm::setIncludeAccessible, "accessible")
     }
     SwitchRow("Don't watch seats, just tell me when shows are listed", !d.watchSeats, { vm.setWatchSeats(!it) }, "no-seat-watch")
 }
 
-/** Centre / Rows X–Y / the layout's categories / Any seat. Each replaces the marked area (or sets the flags without a map); the selected one is the chip whose area is marked. */
-@OptIn(ExperimentalLayoutApi::class)
+/** The three groups of presets (owner pick B): what each shows in the panel under the switch. */
+private enum class PresetGroup(val label: String, val tag: String) {
+    AREA("Area", "segment-area"), ROWS("Rows", "segment-rows"), CATEGORY("Category", "segment-category");
+
+    companion object {
+        fun of(p: SeatPreset?) = when (p) {
+            is SeatPreset.Rows -> ROWS
+            is SeatPreset.Category -> CATEGORY
+            else -> AREA
+        }
+    }
+}
+
+/**
+ * Presets as a segmented "Area | Rows | Category" switch over one panel: Area has Centre and Any seat, Rows the two-handle row range, Category the hall's
+ * categories in hall order with their seat counts. Switching only changes the panel; the marked set changes when a preset is tapped, and a Rows range
+ * change applies at once. The switch opens on the group of the selected preset (Area when none), and has no Category without a seat layout.
+ */
 @Composable
-private fun Chips(state: CreateState, vm: CreateViewModel) {
+private fun Presets(state: CreateState, vm: CreateViewModel) {
     val d = state.draft
     val layout = state.layout.takeIf { d.fixedShow != null }
-    val selected = remember(layout, d.pickedSeatIds, d.centre, d.rows, d.category, d.fixedShow, state.presetChosen) { state.selectedPreset() }
-    val chips = remember(layout) { SeatSelection.chips(layout) }
-    var picked by remember(layout) { mutableStateOf<SeatPreset.Rows?>(null) }   // the last range chosen with the picker
-    FlowRow(
-        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, top = 2.dp, bottom = 15.dp),
-        horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
-        chips.forEach { chip ->
-            when (chip) {
-                is SeatPreset.Rows -> {
-                    val shown = selected as? SeatPreset.Rows ?: picked ?: chip
+    val selected = remember(layout, d.pickedSeatIds, d.centre, d.rows, d.category, d.fixedShow, d.includeAccessible, state.presetChosen) { state.selectedPreset() }
+    val categories = remember(layout, d.includeAccessible) { layout?.let { SeatSelection.categoryChips(it, d.includeAccessible) }.orEmpty() }
+    val groups = remember(categories.isNotEmpty()) { PresetGroup.entries.filter { it != PresetGroup.CATEGORY || categories.isNotEmpty() } }
+    var open by remember { mutableStateOf(PresetGroup.of(selected)) }
+    val shown = open.takeIf { it in groups } ?: PresetGroup.AREA
+    var picked by remember(layout) { mutableStateOf<SeatPreset.Rows?>(null) }   // the last range chosen with the slider
+
+    SegmentedSwitch(groups, shown, { open = it })
+    PresetPanel {
+        when (shown) {
+            PresetGroup.AREA -> ChipRow {
+                MockChip(
+                    SeatSelection.label(SeatPreset.Centre), selected == SeatPreset.Centre,
+                    { vm.applyPreset(if (selected == SeatPreset.Centre) SeatPreset.AnySeat else SeatPreset.Centre) }, modifier = Modifier.testTag("chip-centre"),
+                )
+                MockChip(SeatSelection.label(SeatPreset.AnySeat), selected == SeatPreset.AnySeat, { vm.applyPreset(SeatPreset.AnySeat) }, modifier = Modifier.testTag("chip-any"))
+            }
+            PresetGroup.ROWS -> {
+                val rows = selected as? SeatPreset.Rows ?: picked ?: SeatSelection.suggestedRows(layout)
+                RowRangePicker(
+                    rows.from.firstOrNull() ?: 'A', rows.to.firstOrNull() ?: 'Z', { a, b -> SeatPreset.Rows("$a", "$b").let { picked = it; vm.applyPreset(it) } },
+                    Modifier.testTag("rows-picker"), SeatSelection.rowLetters(layout), applied = selected is SeatPreset.Rows,
+                    onTitleTap = { picked = rows; vm.applyPreset(rows) },
+                )
+            }
+            PresetGroup.CATEGORY -> ChipRow {
+                categories.forEach { c ->
+                    val chip = SeatPreset.Category(c.name)
+                    val isOn = selected == chip
+                    val t = LocalSeatCueTokens.current
                     MockChip(
-                        SeatSelection.label(shown), selected is SeatPreset.Rows,
-                        { if (selected is SeatPreset.Rows) vm.applyPreset(SeatPreset.AnySeat) else { picked = shown; vm.applyPreset(shown) } },
-                        modifier = Modifier.testTag("chip-rows"),
+                        SeatSelection.label(chip), isOn, { vm.applyPreset(if (isOn) SeatPreset.AnySeat else chip) },
+                        modifier = Modifier.testTag("chip-category-${c.name}"), accessibleName = "${SeatSelection.label(chip)}, ${c.seats} seats",
+                        trailing = { Text("${c.seats}", color = chipTextColor(t, isOn).copy(alpha = 0.7f), fontSize = 11.sp) },
                     )
                 }
-                SeatPreset.AnySeat -> MockChip(SeatSelection.label(chip), selected == chip, { vm.applyPreset(chip) }, modifier = Modifier.testTag("chip-any"))
-                else -> MockChip(
-                    SeatSelection.label(chip), selected == chip, { vm.applyPreset(if (selected == chip) SeatPreset.AnySeat else chip) },
-                    modifier = Modifier.testTag(if (chip is SeatPreset.Category) "chip-category-${chip.name}" else "chip-centre"),
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChipRow(content: @Composable () -> Unit) =
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) { content() }
+
+/** The mock's switch: one rounded, hairline-bordered box, the chosen segment tinted with accent text. A plain swap, no animation. */
+@Composable
+private fun SegmentedSwitch(groups: List<PresetGroup>, shown: PresetGroup, onSelect: (PresetGroup) -> Unit) {
+    val t = LocalSeatCueTokens.current
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, top = 2.dp, bottom = 9.dp).height(40.dp).clip(shape)
+            .border(1.dp, t.accent.copy(alpha = 0.2f), shape).testTag("preset-segments"),
+    ) {
+        groups.forEach { g ->
+            val on = g == shown
+            val tint = t.accent.copy(alpha = 0.16f)
+            Box(
+                Modifier.weight(1f).fillMaxHeight().testTag(g.tag).then(if (on) Modifier.background(tint) else Modifier)
+                    .selectable(on, role = Role.Tab) { onSelect(g) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    g.label, color = if (on) Contrast.ensure(t.accent, tint.compositeOver(t.bg)) else chipTextColor(t, false), fontSize = 14.5.sp,
+                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
                 )
             }
         }
     }
-    if (selected is SeatPreset.Rows) {
-        val letters = remember(layout) {
-            if (layout == null) ('A'..'Z').toList()
-            else layout.rows.mapNotNull { SeatSelection.rowLabel(it)?.singleOrNull() }.distinct().sorted()
-        }
-        RowRangePicker(
-            selected.from.firstOrNull() ?: 'A', selected.to.firstOrNull() ?: 'Z', { a, b -> SeatPreset.Rows("$a", "$b").let { picked = it; vm.applyPreset(it) } },
-            Modifier.padding(start = SidePad, end = SidePad, bottom = 15.dp).testTag("rows-picker"), letters,
-        )
-    }
+}
+
+/** The one panel under the switch: hairline card, 12 dp inside. */
+@Composable
+private fun PresetPanel(content: @Composable () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    val shape = RoundedCornerShape(18.dp)
+    Box(
+        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 15.dp).testTag("preset-panel")
+            .background(t.text.copy(alpha = 0.03f), shape).border(1.dp, t.accent.copy(alpha = 0.12f), shape).padding(12.dp),
+    ) { content() }
 }
 
 @Composable

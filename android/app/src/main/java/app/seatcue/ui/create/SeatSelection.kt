@@ -20,7 +20,8 @@ sealed interface SeatPreset {
 
 /**
  * The pure functions behind a drag, a row tap and the shortcut chips (design 5.4.1). Every result is a set of seat ids; a gap
- * (aisle) entry is never part of one. Areas count every seat of the area whatever its status: a booked seat may be free tomorrow.
+ * (aisle) entry is never part of one. Areas count every seat of the area whatever its booked status (a booked seat may be free tomorrow);
+ * wheelchair seats are in the area presets only when [includeAccessible] says so, whereas a drag or a row tap always takes them (the user's own choice).
  */
 object SeatSelection {
     /** The rows' fallback range for the Rows chip when the layout offers none to suggest. */
@@ -42,26 +43,27 @@ object SeatSelection {
         layout.rows.getOrNull(rowIndex)?.seats?.filter { !it.isGap }?.mapTo(LinkedHashSet()) { it.id } ?: emptySet()
 
     /** The seats the matcher's `centre` rule favours (the middle half of each row's seat span), booked or not. */
-    fun presetCentre(layout: SeatLayout): Set<String> = areaOfFlags(layout, null, centre = true, category = null)
+    fun presetCentre(layout: SeatLayout, includeAccessible: Boolean): Set<String> = areaOfFlags(layout, null, centre = true, category = null, includeAccessible)
 
     /** All seats of the rows from [from] to [to], resolved by position in the layout (either order); nothing if a bound is not a row. */
-    fun presetRows(layout: SeatLayout, from: String, to: String): Set<String> = areaOfFlags(layout, RowRange(from, to), centre = false, category = null)
+    fun presetRows(layout: SeatLayout, from: String, to: String, includeAccessible: Boolean): Set<String> =
+        areaOfFlags(layout, RowRange(from, to), centre = false, category = null, includeAccessible)
 
     /** The area a no-map pick (the preference flags) stands for on [layout]: the matcher's own AND of rows, centre and category text. */
-    fun areaOfFlags(layout: SeatLayout, rows: RowRange?, centre: Boolean, category: String?): Set<String> =
-        areaOf(layout, SeatPreference(1, false, rows, centre, category, null, true, includeAccessible = true))
+    fun areaOfFlags(layout: SeatLayout, rows: RowRange?, centre: Boolean, category: String?, includeAccessible: Boolean): Set<String> =
+        areaOf(layout, SeatPreference(1, false, rows, centre, category, null, true, includeAccessible = includeAccessible))
 
     /** All seats of the category the legend calls [category]. */
-    fun presetCategory(layout: SeatLayout, category: String): Set<String> =
+    fun presetCategory(layout: SeatLayout, category: String, includeAccessible: Boolean): Set<String> =
         layout.rows.flatMapTo(LinkedHashSet()) { r ->
-            r.seats.filter { !it.isGap && categoryName(layout, it).equals(category, ignoreCase = true) }.map { it.id }
+            r.seats.filter { !it.isGap && (includeAccessible || !it.accessible) && categoryName(layout, it).equals(category, ignoreCase = true) }.map { it.id }
         }
 
     /** The area of [p] on [layout]; Any seat is no area. */
-    fun area(layout: SeatLayout, p: SeatPreset): Set<String> = when (p) {
-        SeatPreset.Centre -> presetCentre(layout)
-        is SeatPreset.Rows -> presetRows(layout, p.from, p.to)
-        is SeatPreset.Category -> presetCategory(layout, p.name)
+    fun area(layout: SeatLayout, p: SeatPreset, includeAccessible: Boolean): Set<String> = when (p) {
+        SeatPreset.Centre -> presetCentre(layout, includeAccessible)
+        is SeatPreset.Rows -> presetRows(layout, p.from, p.to, includeAccessible)
+        is SeatPreset.Category -> presetCategory(layout, p.name, includeAccessible)
         SeatPreset.AnySeat -> emptySet()
     }
 
@@ -69,13 +71,26 @@ object SeatSelection {
      * The chip a hand-made marked set amounts to when it is not a chip's own area: whole rows next to each other read as "Rows X–Y".
      * Null when [marked] is not exactly those rows.
      */
-    fun rowsMarked(layout: SeatLayout, marked: Set<String>): SeatPreset.Rows? {
+    fun rowsMarked(layout: SeatLayout, marked: Set<String>, includeAccessible: Boolean): SeatPreset.Rows? {
         if (marked.isEmpty()) return null
         val touched = layout.rows.indices.filter { r -> layout.rows[r].seats.any { !it.isGap && it.id in marked } }
         if (touched.isEmpty()) return null
         val from = layout.rows[touched.first()].name; val to = layout.rows[touched.last()].name
-        return SeatPreset.Rows(from, to).takeIf { presetRows(layout, from, to) == marked }
+        return SeatPreset.Rows(from, to).takeIf { presetRows(layout, from, to, includeAccessible) == marked }
     }
+
+    /** A category the hall offers: its raw legend [name] and how many seats its preset marks. */
+    data class CategoryChip(val name: String, val seats: Int)
+
+    /** The hall's categories in the order its rows first use them (not the legend's), each with the seats its preset marks; none for a category without seats or a "-". */
+    fun categoryChips(layout: SeatLayout, includeAccessible: Boolean): List<CategoryChip> {
+        val names = layout.rows.flatMap { r -> r.seats.filter { !it.isGap }.map { categoryName(layout, it) } }.distinct()
+        return names.filter { it.isNotBlank() && it.trim() != "-" }.map { CategoryChip(it, presetCategory(layout, it, includeAccessible).size) }
+    }
+
+    /** The letters the row range slider can reach: the layout's single-letter rows, sorted; A to Z without a layout. */
+    fun rowLetters(layout: SeatLayout?): List<Char> =
+        if (layout == null) ('A'..'Z').toList() else layout.rows.mapNotNull { rowLabel(it)?.singleOrNull() }.distinct().sorted()
 
     /** Seat ids in reading order: by row letters, then by seat number (G2 before G10). */
     val readingOrder: Comparator<String> = compareBy({ it.takeWhile { c -> !c.isDigit() } }, { it.dropWhile { c -> !c.isDigit() }.toIntOrNull() ?: 0 })
@@ -101,10 +116,7 @@ object SeatSelection {
     fun chips(layout: SeatLayout?): List<SeatPreset> = buildList {
         add(SeatPreset.Centre)
         add(suggestedRows(layout))
-        if (layout != null) {
-            val present = layout.rows.flatMap { r -> r.seats.filter { !it.isGap }.map { categoryName(layout, it) } }.toSet()
-            layout.categoryNames.values.distinct().filter { it in present && it.isNotBlank() && it.trim() != "-" }.forEach { add(SeatPreset.Category(it)) }
-        }
+        if (layout != null) categoryChips(layout, includeAccessible = true).forEach { add(SeatPreset.Category(it.name)) }
         add(SeatPreset.AnySeat)
     }
 
@@ -139,9 +151,12 @@ object SeatSelection {
         SeatPreset.AnySeat -> "Any seat"
     }
 
-    /** The matcher's own geometry (centre, rows) applied to a copy of [layout] in which every seat is free, so booked seats count too. */
+    /**
+     * The matcher's own geometry (centre, rows) applied to a copy of [layout] in which every seat is free, so booked seats count too; wheelchair seats
+     * stay wheelchair seats, so the matcher's own `includeAccessible` rule decides about them.
+     */
     private fun areaOf(layout: SeatLayout, pref: SeatPreference): Set<String> {
-        val allFree = layout.copy(rows = layout.rows.map { r -> r.copy(seats = r.seats.map { if (it.isGap) it else it.copy(status = '1') }) })
+        val allFree = layout.copy(rows = layout.rows.map { r -> r.copy(seats = r.seats.map { if (it.isGap || it.accessible) it else it.copy(status = '1') }) })
         return SeatMatcher.candidates(allFree, pref).mapTo(LinkedHashSet()) { it.id }
     }
 

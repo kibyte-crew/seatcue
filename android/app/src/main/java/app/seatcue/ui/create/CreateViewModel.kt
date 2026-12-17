@@ -161,10 +161,11 @@ fun CreateState.selectedPreset(): SeatPreset? {
     }
     val marked = d.pickedSeatIds
     if (marked.isEmpty()) return SeatPreset.AnySeat
-    presetChosen?.takeIf { SeatSelection.area(layout, it) == marked }?.let { return it }
-    if (SeatSelection.presetCentre(layout) == marked) return SeatPreset.Centre
-    SeatSelection.chips(layout).filterIsInstance<SeatPreset.Category>().firstOrNull { SeatSelection.presetCategory(layout, it.name) == marked }?.let { return it }
-    return SeatSelection.rowsMarked(layout, marked)
+    val all = d.includeAccessible
+    presetChosen?.takeIf { SeatSelection.area(layout, it, all) == marked }?.let { return it }
+    if (SeatSelection.presetCentre(layout, all) == marked) return SeatPreset.Centre
+    SeatSelection.chips(layout).filterIsInstance<SeatPreset.Category>().firstOrNull { SeatSelection.presetCategory(layout, it.name, all) == marked }?.let { return it }
+    return SeatSelection.rowsMarked(layout, marked, all)
 }
 
 /** [checked] of [total] theatre-dates were looked at. */
@@ -592,14 +593,24 @@ class CreateViewModel(
         val s = copy(layout = layout, layoutLoading = false, layoutFailed = layout == null)
         val d = draft
         if (layout == null || (!d.centre && d.rows == null && d.category == null)) return s
-        val area = SeatSelection.areaOfFlags(layout, d.rows, d.centre, d.category)
+        val area = SeatSelection.areaOfFlags(layout, d.rows, d.centre, d.category, d.includeAccessible)
         return s.copy(draft = d.withMarks(area))
     }
 
     /** Seats needed: 1-6, however many seats are marked. Once touched it stays where the user put it. */
     fun setSeatsNeeded(n: Int) = editDraft { it.copy(seatsNeeded = n.coerceIn(1, 6), neededTouched = true) }
     fun toggleTogether() = editDraft { it.copy(together = !it.together) }
-    fun setIncludeAccessible(on: Boolean) = editDraft { it.copy(includeAccessible = on) }
+    /**
+     * "Include wheelchair-accessible seats": what Centre, Rows and Category build the marked set from, and whether "Any seat" takes them. A preset that is lit on
+     * the map is marked again with the new setting, so the chip stays the marked area; marks made by hand are left as they are (a marked seat always counts).
+     */
+    fun setIncludeAccessible(on: Boolean) = _state.update { s ->
+        val d = s.draft.copy(includeAccessible = on)
+        val layout = s.layout
+        val lit = if (layout != null && d.fixedShow != null && on != s.draft.includeAccessible) s.selectedPreset() else null
+        if (layout == null || lit == null || lit == SeatPreset.AnySeat) s.copy(draft = d)
+        else s.copy(draft = d.withMarks(SeatSelection.area(layout, lit, on)), presetChosen = lit)
+    }
     fun setWatchSeats(on: Boolean) = editDraft { it.copy(watchSeats = on) }
 
     /**
@@ -638,7 +649,7 @@ class CreateViewModel(
         val d = s.draft
         val layout = s.layout
         if (layout != null && d.fixedShow != null) {
-            s.copy(draft = d.withMarks(SeatSelection.area(layout, p)), presetChosen = p.takeIf { it != SeatPreset.AnySeat })
+            s.copy(draft = d.withMarks(SeatSelection.area(layout, p, d.includeAccessible)), presetChosen = p.takeIf { it != SeatPreset.AnySeat })
         } else {
             val clear = d.copy(centre = false, rows = null, pickedSeatIds = emptySet())
             s.copy(draft = when (p) {

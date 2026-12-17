@@ -46,7 +46,8 @@ fun rowZone(layout: SeatLayout, row: String): RowZone {
  *  - `category`: the legend name of the seat's category letter (the letter itself if the legend lacks it) contains
  *    the text, case-insensitive. A blank text is no constraint.
  *  - `pickedSeatIds` (when non-null) replaces `rows`, `centre` and `category`: candidates are the free seats among
- *    the picked ones, in any row.
+ *    the picked ones, in any row. A picked wheelchair seat counts whatever `includeAccessible` says (the user chose it; the option only
+ *    matters for what is not picked: the area presets that build the picked set, and "any seat").
  *
  * Choice ([match]): `together` needs [SeatPreference.count] candidates in adjacent columns of one row; otherwise any
  * [SeatPreference.count] candidates. Each option (the group, or a single seat when not together) is ranked by
@@ -124,7 +125,7 @@ object SeatMatcher {
             val width = last - first + 1
             val candidate = BooleanArray(seats.size) { c ->
                 val seat = seats[c]
-                seat.available && (pref.includeAccessible || !seat.accessible) && when {
+                seat.available && (pref.includeAccessible || !seat.accessible || (picked != null && seat.id in picked)) && when {
                     picked != null -> seat.id in picked
                     centreOnly && !inMiddleHalf(c - first, width) -> false
                     category != null -> categoryName(layout, seat).contains(category, ignoreCase = true)

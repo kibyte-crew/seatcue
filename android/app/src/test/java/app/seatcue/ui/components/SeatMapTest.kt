@@ -100,6 +100,15 @@ class SeatMapTest {
         assertEquals("B3", tapped?.id)
     }
 
+    @Test fun theActionAnnouncedToTalkBackSaysWatchOrStopWatching() {
+        show(marked = setOf("B3", "A1"), onSeat = {})
+        fun label(desc: String) = rule.onNodeWithContentDescription(desc).fetchSemanticsNode().config[SemanticsActions.OnClick].label
+        assertEquals("Watch B2", label("B2 free"))
+        assertEquals("Watch B4", label("B4 free"))
+        assertEquals("Stop watching A1", label("A1 wanted"))
+        assertEquals("Stop watching B3", label("B3 booked and wanted"))
+    }
+
     @Test fun tapOnAMarkedBookedSeatReportsItToo() {
         var tapped: Seat? = null
         show(marked = setOf("B3"), onSeat = { tapped = it })

@@ -584,6 +584,55 @@ class CreateViewModelTest {
         assertTrue(vm.marked.isEmpty())
     }
 
+    /** GOLD row A (wheelchair seats A3 and A6) and PLATINUM row B (wheelchair seat B3). */
+    private fun chairHall(): SeatLayout {
+        fun row(name: String, cat: String, vararg st: Char) = app.seatcue.core.model.SeatRow(name, name, cat, st.mapIndexed { i, c -> app.seatcue.core.model.Seat(name, i + 1, i + 1, cat, c) })
+        return SeatLayout(mapOf("A" to "GOLD", "B" to "PLATINUM"), listOf(row("A", "A", '1', '1', '7', '1', '1', '8', '1', '1'), row("B", "B", '1', '1', '7', '1')))
+    }
+
+    @Test fun presetsSkipAccessibleUnlessToggled() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats(FakeBackend().apply { layout = chairHall() })
+        val l = vm.state.value.layout!!
+        val chairs = setOf("A3", "A6", "B3")
+        vm.applyPreset(SeatPreset.Rows("A", "B"))
+        assertEquals("by default the wheelchair seats stay out of what a preset marks", SeatSelection.presetRows(l, "A", "B", false), vm.marked)
+        assertTrue(vm.marked.none { it in chairs })
+        assertEquals(SeatPreset.Rows("A", "B"), vm.selectedPreset())
+        vm.setIncludeAccessible(true)
+        assertEquals("the option moves the lit preset's marks with it, so the chip stays lit", SeatSelection.presetRows(l, "A", "B", true), vm.marked)
+        assertTrue(vm.marked.containsAll(chairs)); assertEquals(SeatPreset.Rows("A", "B"), vm.selectedPreset())
+        vm.applyPreset(SeatPreset.Category("PLATINUM"))
+        assertEquals(setOf("B1", "B2", "B3", "B4"), vm.marked)
+        vm.setIncludeAccessible(false)
+        assertEquals(setOf("B1", "B2", "B4"), vm.marked); assertEquals(SeatPreset.Category("PLATINUM"), vm.selectedPreset())
+        vm.applyPreset(SeatPreset.Centre)
+        assertTrue(vm.marked.none { it in chairs })
+    }
+
+    @Test fun theOptionLeavesHandMadeMarksAlone() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats(FakeBackend().apply { layout = chairHall() })
+        vm.toggleSeat("A3"); vm.toggleSeat("A1")          // A3 is a wheelchair seat
+        assertEquals(setOf("A1", "A3"), vm.marked)
+        vm.setIncludeAccessible(true); vm.setIncludeAccessible(false)
+        assertEquals(setOf("A1", "A3"), vm.marked)
+        assertEquals("the marked wheelchair seat is in the alert with the option off", setOf("A1", "A3"), vm.pref().pickedSeatIds)
+        assertFalse(vm.pref().includeAccessible)
+        vm.applyPreset(SeatPreset.AnySeat)
+        assertNull(vm.pref().pickedSeatIds); assertFalse("Any seat takes wheelchair seats only when asked to", vm.pref().includeAccessible)
+        vm.setIncludeAccessible(true)
+        assertTrue(vm.pref().includeAccessible)
+    }
+
+    @Test fun theStepperCapAndTheAreaWordingCountMarkedWheelchairSeats() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats(FakeBackend().apply { layout = chairHall() })
+        vm.toggleSeat("A3"); vm.toggleSeat("A6"); vm.toggleSeat("B3")
+        assertEquals(3, vm.draft.maxSeatsNeeded)
+        vm.setSeatsNeeded(3)
+        assertEquals("every marked seat counts for the matcher, wheelchair or not, so N of 3 is meetable", 3, vm.pref().count)
+        val matcher = app.seatcue.core.match.SeatMatcher.candidates(vm.state.value.layout!!, vm.pref()).map { it.id }.toSet()
+        assertEquals(vm.marked, matcher)
+    }
+
     @Test fun neededFollowsMarksUntilTouched() = runTest(UnconfinedTestDispatcher()) {
         val vm = onSeats()
         assertEquals(2, vm.draft.seatsNeeded)
@@ -667,13 +716,13 @@ class CreateViewModelTest {
         val l = b.layout
         vm.toggleSeat("A1")
         vm.applyPreset(SeatPreset.Centre)
-        assertEquals(SeatSelection.presetCentre(l), vm.marked)
+        assertEquals(SeatSelection.presetCentre(l, true), vm.marked)
         assertTrue("A1 is not in the centre, so it was replaced", "A1" !in vm.marked)
         assertFalse(vm.draft.centre); assertNull(vm.draft.rows); assertNull(vm.draft.category)   // the area is the marked set, no flags
         vm.applyPreset(SeatPreset.Rows("G", "K"))
-        assertEquals(SeatSelection.presetRows(l, "G", "K"), vm.marked)
+        assertEquals(SeatSelection.presetRows(l, "G", "K", true), vm.marked)
         vm.applyPreset(SeatPreset.Category("PLATINUM"))
-        assertEquals(SeatSelection.presetCategory(l, "PLATINUM"), vm.marked)
+        assertEquals(SeatSelection.presetCategory(l, "PLATINUM", true), vm.marked)
         assertEquals(6, vm.draft.seatsNeeded)
         vm.applyPreset(SeatPreset.AnySeat)
         assertTrue("Any seat clears", vm.marked.isEmpty())
@@ -763,7 +812,7 @@ class CreateViewModelTest {
         vm.applyPreset(SeatPreset.Rows("G", "K"))           // picked while "Any matching show"
         vm.chooseShow(show("A", "20251213", "S1"))
         vm.next(); vm.next(); vm.next()
-        assertEquals(SeatSelection.presetRows(b.layout, "G", "K"), vm.marked)
+        assertEquals(SeatSelection.presetRows(b.layout, "G", "K", true), vm.marked)
         assertNull("the flag is now the marked area", vm.draft.rows)
         assertEquals(SeatPreset.Rows("G", "K"), vm.selectedPreset())
     }

@@ -104,7 +104,7 @@ object ReviewSentence {
                 out += Seg("${seats.count} ${if (seats.count == 1) "seat" else "seats"}" + if (seats.together && seats.count > 1) " together" else "", true)
                 if (seats.centre) { out += Seg(" in the "); out += Seg("centre", true) }
                 seats.rows?.let { out += Seg(" "); out += Seg(if (it.from == it.to) "in row ${it.from}" else "in rows ${it.from}–${it.to}", true) }
-                seats.category?.takeIf { it.isNotBlank() }?.let { out += Seg(" "); out += Seg("in ${it.trim()}", true) }
+                seats.category?.takeIf { it.isNotBlank() }?.let { out += Seg(" "); out += Seg("in ${SeatSelection.categoryLabel(it)}", true) }
             }
             out += Seg(" open for "); out += Seg(spec.movieTitle, true)
         }

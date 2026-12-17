@@ -72,9 +72,12 @@ private fun SeatCueTokens.soft(bg: Color) = Contrast.ensure(if (isDark) Color(0x
 internal fun chipTextColor(t: SeatCueTokens, selected: Boolean): Color =
     if (selected) t.primaryStops.fold(t.onPrimary) { c, stop -> Contrast.ensure(c, stop.compositeOver(t.bg)) } else t.soft(t.bg)
 
-/** Pill chip: one line, fixed 39 dp height, ellipsis. An empty [text] (logo-only chip) keeps the same padding; [accessibleName] is what screen readers say. Selected = primary gradient with bold on-accent text. */
+/** Pill chip: one line, fixed 39 dp height, ellipsis. An empty [text] (logo-only chip) keeps the same padding; [accessibleName] is what screen readers say; [trailing] sits after the text (a count). Selected = primary gradient with bold on-accent text. */
 @Composable
-fun MockChip(text: String, selected: Boolean, onClick: () -> Unit, leading: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, accessibleName: String? = null) {
+fun MockChip(
+    text: String, selected: Boolean, onClick: () -> Unit, leading: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, accessibleName: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     val t = LocalSeatCueTokens.current
     val color = chipTextColor(t, selected)
     Row(
@@ -87,6 +90,7 @@ fun MockChip(text: String, selected: Boolean, onClick: () -> Unit, leading: (@Co
     ) {
         leading?.invoke()
         if (text.isNotEmpty()) Text(text, color = color, fontSize = 14.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        trailing?.invoke()
     }
 }
 

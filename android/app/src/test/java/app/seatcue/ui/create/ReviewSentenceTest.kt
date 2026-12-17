@@ -120,6 +120,14 @@ class ReviewSentenceTest {
         assertTrue("seats sort by row then number", marked(3, setOf("G10", "G9", "A2"), together = false).contains("seats A2, G9, G10"))
     }
 
+    @Test fun reviewShowsTheCategoryInDisplayCase() {
+        fun s(c: String) = ReviewSentence.build(spec(SeatPreference(2, false, null, false, c, null, true), format = null, languages = emptySet(), windows = emptyList(), dates = listOf("20251213")), names)
+        assertTrue(s("PLATINUM"), s("PLATINUM").contains("2 seats in Platinum open for"))
+        assertTrue(s("DIRECTOR CHOICE").contains("in Director Choice open for"))
+        assertTrue(s("Recliner").contains("in Recliner open for"))
+        assertTrue(s("RE").contains("in RE open for"))
+    }
+
     @Test fun dateLabels() {
         val release = LocalDate.of(2025, 12, 12)   // a Friday
         assertEquals("Premiere", dateLabel(LocalDate.of(2025, 12, 11), release))

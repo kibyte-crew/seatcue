@@ -413,12 +413,26 @@ class SeatMatcherTest {
         assertEquals(listOf("A2", "A3"), match(layout(row("A", "xooxxx")), p))
     }
 
-    @Test fun markedAccessibleSeatNeedsTheWheelchairOption() {
-        // Pinned as found: a marked wheelchair seat (status 7/8) is skipped unless "Include wheelchair-accessible seats" is on, however explicitly it was marked.
-        val l = layout(statusRow("A", '7', '1'))
-        assertNull(match(l, SeatPreference(1, false, null, false, null, setOf("A1"), true, includeAccessible = false)))
-        assertEquals(listOf("A1"), match(l, SeatPreference(1, false, null, false, null, setOf("A1"), true, includeAccessible = true)))
-        assertEquals(listOf("A2"), match(l, SeatPreference(1, false, null, false, null, setOf("A1", "A2"), true, includeAccessible = false)))
+    @Test fun markedAccessibleSeatAlwaysCounts() {
+        // Owner rule (5.4.1): a seat in the marked set always counts, however it got there; the wheelchair option only decides what the presets build
+        // and whether "Any seat" may take wheelchair seats.
+        val l = layout(statusRow("A", '7', '1', '8'))
+        fun marked(count: Int, vararg ids: String, include: Boolean = false) = SeatPreference(count, false, null, false, null, ids.toSet(), true, includeAccessible = include)
+        assertEquals(listOf("A1"), match(l, marked(1, "A1")))
+        assertEquals(listOf("A1"), match(l, marked(1, "A1", include = true)))
+        assertEquals("a marked wheelchair seat counts next to a plain one", listOf("A1", "A2"), match(l, marked(2, "A1", "A2")))
+        assertEquals(listOf("A1", "A2"), ids(SeatMatcher.candidates(l, marked(1, "A1", "A2"))))
+        assertEquals("a wheelchair seat that is not marked stays out", listOf("A2"), ids(SeatMatcher.candidates(l, marked(1, "A2"))))
+        assertNull("both marked seats are needed and one is a wheelchair seat that is booked", match(layout(statusRow("A", '2', '1')), marked(2, "A1", "A2")))
+    }
+
+    @Test fun anySeatMatchesAccessibleOnlyWhenToggled() {
+        val onlyChairs = layout(statusRow("A", '7', '8'))
+        assertNull(match(onlyChairs, SeatPreference(1, false, null, false, null, null, true, includeAccessible = false)))
+        assertEquals(listOf("A1"), match(onlyChairs, SeatPreference(1, false, null, false, null, null, true, includeAccessible = true)))
+        val mixed = layout(statusRow("A", '7', '1', '8'))
+        assertEquals(listOf("A2"), match(mixed, SeatPreference(1, false, null, false, null, null, true, includeAccessible = false)))
+        assertEquals(listOf("A1", "A2", "A3"), ids(SeatMatcher.candidates(mixed, SeatPreference(1, false, null, false, null, null, true, includeAccessible = true))))
     }
 
     @Test fun newlyFreedSeatFormingGroupNotifies() {

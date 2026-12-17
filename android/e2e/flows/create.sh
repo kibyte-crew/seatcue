@@ -185,6 +185,13 @@ a=near(0.30,0.35); b=near(0.62,0.60); print(*a,*b)')
     [ "$(seatinfo | jf 'd["chips"].get("chip-centre")')" = True ] || { echo "FLOW STATE WRONG: the Centre chip is not lit after switching to $1 $2" >&2; exit 1; }
     SHOT=$("$A" shot "$3")
     eval "PX_$1_$2=\"\$(pixel \"\$SHOT\" $WXY)\""
+    # each switch must show: this shot against the one before it (the first has nothing of its own to be compared with; the pairs below cover it)
+    eval "NOW_PX=\$PX_$1_$2"
+    if [ -n "${PREV_PX:-}" ]; then
+      DP=$(dist "$PREV_PX" "$NOW_PX")
+      [ "$DP" -ge 24 ] || { echo "FLOW STATE WRONG: switching to $1 $2 changed nothing on screen (marked-seat pixel $PREV_PX -> $NOW_PX, difference $DP < 24)" >&2; exit 1; }
+    fi
+    PREV_PX=$NOW_PX
   done
   for PAIR in "BOREALIS_DARK BOREALIS_LIGHT 60 the mode" "FROST_DARK FROST_LIGHT 60 the mode" "BOREALIS_DARK FROST_DARK 24 the theme" "BOREALIS_LIGHT FROST_LIGHT 24 the theme"; do
     set -- $PAIR

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -683,6 +684,8 @@ class CreateScreenTest {
         return vm
     }
 
+    private fun segment(tag: String) = tap(tag)
+
     @Test fun seatsStepWithoutAShowHasTheControlsAndNoMap() {
         seatsScreen(fixedShow = false)
         compose.onNodeWithTag("step-title").assertTextEquals("Seats")
@@ -691,69 +694,155 @@ class CreateScreenTest {
         compose.onNodeWithText("Seats needed").assertExists()
         compose.onNodeWithText("Together").assertExists()
         compose.onNodeWithTag("seats-needed").assertTextEquals("2")
-        compose.onNodeWithTag("chip-centre").assertExists(); compose.onNodeWithTag("chip-rows").assertExists(); compose.onNodeWithTag("chip-any").assertIsSelected()
+        compose.onNodeWithTag("chip-centre").assertExists(); compose.onNodeWithTag("chip-any").assertIsSelected()
         compose.onAllNodesWithTag("rows-from").assertCountEquals(0)   // the letter picker replaces the text fields
     }
 
-    @Test fun rowsChipWithoutAMapSetsAndShowsTheRange() {
-        val vm = seatsScreen(fixedShow = false)
-        tap("chip-rows")
-        compose.onNodeWithTag("chip-rows").assertIsSelected()
-        compose.onNodeWithTag("rows-picker").assertExists()
-        assertEquals(RowRange("G", "K"), vm.state.value.draft.rows)
-        compose.onNodeWithTag("chip-rows").assertTextContains("Rows G–K")
-        tap("chip-centre")
+    @Test fun presetsShowThreeSegments() {
+        seatsScreen(fixedShow = true)
+        val tags = listOf("segment-area", "segment-rows", "segment-category")
+        tags.forEach { compose.onNodeWithTag(it).assertExists() }
+        assertEquals(listOf("Area", "Rows", "Category"), tags.map { t -> compose.onNodeWithTag(t).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("") })
+        val lefts = tags.map { compose.onNodeWithTag(it).getUnclippedBoundsInRoot().left }
+        assertEquals("in that order, side by side", lefts.sorted(), lefts)
+        compose.onNodeWithTag("segment-area").assertIsSelected(); compose.onNodeWithTag("segment-rows").assertIsNotSelected(); compose.onNodeWithTag("segment-category").assertIsNotSelected()
+        // only the Area panel is showing: Centre and Any seat, no Rows slider and no categories
+        compose.onNodeWithTag("chip-centre").assertExists(); compose.onNodeWithTag("chip-any").assertExists()
         compose.onAllNodesWithTag("rows-picker").assertCountEquals(0)
-        assertTrue(vm.state.value.draft.centre); assertEquals(null, vm.state.value.draft.rows)
-        tap("chip-any")
-        compose.onNodeWithTag("chip-any").assertIsSelected()
+        compose.onAllNodesWithTag("chip-category-PLATINUM").assertCountEquals(0)
     }
 
-    @Test fun seatsStepWithAMapShowsItsLegendAndChips() {
+    @Test fun segmentOpensOnSelectedPresetGroup() {
+        val vm = seatsScreen(fixedShow = true)
+        compose.onNodeWithTag("segment-area").assertIsSelected()   // nothing selected: Area
+        for ((preset, tag) in listOf(
+            SeatPreset.Rows("H", "J") to "segment-rows", SeatPreset.Category("GOLD") to "segment-category", SeatPreset.Centre to "segment-area", SeatPreset.AnySeat to "segment-area",
+        )) {
+            vm.applyPreset(preset)
+            vm.back(); compose.waitForIdle(); vm.next(); compose.waitForIdle()           // leave the step and come back: the switch opens afresh
+            compose.onNodeWithTag(tag).assertIsSelected()
+            assertEquals(preset, vm.selectedPreset())
+        }
+        compose.onNodeWithTag("segment-area").assertIsSelected()
+    }
+
+    @Test fun switchingSegmentKeepsMarks() {
+        val vm = seatsScreen(fixedShow = true)
+        val layout = vm.state.value.layout!!
+        tap("chip-centre")
+        val marks = vm.state.value.draft.pickedSeatIds
+        assertEquals(SeatSelection.presetCentre(layout, false), marks)
+        for (tag in listOf("segment-rows", "segment-category", "segment-rows", "segment-area")) {
+            segment(tag)
+            assertEquals("$tag only changes the panel", marks, vm.state.value.draft.pickedSeatIds)
+            assertEquals(SeatPreset.Centre, vm.selectedPreset())
+        }
+        compose.onNodeWithTag("chip-centre").assertIsSelected()
+        // the same without a preset: hand-marked seats stay marked, whatever panel is open
+        vm.applyPreset(SeatPreset.AnySeat); vm.toggleSeat("G10"); compose.waitForIdle()
+        segment("segment-category"); segment("segment-rows")
+        assertEquals(setOf("G10"), vm.state.value.draft.pickedSeatIds)
+    }
+
+    @Test fun categorySegmentHiddenWithoutLayout() {
+        seatsScreen(fixedShow = false)
+        compose.onNodeWithTag("segment-area").assertExists(); compose.onNodeWithTag("segment-rows").assertExists()
+        compose.onAllNodesWithTag("segment-category").assertCountEquals(0)
+    }
+
+    @Test fun categorySegmentHiddenWhenTheLayoutFailedToLoad() {
+        val vm = setScreen(FakeBackend().apply { failLayout = true })
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT); vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next(); compose.waitForIdle()
+        assertTrue(vm.state.value.layoutFailed)
+        compose.onAllNodesWithTag("segment-category").assertCountEquals(0)
+        compose.onNodeWithTag("segment-rows").assertExists()
+    }
+
+    @Test fun categoryShowsSeatCountInHallOrder() {
         seatsScreen(fixedShow = true)
-        compose.onNodeWithTag("seat-map").assertExists()
-        compose.onNodeWithText("free").assertExists(); compose.onNodeWithText("booked").assertExists(); compose.onNodeWithText("wanted").assertExists()
-        compose.onNodeWithTag("chip-category-PLATINUM").assertExists(); compose.onNodeWithTag("chip-category-GOLD").assertExists()
-        compose.onNodeWithTag("chip-category-DIRECTOR CHOICE").assertExists()
-        compose.onAllNodesWithText("S").assertCountEquals(2)   // row S, a letter on each side; the layout's own names, not its row codes
+        segment("segment-category")
+        val tags = listOf("chip-category-PLATINUM", "chip-category-GOLD", "chip-category-DIRECTOR CHOICE")
+        tags.forEach { compose.onNodeWithTag(it).assertExists() }
+        val names = tags.map { compose.onNodeWithTag(it).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].joinToString() }
+        assertEquals(listOf("Platinum, 22 seats", "Gold, 594 seats", "Director Choice, 31 seats"), names)
+        val pos = tags.map { compose.onNodeWithTag(it).getUnclippedBoundsInRoot().let { b -> b.top to b.left } }
+        assertEquals("hall order: row by row, left to right", pos.sortedWith(compareBy({ it.first }, { it.second })), pos)
+        compose.onNodeWithTag("chip-category-GOLD").assertTextContains("Gold", substring = true).assertTextContains("594", substring = true)
+        assertTrue("the chip says Platinum, not the legend's PLATINUM", compose.onNodeWithTag("chip-category-PLATINUM").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("").let { "Platinum" in it && "PLATINUM" !in it })
+    }
+
+    @Test fun rowsRangeAppliesPreset() {
+        val vm = seatsScreen(fixedShow = true)
+        val layout = vm.state.value.layout!!
+        segment("segment-rows")
+        compose.onNodeWithTag("rows-picker").assertExists()
+        assertTrue("the panel alone marks nothing", vm.state.value.draft.pickedSeatIds.isEmpty())
+        val handles = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)
+        val letters = SeatSelection.rowLetters(layout)
+        compose.onAllNodes(handles)[0].performSemanticsAction(SemanticsActions.SetProgress) { it(4f) }       // first row: E
+        compose.waitForIdle()
+        val rows = vm.selectedPreset() as SeatPreset.Rows
+        assertEquals(letters[4].toString(), rows.from)
+        assertEquals("live: the marks are the rows already", SeatSelection.presetRows(layout, rows.from, rows.to, false), vm.state.value.draft.pickedSeatIds)
+        compose.onNodeWithTag("segment-rows").assertIsSelected()
+        compose.onAllNodes(handles)[1].performSemanticsAction(SemanticsActions.SetProgress) { it(10f) }      // last row: K
+        compose.waitForIdle()
+        assertEquals(SeatPreset.Rows("E", "K"), vm.selectedPreset())
+        assertEquals(SeatSelection.presetRows(layout, "E", "K", false), vm.state.value.draft.pickedSeatIds)
+        // tapping the title puts the range shown into force without moving a handle
+        vm.applyPreset(SeatPreset.AnySeat); compose.waitForIdle()
+        assertTrue(vm.state.value.draft.pickedSeatIds.isEmpty())
+        compose.onNodeWithContentDescription("Mark rows E – K").performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
+        assertEquals(SeatSelection.presetRows(layout, "E", "K", false), vm.state.value.draft.pickedSeatIds)
+    }
+
+    @Test fun rowsRangeWithoutAMapSetsTheFlagLive() {
+        val vm = seatsScreen(fixedShow = false)
+        segment("segment-rows")
+        assertEquals(null, vm.state.value.draft.rows)
+        val handles = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)
+        compose.onAllNodes(handles)[0].performSemanticsAction(SemanticsActions.SetProgress) { it(2f) }       // A to Z: C
+        compose.waitForIdle()
+        assertEquals(RowRange("C", "K"), vm.state.value.draft.rows)
+        compose.onNodeWithTag("segment-rows").assertIsSelected()
+        segment("segment-area"); compose.onNodeWithTag("chip-any").assertIsNotSelected()   // a Rows flag is in force, so not Any seat
+        assertEquals(RowRange("C", "K"), vm.state.value.draft.rows)
     }
 
     @Test fun chipsReplaceTheMarksAndLightUpWhileTheirAreaIsMarked() {
         val vm = seatsScreen(fixedShow = true)
         val layout = vm.state.value.layout!!
         tap("chip-centre")
-        assertEquals(SeatSelection.presetCentre(layout), vm.state.value.draft.pickedSeatIds)
+        assertEquals(SeatSelection.presetCentre(layout, false), vm.state.value.draft.pickedSeatIds)
         compose.onNodeWithTag("chip-centre").assertIsSelected(); compose.onNodeWithTag("chip-any").assertIsNotSelected()
+        segment("segment-category")
         tap("chip-category-PLATINUM")
-        assertEquals(SeatSelection.presetCategory(layout, "PLATINUM"), vm.state.value.draft.pickedSeatIds)
-        compose.onNodeWithTag("chip-centre").assertIsNotSelected(); compose.onNodeWithTag("chip-category-PLATINUM").assertIsSelected()
+        assertEquals(SeatSelection.presetCategory(layout, "PLATINUM", false), vm.state.value.draft.pickedSeatIds)
+        compose.onNodeWithTag("chip-category-PLATINUM").assertIsSelected(); compose.onNodeWithTag("chip-category-GOLD").assertIsNotSelected()
         tap("chip-category-PLATINUM")   // tapping the lit chip again lets go of it
-        assertTrue(vm.state.value.draft.pickedSeatIds.isEmpty()); compose.onNodeWithTag("chip-any").assertIsSelected()
+        assertTrue(vm.state.value.draft.pickedSeatIds.isEmpty())
+        segment("segment-area"); compose.onNodeWithTag("chip-any").assertIsSelected()
         tap("chip-centre"); tap("chip-any")
         assertTrue(vm.state.value.draft.pickedSeatIds.isEmpty())
     }
 
-    @Test fun rowsChipMarksRowsAndTheLetterPickerMovesTheRange() {
-        val vm = seatsScreen(fixedShow = true)
-        val layout = vm.state.value.layout!!
-        tap("chip-rows")
-        compose.onNodeWithTag("rows-picker").assertExists()
-        val first = vm.state.value.selectedPreset() as SeatPreset.Rows
-        assertEquals(SeatSelection.presetRows(layout, first.from, first.to), vm.state.value.draft.pickedSeatIds)
-        compose.onNodeWithTag("chip-rows").assertIsSelected().assertTextContains(SeatSelection.label(first))
-        vm.applyPreset(SeatPreset.Rows("H", "J")); compose.waitForIdle()
-        compose.onNodeWithTag("chip-rows").assertTextContains("Rows H–J")
+    @Test fun seatsStepWithAMapShowsItsLegendAndLetters() {
+        seatsScreen(fixedShow = true)
+        compose.onNodeWithTag("seat-map").assertExists()
+        compose.onNodeWithText("free").assertExists(); compose.onNodeWithText("booked").assertExists(); compose.onNodeWithText("wanted").assertExists()
+        compose.onAllNodesWithText("S").assertCountEquals(2)   // row S, a letter on each side; the layout's own names, not its row codes
     }
 
     @Test fun seatsNeededFollowsTheMarksThenStaysWhereTheUserLeavesIt() {
         val vm = seatsScreen(fixedShow = true)
         compose.onNodeWithTag("seats-needed").assertTextEquals("2")
-        tap("chip-category-PLATINUM")
+        segment("segment-category"); tap("chip-category-PLATINUM")
         compose.onNodeWithTag("seats-needed").assertTextEquals("6")      // 22 seats marked, N is capped at 6
         compose.onNodeWithTag("seats-plus").assertIsNotEnabled()
         tap("seats-minus"); tap("seats-minus")
         compose.onNodeWithTag("seats-needed").assertTextEquals("4")
-        tap("chip-centre")
+        segment("segment-area"); tap("chip-centre")
         compose.onNodeWithTag("seats-needed").assertTextEquals("4")      // touched: no longer follows
         tap("chip-any")
         compose.onNodeWithTag("seats-needed").assertTextEquals("4")
