@@ -97,6 +97,9 @@ fun SeatCueNav(activity: ComponentActivity) {
             exitTransition = { slideOutHorizontally(SlideSpec) { -it / 4 } },
             popEnterTransition = { slideInHorizontally(SlideSpec) { -it / 4 } },
             popExitTransition = { slideOutHorizontally(SlideSpec) { it } },
+            // Back gesture: the same slide as Back (the library default is a scale-out to 70 % with a fade-in, owner: "worst").
+            predictivePopEnterTransition = { slideInHorizontally(SlideSpec) { -it / 4 } },
+            predictivePopExitTransition = { slideOutHorizontally(SlideSpec) { it } },
         ) {
             homeScreen(nav, graph)
             createScreen(nav, graph)
