@@ -196,6 +196,9 @@ fun CreateState.missingHint(): String? = when (step) {
     else -> null
 }
 
+/** The marks, the lit preset and Seats needed as they were before "Clear". */
+data class ClearedMarks(val marks: Set<String>, val seatsNeeded: Int, val neededTouched: Boolean, val preset: SeatPreset?)
+
 data class CreateState(
     val step: Step = Step.MOVIE,
     val draft: Draft = Draft(),
@@ -210,6 +213,8 @@ data class CreateState(
     val formats: Map<String, TheatreFormats> = emptyMap(),
     val listedShows: List<Show> = emptyList(), val listedLoading: Boolean = false, val listedFailed: Boolean = false,
     val layout: SeatLayout? = null, val layoutLoading: Boolean = false, val layoutFailed: Boolean = false,
+    /** What the last "Clear" took away, for the undo pill; null once undone, dismissed, timed out, or when anything marks a seat again. */
+    val cleared: ClearedMarks? = null,
     /** The chip last tapped on the map, so two chips with the same area (a category that is one row) light the one the user tapped. */
     val presetChosen: SeatPreset? = null,
     val review: ReviewCheck = ReviewCheck.Idle,
@@ -357,12 +362,15 @@ class CreateViewModel(
      */
     private fun editDraft(f: (Draft) -> Draft) = _state.update { s ->
         val d = f(s.draft)
-        if (d.fixedShow == s.draft.fixedShow) s.copy(draft = d)
+        if (d.fixedShow == s.draft.fixedShow) s.withDraft(d)
         else s.copy(
             draft = d.copy(pickedSeatIds = emptySet(), seatsNeeded = if (d.neededTouched) d.seatsNeeded else DEFAULT_SEATS_NEEDED),
-            layout = null, layoutLoading = false, layoutFailed = false, presetChosen = null,
+            layout = null, layoutLoading = false, layoutFailed = false, presetChosen = null, cleared = null,
         )
     }
+
+    /** A new draft; if it marks different seats, the undo of a "Clear" is dropped (it would put back marks the user has since replaced). */
+    private fun CreateState.withDraft(d: Draft) = copy(draft = d, cleared = cleared.takeIf { d.pickedSeatIds == draft.pickedSeatIds })
 
     // ---- City ----
 
@@ -608,8 +616,8 @@ class CreateViewModel(
         val d = s.draft.copy(includeAccessible = on)
         val layout = s.layout
         val lit = if (layout != null && d.fixedShow != null && on != s.draft.includeAccessible) s.selectedPreset() else null
-        if (layout == null || lit == null || lit == SeatPreset.AnySeat) s.copy(draft = d)
-        else s.copy(draft = d.withMarks(SeatSelection.area(layout, lit, on)), presetChosen = lit)
+        if (layout == null || lit == null || lit == SeatPreset.AnySeat) s.withDraft(d)
+        else s.withDraft(d.withMarks(SeatSelection.area(layout, lit, on))).copy(presetChosen = lit)
     }
     fun setWatchSeats(on: Boolean) = editDraft { it.copy(watchSeats = on) }
 
@@ -649,10 +657,10 @@ class CreateViewModel(
         val d = s.draft
         val layout = s.layout
         if (layout != null && d.fixedShow != null) {
-            s.copy(draft = d.withMarks(SeatSelection.area(layout, p, d.includeAccessible)), presetChosen = p.takeIf { it != SeatPreset.AnySeat })
+            s.withDraft(d.withMarks(SeatSelection.area(layout, p, d.includeAccessible))).copy(presetChosen = p.takeIf { it != SeatPreset.AnySeat })
         } else {
             val clear = d.copy(centre = false, rows = null, pickedSeatIds = emptySet())
-            s.copy(draft = when (p) {
+            s.withDraft(when (p) {
                 SeatPreset.Centre -> clear.copy(centre = true)
                 is SeatPreset.Rows -> clear.copy(rows = RowRange(p.from, p.to))
                 is SeatPreset.Category -> clear.copy(category = p.name)
@@ -662,6 +670,31 @@ class CreateViewModel(
     }
 
     fun selectedPreset(): SeatPreset? = _state.value.selectedPreset()
+
+    /**
+     * "Clear": empties the marked set, as Any seat does (Seats needed goes back to its default unless the user touched the stepper), and keeps what was
+     * there for [undoClear]. Nothing happens when nothing is marked.
+     */
+    fun clearMarks() = _state.update { s ->
+        val d = s.draft
+        if (d.pickedSeatIds.isEmpty() || d.fixedShow == null) return@update s
+        s.copy(
+            draft = d.withMarks(emptySet()), presetChosen = null,
+            cleared = ClearedMarks(d.pickedSeatIds, d.seatsNeeded, d.neededTouched, s.presetChosen),
+        )
+    }
+
+    /** Puts back the marks, the lit preset and Seats needed (touched or not) exactly as "Clear" found them. */
+    fun undoClear() = _state.update { s ->
+        val c = s.cleared ?: return@update s
+        s.copy(
+            draft = s.draft.copy(pickedSeatIds = c.marks, seatsNeeded = c.seatsNeeded, neededTouched = c.neededTouched, centre = false, rows = null, category = null),
+            presetChosen = c.preset, cleared = null,
+        )
+    }
+
+    /** The undo pill went away (timed out or closed): the clear stays. */
+    fun dismissUndo() = _state.update { it.copy(cleared = null) }
 
     fun setCategory(category: String?) = editDraft {
         val c = category?.takeIf { c -> c.isNotBlank() }
@@ -684,7 +717,7 @@ class CreateViewModel(
         val s = _state.value
         if (!canLeave(s.step, s.draft)) return false
         val to = Step.entries[s.step.ordinal + 1]
-        _state.update { it.copy(step = to) }
+        _state.update { it.copy(step = to, cleared = null) }
         when (to) {
             Step.SEATS -> loadLayout()
             Step.REVIEW -> runReviewCheck()
@@ -698,7 +731,7 @@ class CreateViewModel(
         val s = _state.value
         if (s.step == Step.MOVIE) return false
         reviewJob?.cancel()
-        _state.update { it.copy(step = Step.entries[s.step.ordinal - 1], review = ReviewCheck.Idle) }
+        _state.update { it.copy(step = Step.entries[s.step.ordinal - 1], review = ReviewCheck.Idle, cleared = null) }
         return true
     }
 

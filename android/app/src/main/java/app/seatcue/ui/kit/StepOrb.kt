@@ -55,7 +55,7 @@ import app.seatcue.ui.theme.SeatCueTokens
 
 enum class StepCtaIcon { Arrow, Check }
 
-private val OrbSize = 56.dp
+internal val OrbSize = 56.dp
 private val RingWidth = 4.dp
 
 /** What the orb disc is made of: the [stops] it is painted with (one = solid) and the [icon] colour drawn on them. */

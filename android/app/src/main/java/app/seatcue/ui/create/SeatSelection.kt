@@ -82,10 +82,10 @@ object SeatSelection {
     /** A category the hall offers: its raw legend [name] and how many seats its preset marks. */
     data class CategoryChip(val name: String, val seats: Int)
 
-    /** The hall's categories in the order its rows first use them (not the legend's), each with the seats its preset marks; none for a category without seats or a "-". */
+    /** The hall's categories in the order its rows first use them (not the legend's), each with the seats its preset marks; none for a "-" or a category with no seats to mark (one made only of wheelchair seats has none while the option is off). */
     fun categoryChips(layout: SeatLayout, includeAccessible: Boolean): List<CategoryChip> {
         val names = layout.rows.flatMap { r -> r.seats.filter { !it.isGap }.map { categoryName(layout, it) } }.distinct()
-        return names.filter { it.isNotBlank() && it.trim() != "-" }.map { CategoryChip(it, presetCategory(layout, it, includeAccessible).size) }
+        return names.filter { it.isNotBlank() && it.trim() != "-" }.map { CategoryChip(it, presetCategory(layout, it, includeAccessible).size) }.filter { it.seats > 0 }
     }
 
     /** The letters the row range slider can reach: the layout's single-letter rows, sorted; A to Z without a layout. */

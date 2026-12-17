@@ -1,6 +1,7 @@
 package app.seatcue.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,12 +30,16 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.core.model.Seat
 import app.seatcue.data.SeatColours
+import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
 
@@ -74,13 +80,20 @@ internal fun ScreenArc(accent: Color, muted: Color) {
     }
 }
 
-/** "free / booked / wanted" under the map (mock: swatches 13.7 x 12.2 dp, 11.4 sp muted text, 12 dp apart). No "matched" item. */
+/**
+ * "free / booked / wanted" under the map (mock: swatches 13.7 x 12.2 dp, 11.4 sp muted text, 12 dp apart). No "matched" item. When the map can be cleared
+ * ([onClear]) and [markedCount] seats are marked, "<N> marked · Clear" follows at the end of the row, an accent text button with a 48 dp touch target; the
+ * row is 48 dp tall whether or not it shows, so the page below does not move when the first seat is marked.
+ */
 @Composable
-internal fun SeatLegend(p: SeatPalette) {
+internal fun SeatLegend(p: SeatPalette, markedCount: Int = 0, onClear: (() -> Unit)? = null) {
     val t = LocalSeatCueTokens.current
     val freeEdge = if (p.highContrast) p.outline else t.accent
     val wantedFill = if (p.highContrast) p.wantedFill else t.accent.copy(alpha = 0.30f)
-    Row(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().then(if (onClear != null) Modifier.heightIn(min = 48.dp) else Modifier.padding(top = 9.dp, bottom = 12.dp)),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+    ) {
         listOf("free", "booked", "wanted").forEach { label ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Canvas(Modifier.size(13.7.dp, 12.2.dp)) {
@@ -94,6 +107,16 @@ internal fun SeatLegend(p: SeatPalette) {
                 }
                 Spacer(Modifier.width(4.6.dp))
                 Text(label, color = t.muted, fontSize = 11.4.sp)
+            }
+        }
+        if (onClear != null && markedCount > 0) {
+            Row(
+                Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClear).padding(horizontal = 6.dp).testTag("clear-marks")
+                    .semantics(mergeDescendants = true) { contentDescription = "Clear $markedCount marked seats" },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("$markedCount marked · ", color = t.muted, fontSize = 11.4.sp, maxLines = 1)
+                Text("Clear", color = Contrast.ensure(t.accent, t.bg), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }

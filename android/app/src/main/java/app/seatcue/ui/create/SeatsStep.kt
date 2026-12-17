@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
@@ -65,7 +67,7 @@ fun SeatsStep(state: CreateState, vm: CreateViewModel) {
         state.layoutLoading -> SkeletonCard(Modifier.padding(horizontal = SidePad).testTag("skeleton"))
         layout != null -> SeatMap(
             layout, marked = d.pickedSeatIds, matched = emptySet(), onSeatTap = { vm.toggleSeat(it.id) }, onRowTap = vm::toggleRow, onPaint = vm::paint,
-            modifier = Modifier.padding(horizontal = MapPad).testTag("seat-map"), reveal = false,
+            modifier = Modifier.padding(horizontal = MapPad).testTag("seat-map"), reveal = false, onClear = vm::clearMarks,
         )
         state.layoutFailed -> Notice("Couldn't load the seat map. The controls below still work.", Modifier.padding(horizontal = SidePad))
     }
@@ -149,27 +151,28 @@ private fun Presets(state: CreateState, vm: CreateViewModel) {
 private fun ChipRow(content: @Composable () -> Unit) =
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) { content() }
 
-/** The mock's switch: one rounded, hairline-bordered box, the chosen segment tinted with accent text. A plain swap, no animation. */
+/**
+ * The mock's switch: one rounded, hairline-bordered 40 dp box, the chosen segment tinted with accent text, and a plain swap with no animation. The touch
+ * targets are a layer of their own, 48 dp tall (the same pattern as the Home banner and the stepper), one selectable group.
+ */
 @Composable
 private fun SegmentedSwitch(groups: List<PresetGroup>, shown: PresetGroup, onSelect: (PresetGroup) -> Unit) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, top = 2.dp, bottom = 9.dp).height(40.dp).clip(shape)
-            .border(1.dp, t.accent.copy(alpha = 0.2f), shape).testTag("preset-segments"),
-    ) {
-        groups.forEach { g ->
-            val on = g == shown
-            val tint = t.accent.copy(alpha = 0.16f)
-            Box(
-                Modifier.weight(1f).fillMaxHeight().testTag(g.tag).then(if (on) Modifier.background(tint) else Modifier)
-                    .selectable(on, role = Role.Tab) { onSelect(g) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    g.label, color = if (on) Contrast.ensure(t.accent, tint.compositeOver(t.bg)) else chipTextColor(t, false), fontSize = 14.5.sp,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
-                )
+    val tint = t.accent.copy(alpha = 0.16f)
+    Box(Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 5.dp).height(48.dp).testTag("preset-segments")) {
+        Row(Modifier.align(Alignment.Center).fillMaxWidth().height(40.dp).clip(shape).border(1.dp, t.accent.copy(alpha = 0.2f), shape)) {
+            groups.forEach { g -> Box(Modifier.weight(1f).fillMaxHeight().then(if (g == shown) Modifier.background(tint) else Modifier)) }
+        }
+        Row(Modifier.fillMaxSize().selectableGroup()) {
+            groups.forEach { g ->
+                val on = g == shown
+                Box(Modifier.weight(1f).fillMaxHeight().testTag(g.tag).selectable(on, role = Role.Tab) { onSelect(g) }, contentAlignment = Alignment.Center) {
+                    Text(
+                        g.label, color = if (on) Contrast.ensure(t.accent, tint.compositeOver(t.bg)) else chipTextColor(t, false), fontSize = 14.5.sp,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
+                    )
+                }
             }
         }
     }

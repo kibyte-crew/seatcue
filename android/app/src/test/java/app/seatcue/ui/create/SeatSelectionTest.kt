@@ -125,6 +125,13 @@ class SeatSelectionTest {
         assertEquals(listOf("GOLD"), SeatSelection.categoryChips(l, true).map { it.name })
     }
 
+    @Test fun categoryWithOnlyWheelchairSeatsIsHiddenWhileTheOptionIsOff() {
+        fun row(name: String, cat: String, vararg st: Char) = SeatRow(name, name, cat, st.mapIndexed { i, c -> Seat(name, i + 1, i + 1, cat, c) })
+        val l = SeatLayout(mapOf("A" to "GOLD", "B" to "WHEELCHAIR BAYS"), listOf(row("A", "A", '1', '1', '2'), row("B", "B", '7', '8')))
+        assertEquals(listOf("GOLD" to 3), SeatSelection.categoryChips(l, includeAccessible = false).map { it.name to it.seats })
+        assertEquals(listOf("GOLD" to 3, "WHEELCHAIR BAYS" to 2), SeatSelection.categoryChips(l, includeAccessible = true).map { it.name to it.seats })
+    }
+
     @Test fun rowLettersAreTheHallsOwn() {
         assertEquals(('A'..'S').toList(), SeatSelection.rowLetters(aluc))
         assertEquals("PVR has no I and no O", "QPNMLKJHGFEDCBA".toList().sorted(), SeatSelection.rowLetters(pvhm))

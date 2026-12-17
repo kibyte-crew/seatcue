@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -21,6 +22,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import app.seatcue.core.bms.Theatre
 import app.seatcue.core.model.RowRange
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -34,6 +37,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click as touchClick
 import app.seatcue.data.Appearance
 import app.seatcue.data.Intervals
 import app.seatcue.data.Motion
@@ -757,6 +762,156 @@ class CreateScreenTest {
         assertTrue(vm.state.value.layoutFailed)
         compose.onAllNodesWithTag("segment-category").assertCountEquals(0)
         compose.onNodeWithTag("segment-rows").assertExists()
+    }
+
+    // ---- Clear the marks, with undo (owner, 5.4.1) ----
+
+    @Test fun clearShownOnlyWhenMarked() {
+        val vm = seatsScreen(fixedShow = true)
+        compose.onAllNodesWithTag("clear-marks").assertCountEquals(0)
+        vm.toggleSeat("G10"); compose.waitForIdle()
+        compose.onNodeWithTag("clear-marks").performScrollTo().assertExists()
+        compose.onNodeWithTag("clear-marks").assertContentDescriptionEquals("Clear 1 marked seats")
+        compose.onNodeWithText("1 marked · ", substring = true).assertExists(); compose.onNodeWithText("Clear").assertExists()
+        vm.paint(setOf("G11", "G12"), true); compose.waitForIdle()
+        compose.onNodeWithTag("clear-marks").assertContentDescriptionEquals("Clear 3 marked seats")
+        vm.paint(vm.state.value.draft.pickedSeatIds, false); compose.waitForIdle()
+        compose.onAllNodesWithTag("clear-marks").assertCountEquals(0)
+        // a map that cannot be cleared has no such button
+        tap("no-seat-watch")
+        compose.onAllNodesWithTag("clear-marks").assertCountEquals(0)
+    }
+
+    @Test fun clearSitsAtTheEndOfTheLegendRowWithA48dpTarget() {
+        val vm = seatsScreen(fixedShow = true)
+        vm.paint((1..5).map { "G$it" }.toSet(), true); compose.waitForIdle()
+        val clear = compose.onNodeWithTag("clear-marks").performScrollTo()
+        val wanted = compose.onNodeWithText("wanted").getUnclippedBoundsInRoot()
+        val free = compose.onNodeWithText("free").getUnclippedBoundsInRoot()
+        val b = clear.getUnclippedBoundsInRoot()
+        assertTrue("after the last legend item (${wanted.right} vs ${b.left})", b.left >= wanted.right)
+        assertTrue("same row: ${free.top}/${free.bottom} vs ${b.top}/${b.bottom}", free.top >= b.top && free.bottom <= b.bottom)
+        assertTrue("48 dp tall: ${b.height}", b.height >= 48.dp)
+        assertTrue(clear.fetchSemanticsNode().touchBoundsInRoot.width / compose.density.density >= 48f)
+    }
+
+    @Test fun clearRowDoesNotMoveThePageWhenTheFirstSeatIsMarked() {
+        val vm = seatsScreen(fixedShow = true)
+        val before = compose.onNodeWithTag("seats-needed").performScrollTo().getUnclippedBoundsInRoot().top
+        vm.toggleSeat("G10"); compose.waitForIdle()
+        assertEquals(before, compose.onNodeWithTag("seats-needed").performScrollTo().getUnclippedBoundsInRoot().top)
+    }
+
+    @Test fun clearThenUndoThroughTheScreen() {
+        val vm = seatsScreen(fixedShow = true)
+        segment("segment-category"); tap("chip-category-PLATINUM")
+        val marks = vm.state.value.draft.pickedSeatIds
+        compose.onNodeWithTag("seats-needed").assertTextEquals("6")
+        tap("clear-marks")
+        assertTrue(vm.state.value.draft.pickedSeatIds.isEmpty())
+        compose.onNodeWithTag("seats-needed").assertTextEquals("2")
+        compose.onAllNodesWithTag("clear-marks").assertCountEquals(0)
+        compose.onNodeWithTag("undo-pill").assertExists()
+        compose.onNodeWithText("Cleared ${marks.size} seats · ", substring = true).assertExists()
+        compose.onNodeWithTag("undo-clear").performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
+        assertEquals(marks, vm.state.value.draft.pickedSeatIds)
+        compose.onNodeWithTag("seats-needed").assertTextEquals("6")
+        compose.onNodeWithTag("chip-category-PLATINUM").assertIsSelected()
+        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+    }
+
+    @Test fun undoDismissedByNewMark() {
+        val vm = seatsScreen(fixedShow = true)
+        vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
+        tap("clear-marks")
+        compose.onNodeWithTag("undo-pill").assertExists()
+        vm.toggleSeat("H1"); compose.waitForIdle()
+        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+        assertEquals(setOf("H1"), vm.state.value.draft.pickedSeatIds)
+    }
+
+    @Test fun undoPillTimesOut() {
+        val vm = seatsScreen(fixedShow = true)
+        vm.paint(setOf("G10", "G11", "G12"), true); compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("clear-marks").performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("undo-pill").assertExists()
+        compose.mainClock.advanceTimeBy(UNDO_MS - 100)
+        compose.onNodeWithTag("undo-pill").assertExists()
+        assertTrue(vm.state.value.cleared != null)
+        compose.mainClock.advanceTimeBy(200)
+        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+        assertEquals("the clear stays", null, vm.state.value.cleared)
+        assertTrue(vm.state.value.draft.pickedSeatIds.isEmpty())
+        assertEquals(5_000L, UNDO_MS)
+        assertTrue("fades in at most 150 ms", UNDO_FADE_MS <= 150)
+    }
+
+    @Test fun aSecondClearRestartsTheFiveSeconds() {
+        val vm = seatsScreen(fixedShow = true)
+        vm.paint(setOf("G10", "G11", "G12"), true); compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("clear-marks").performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.onNodeWithTag("undo-clear").performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeByFrame()      // undo, then clear again
+        compose.onNodeWithTag("clear-marks").performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeBy(3_000)
+        compose.onNodeWithTag("undo-pill").assertExists()   // 6 s after the first clear, 3 s after the second
+        compose.mainClock.advanceTimeBy(2_100)
+        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+    }
+
+    @Test fun undoPillIsAtTheBottomStartAndNeverOnTheOrb() {
+        val vm = seatsScreen(fixedShow = true)
+        vm.paint((1..14).map { "G$it" }.toSet(), true); compose.waitForIdle()
+        tap("clear-marks")
+        val pill = compose.onNodeWithTag("undo-pill").getUnclippedBoundsInRoot()
+        val orb = compose.onNodeWithTag("next").getUnclippedBoundsInRoot()
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        assertTrue("start of the screen: ${pill.left}", pill.left < root.width / 4)
+        assertTrue("left of the orb: ${pill.right} vs ${orb.left}", pill.right <= orb.left)
+        assertTrue("on the orb's band, at the bottom: ${pill.bottom} vs ${orb.bottom}", pill.bottom <= orb.bottom + 1.dp && pill.top >= orb.top - 8.dp)
+        assertTrue(pill.height >= 48.dp)
+        assertTrue(compose.onNodeWithTag("undo-clear").fetchSemanticsNode().touchBoundsInRoot.height / compose.density.density >= 47.9f)
+    }
+
+    @Test fun undoPillNeedsTheSeatsStep() {
+        val vm = seatsScreen(fixedShow = true)
+        vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
+        tap("clear-marks")
+        click("next"); compose.waitForIdle()
+        compose.onNodeWithTag("step-title").assertTextEquals("Review")
+        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+    }
+
+    @Test fun segmentsAndChipsHaveATouchTargetOf48dp() {
+        seatsScreen(fixedShow = true)
+        val density = compose.density.density
+        fun touch(tag: String) = compose.onNodeWithTag(tag).performScrollTo().fetchSemanticsNode().touchBoundsInRoot
+        for (tag in listOf("segment-area", "segment-rows", "segment-category", "chip-centre", "chip-any")) {
+            val b = touch(tag)
+            assertTrue("$tag touch height ${b.height / density} dp", b.height / density >= 47.9f)
+            assertTrue("$tag touch width ${b.width / density} dp", b.width / density >= 47.9f)
+        }
+        // what the eye sees is unchanged: the chip stays 39 dp
+        compose.onNodeWithTag("chip-centre").assertHeightIsEqualTo(39.dp)
+    }
+
+    @Test fun aTouchJustOutsideTheVisibleChipAndSegmentStillHitsIt() {
+        val vm = seatsScreen(fixedShow = true)
+        val d = compose.density
+        // 4 dp above the 39 dp chip: inside its 48 dp target, outside what is drawn
+        compose.onNodeWithTag("chip-centre").performScrollTo().performTouchInput { touchClick(androidx.compose.ui.geometry.Offset(width / 2f, -4f * d.density)) }
+        compose.waitForIdle()
+        assertTrue("a touch in the 48 dp target of Centre marks it", vm.state.value.draft.pickedSeatIds.isNotEmpty())
+        // the segments are 40 dp to look at and 48 dp to touch: 2 dp from the top of the target is outside the drawn box
+        compose.onNodeWithTag("segment-rows").performScrollTo().assertHeightIsEqualTo(48.dp).performTouchInput { touchClick(androidx.compose.ui.geometry.Offset(width / 2f, 2f * d.density)) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("segment-rows").assertIsSelected()
+        compose.onNodeWithTag("segment-category").performScrollTo().performTouchInput { touchClick(androidx.compose.ui.geometry.Offset(width / 2f, 2f * d.density)) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("segment-category").assertIsSelected()
     }
 
     @Test fun categoryShowsSeatCountInHallOrder() {

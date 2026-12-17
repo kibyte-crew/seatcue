@@ -633,6 +633,93 @@ class CreateViewModelTest {
         assertEquals(vm.marked, matcher)
     }
 
+    // ---- Clear the marks, with undo (owner, 5.4.1) ----
+
+    @Test fun clearEmptiesMarksAndResetsNeeded() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        vm.paint((1..5).map { "G$it" }.toSet(), true)
+        assertEquals(5, vm.draft.seatsNeeded)
+        vm.clearMarks()
+        assertTrue(vm.marked.isEmpty())
+        assertEquals("R19: the stepper was only following the marks, so it is back to its default", 2, vm.draft.seatsNeeded)
+        assertEquals(SeatPreset.AnySeat, vm.selectedPreset())
+        assertNull(vm.pref().pickedSeatIds)
+        assertEquals("the pill says how many seats were cleared", 5, vm.state.value.cleared!!.marks.size)
+    }
+
+    @Test fun clearKeepsTouchedNeeded() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        vm.paint((1..8).map { "G$it" }.toSet(), true)
+        vm.setSeatsNeeded(4)
+        vm.clearMarks()
+        assertTrue(vm.marked.isEmpty())
+        assertEquals(4, vm.draft.seatsNeeded); assertTrue(vm.draft.neededTouched)
+    }
+
+    @Test fun clearWithNothingMarkedDoesNothing() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        vm.clearMarks()
+        assertNull(vm.state.value.cleared)
+        assertEquals(2, vm.draft.seatsNeeded)
+    }
+
+    @Test fun undoRestoresMarksPresetAndNeeded() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        // a lit preset, N following it
+        vm.applyPreset(SeatPreset.Category("PLATINUM"))
+        val marks = vm.marked; assertEquals(6, vm.draft.seatsNeeded)
+        vm.clearMarks()
+        assertEquals(2, vm.draft.seatsNeeded)
+        vm.undoClear()
+        assertEquals(marks, vm.marked)
+        assertEquals(SeatPreset.Category("PLATINUM"), vm.selectedPreset())
+        assertEquals(6, vm.draft.seatsNeeded); assertFalse(vm.draft.neededTouched)
+        assertNull("undone: the pill is gone", vm.state.value.cleared)
+        // hand marks and a touched stepper come back exactly
+        vm.applyPreset(SeatPreset.AnySeat)
+        vm.toggleSeat("G10"); vm.toggleSeat("G11"); vm.toggleSeat("G12")
+        vm.setSeatsNeeded(2)
+        vm.clearMarks(); vm.undoClear()
+        assertEquals(setOf("G10", "G11", "G12"), vm.marked)
+        assertEquals(2, vm.draft.seatsNeeded); assertTrue(vm.draft.neededTouched)
+        assertEquals(2, vm.pref().count)
+        vm.undoClear()   // nothing left to undo
+        assertEquals(setOf("G10", "G11", "G12"), vm.marked)
+    }
+
+    @Test fun undoDismissedByNewMark() = runTest(UnconfinedTestDispatcher()) {
+        val actions = listOf<(CreateViewModel) -> Unit>(
+            { it.toggleSeat("H1") }, { it.paint(setOf("H1", "H2"), true) }, { it.toggleRow(0) }, { it.applyPreset(SeatPreset.Centre) },
+            { it.chooseShow(show("A", "20251213", "S9")) }, { it.next() }, { it.back() },
+        )
+        for (act in actions) {
+            val vm = onSeats()
+            vm.paint(setOf("G10", "G11", "G12"), true)
+            vm.clearMarks()
+            assertTrue(vm.state.value.cleared != null)
+            act(vm)
+            assertNull("a new mark or a step change dismisses the undo", vm.state.value.cleared)
+            vm.undoClear()
+            assertFalse("and there is nothing to undo any more", vm.marked.containsAll(setOf("G10", "G11", "G12")))
+        }
+    }
+
+    @Test fun aTapOnAnySeatAfterClearIsNotANewMark() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        vm.paint(setOf("G10", "G11"), true); vm.clearMarks()
+        vm.applyPreset(SeatPreset.AnySeat)   // nothing marked before, nothing after: the undo is still good
+        assertEquals(setOf("G10", "G11"), vm.state.value.cleared!!.marks)
+        vm.undoClear()
+        assertEquals(setOf("G10", "G11"), vm.marked)
+    }
+
+    @Test fun dismissingTheUndoKeepsTheClear() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        vm.paint(setOf("G10", "G11"), true)
+        vm.clearMarks(); vm.dismissUndo()
+        assertNull(vm.state.value.cleared); assertTrue(vm.marked.isEmpty())
+    }
+
     @Test fun neededFollowsMarksUntilTouched() = runTest(UnconfinedTestDispatcher()) {
         val vm = onSeats()
         assertEquals(2, vm.draft.seatsNeeded)

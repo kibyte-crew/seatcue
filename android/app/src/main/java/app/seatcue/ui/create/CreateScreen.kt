@@ -135,6 +135,7 @@ fun CreateContent(
             tag = if (review) "start-watching" else "next", hint = state.missingHint(),
             onClick = { if (review) vm.save() else vm.next() }, modifier = Modifier.align(Alignment.BottomCenter),
         )
+        if (state.step == Step.SEATS) UndoPill(state.cleared, vm::undoClear, vm::dismissUndo, Modifier.align(Alignment.BottomStart))
         CitySheetHost(picking, state.draft.city, { state.cities }, vm::retryCities) { picking.value = false; vm.changeCity(it) }
         LightSweep(state.saved, Modifier.fillMaxSize())
     }
