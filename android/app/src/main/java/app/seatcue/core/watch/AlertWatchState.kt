@@ -41,6 +41,7 @@ import kotlinx.serialization.Serializable
      * "<venue>:<session>" of the shows whose free seats are not news at their first seat check: the shows each Stage 1 sub-watch listed
      * on its first successful poll (known at creation), the fixed show, and every show whose seats have been checked once. A watched
      * show that is not in here was listed later: all its free seats count as newly opened at its first check.
+     * A show's key is forgotten once the show has started or its date has passed (it can no longer be watched), so the set stays small.
      */
     val knownShowKeys: Set<String> = emptySet(),
     /**

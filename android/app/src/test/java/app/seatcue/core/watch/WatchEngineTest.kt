@@ -1441,4 +1441,45 @@ class WatchEngineTest {
         h.moveTo(at(15, 5, day = 17))   // show 2 has started, show 3 has not
         assertEquals(setOf("V1:3"), h.tick(s).state.everBookedByShow.keys)
     }
+
+    // ---- final review minor 5: the baseline keys do not grow for ever either ----
+
+    @Test fun baselineKeysOfAShowThatStartedAreForgotten() = runTest {
+        val h = Harness()
+        val s = spec(dates = listOf("20261216", "20261217"), seats = marked("G10", "G11"))
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        h.bms.day("V1", "20261217", show("2", at(15, day = 17)))
+        h.bms.layout("V1", "1", rowG('x', 'o'))
+        h.bms.layout("V1", "2", rowG('x', 'o'))
+        assertEquals(setOf("V1:1", "V1:2"), h.tick(s).state.knownShowKeys)
+
+        h.moveTo(at(15, 5))   // show 1 has started
+        assertEquals(setOf("V1:2"), h.tick(s).state.knownShowKeys)
+    }
+
+    @Test fun baselineKeysOfADatePassedWithoutATickSeeingTheShowStartAreForgotten() = runTest {
+        val h = Harness()
+        val s = spec(dates = listOf("20261216", "20261217"), seats = marked("G10", "G11"))
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        h.bms.day("V1", "20261217", show("2", at(15, day = 17)))
+        h.bms.layout("V1", "1", rowG('x', 'o'))
+        h.bms.layout("V1", "2", rowG('x', 'o'))
+        h.tick(s)
+        h.moveTo(at(9, day = 17))   // overnight: the next tick finds the 16th already over, never having seen show 1 start
+        assertEquals(setOf("V1:2"), h.tick(s).state.knownShowKeys)
+    }
+
+    @Test fun forgettingAStartedShowsKeyChangesNothingElse() = runTest {
+        // a started show is never watched, listed or rung for again, so its key has no use
+        val h = Harness()
+        val s = spec(seats = marked("G10", "G11"))
+        h.bms.day("V1", "20261216", show("1", at(11)), show("2", at(15)))
+        h.bms.layout("V1", "1", rowG('o', 'o')); h.bms.layout("V1", "2", rowG('o', 'o'))
+        h.tick(s)
+        h.moveTo(at(11, 5))
+        val r = h.tick(s)
+        assertEquals(setOf("V1:2"), r.state.knownShowKeys)
+        assertEquals(listOf("2"), r.watchedSessions())
+        assertTrue(r.eventsOf<WatchEvent.SeatsFound>().isEmpty() && r.eventsOf<WatchEvent.ShowsListed>().isEmpty())
+    }
 }

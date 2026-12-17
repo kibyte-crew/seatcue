@@ -150,6 +150,7 @@ class WatchEngine(
             // The shows that have not started keep their seat history and their dedupe while they are outside the watched set, so a seat
             // held (or already reported) when the show left is judged against that when it returns.
             val upcoming = candidates().map(::showKey).toSet()
+            baselineKeys.removeAll(known.values.flatten().filter { it.startsAt <= nowIst }.mapTo(HashSet(), ::showKey))
             everBooked.keys.retainAll(upcoming)
             val state = prev.copy(
                 subWatches = subs, watchedShows = watched, listedSessionIds = listed,
@@ -217,6 +218,7 @@ class WatchEngine(
             }
             // A date that is over: forget its sub-watch and shows.
             subs.keys.removeAll { it.startsWith("S1:") && it !in liveKeys }
+            baselineKeys.removeAll(known.filterKeys { it !in liveKeys }.values.flatten().mapTo(HashSet(), ::showKey))
             known.keys.removeAll { it !in liveKeys }
             val knownKeys = known.values.flatten().map(::showKey).toSet()
             absent.keys.retainAll(knownKeys)
