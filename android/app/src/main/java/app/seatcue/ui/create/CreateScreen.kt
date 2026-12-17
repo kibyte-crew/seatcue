@@ -58,19 +58,26 @@ import app.seatcue.ui.theme.LocalSeatCueTokens
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 private val STEP_TITLES = mapOf(
     Step.MOVIE to "Pick a movie", Step.THEATRES to "Theatres & dates", Step.SHOW to "Which show?", Step.SEATS to "Seats", Step.REVIEW to "Review",
 )
 
-/** Holds the ViewModel; [CreateContent] is the screen. [onDone] runs after the save's light sweep, [onExit] when Back leaves the first step. */
+/**
+ * Holds the ViewModel; [CreateContent] is the screen. [onDone] runs after the save's light sweep, [onExit] when Back leaves the first step.
+ * [from] is the id of an ended alert to start again from ("Watch again"): its choices are pre-filled, without the dates.
+ */
 @Composable
-fun CreateScreen(onDone: () -> Unit, onExit: () -> Unit) {
+fun CreateScreen(onDone: () -> Unit, onExit: () -> Unit, from: Long? = null) {
     val context = LocalContext.current
     val vm: CreateViewModel = viewModel(factory = CreateViewModel.factory(context))
     val graph = context.appGraph
     val intervals by graph.intervals.collectAsState()
     val ntfy by graph.prefs.ntfy.collectAsState(null)
+    LaunchedEffect(from) {
+        if (from != null) graph.repository.observeAlerts().first().firstOrNull { it.id == from }?.let { vm.prefill(it.spec) }
+    }
     CreateContent(vm, intervals, ntfy?.topic, onDone, onExit)
 }
 

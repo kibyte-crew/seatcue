@@ -1107,4 +1107,52 @@ class CreateViewModelTest {
         assertEquals("G1, G2, G3, G4, G5, G6 +9 are open right now — book them on BookMyShow", reviewOpenValue(OpenNow.Marked(six + (7..15).map { "G$it" })))
         assertEquals("Seats are open right now — book them on BookMyShow", reviewOpenValue(OpenNow.AnySeat))
     }
+
+    private val endedSpec = AlertSpec(
+        "hyderabad", "HYD", "monsoon", "Monsoon Static", "G1", "DOLBY CINEMA", setOf("Telugu"), listOf("A", "B"), listOf("20251213", "20251214"),
+        listOf(TimeChips.EVENING, TimeWindow(LocalTime.of(18, 0), LocalTime.of(21, 0))), null,
+        app.seatcue.core.model.SeatPreference(3, true, RowRange("D", "H"), true, "Gold", null, true, includeAccessible = true), "ET00100",
+    )
+
+    @Test fun watchAgainPrefillsCreateWithoutDates() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend()
+        val vm = vm(b)
+        vm.prefill(endedSpec)
+        val d = vm.draft
+        assertEquals("ET00100", d.movie?.eventCode); assertEquals("Monsoon Static", d.title)
+        assertEquals(listOf("A", "B"), d.theatres.map { it.code })
+        assertEquals("DOLBY CINEMA", d.format); assertEquals(setOf("Telugu"), d.languages)
+        assertEquals(endedSpec.windows, d.windows)
+        assertEquals(emptySet<LocalDate>(), d.dates); assertNull(d.fixedShow)
+        assertEquals(3, d.seatsNow); assertTrue(d.together); assertTrue(d.centre); assertEquals(RowRange("D", "H"), d.rows); assertEquals("Gold", d.category)
+        assertTrue(d.includeAccessible); assertTrue(d.watchSeats)
+        assertEquals(Step.THEATRES, vm.state.value.step)
+        assertNull("no dates yet: it cannot be saved", d.toSpec())
+        vm.toggleDate(SAT)
+        assertEquals(listOf("20251213"), vm.draft.toSpec()!!.dates)
+        // Create writes the movie's title as the query, as it does for a movie picked from the list.
+        assertEquals(endedSpec.copy(dates = listOf("20251213"), movieQuery = "Monsoon Static"), vm.draft.toSpec())
+    }
+
+    @Test fun prefillWaitsForTheTheatreListAndKeepsOnlyKnownTheatres() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend()
+        val vm = vm(b)
+        vm.prefill(endedSpec.copy(venueCodes = listOf("A", "GONE")))
+        assertEquals(listOf("A"), vm.draft.theatres.map { it.code })
+        assertEquals("the movie's languages are loaded for the chips", listOf("Telugu", "Hindi"), vm.state.value.editionLanguages)
+    }
+
+    @Test fun prefillOnlyHappensOnce() = runTest(UnconfinedTestDispatcher()) {
+        val vm = vm(FakeBackend())
+        vm.prefill(endedSpec)
+        vm.toggleDate(SAT)
+        vm.prefill(endedSpec)
+        assertEquals(setOf(SAT), vm.draft.dates)
+    }
+
+    @Test fun prefillOfATypedMovieKeepsTheQuery() = runTest(UnconfinedTestDispatcher()) {
+        val vm = vm(FakeBackend())
+        vm.prefill(endedSpec.copy(eventCode = null, eventGroup = null, movieQuery = "monsoon", movieTitle = "monsoon"))
+        assertNull(vm.draft.movie); assertEquals("monsoon", vm.draft.title); assertEquals(Step.THEATRES, vm.state.value.step)
+    }
 }

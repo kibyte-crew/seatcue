@@ -174,7 +174,7 @@ private val Placeholder = listOf(Color(0xFFC98B6B), Color(0xFF6E2A3A), Color(0xF
 
 /** Banner art (or the mock's placeholder gradient) 183 dp tall with the title bottom-left over a scrim into the background. */
 @Composable
-private fun Hero(alertId: Long, title: String, poster: PosterArt?) {
+internal fun Hero(alertId: Long, title: String, poster: PosterArt?) {
     val t = LocalSeatCueTokens.current
     Box(
         Modifier.padding(start = SidePad, top = 3.dp, end = SidePad, bottom = 15.dp).fillMaxWidth().height(183.dp)

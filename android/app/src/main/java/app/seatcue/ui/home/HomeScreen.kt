@@ -101,7 +101,11 @@ private val TileGap = 10.dp
 
 /** "My Alerts": the app's front door. Holds the ViewModel; [HomeContent] is the stateless screen. */
 @Composable
-fun HomeScreen(onOpenAlert: (Long) -> Unit, onCreate: () -> Unit, onOpenSetup: () -> Unit, onOpenSettings: () -> Unit) {
+fun HomeScreen(
+    onOpenAlert: (Long) -> Unit, onOpenDetails: (Long) -> Unit, onCreate: () -> Unit, onOpenSetup: () -> Unit, onOpenSettings: () -> Unit,
+    /** An alert Alert details asked to delete: Home deletes it with its own undo, then calls [onDeleteRequestHandled]. */
+    deleteRequest: Long? = null, onDeleteRequestHandled: () -> Unit = {},
+) {
     val context = LocalContext.current
     val vm: HomeViewModel = viewModel(factory = HomeViewModel.factory(context))
     val state by vm.state.collectAsState()
@@ -118,13 +122,13 @@ fun HomeScreen(onOpenAlert: (Long) -> Unit, onCreate: () -> Unit, onOpenSetup: (
     val now by rememberNow()
     HomeContent(
         state, posters, now, city, { cities }, onOpenAlert, onCreate, vm::setPaused, vm::delete, vm::undoDelete, onOpenSetup, onOpenSettings,
-        onLoadCities = vm::loadCities, onPickCity = vm::pickCity,
+        onLoadCities = vm::loadCities, onPickCity = vm::pickCity, onOpenDetails = onOpenDetails, deleteRequest = deleteRequest, onDeleteRequestHandled = onDeleteRequestHandled,
     )
 }
 
 /** Wall-clock time, refreshed every ~15 s while the screen is visible (so "2m ago" stays true). */
 @Composable
-private fun rememberNow(): State<Long> {
+internal fun rememberNow(): State<Long> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val now = remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(lifecycle) {
@@ -140,6 +144,9 @@ fun HomeContent(
     state: HomeState, posters: Map<String, PosterArt?>, now: Long, city: City?, cities: () -> CityListState,
     onOpen: (Long) -> Unit, onCreate: () -> Unit, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit,
     onUndoDelete: (Long) -> Unit, onOpenSetup: () -> Unit, onOpenSettings: () -> Unit, onLoadCities: () -> Unit, onPickCity: (City) -> Unit,
+    /** Where an alert without a current match opens ([onOpen] is the match screen). */
+    onOpenDetails: (Long) -> Unit,
+    deleteRequest: Long? = null, onDeleteRequestHandled: () -> Unit = {},
 ) {
     val t = LocalSeatCueTokens.current
     val appearance = LocalAppearance.current
@@ -153,6 +160,11 @@ fun HomeContent(
             // Dismissed by timeout (the ViewModel then deletes for good) or answered with Undo.
             if (snackbars.showSnackbar("Alert deleted", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) onUndoDelete(id)
         }
+    }
+    LaunchedEffect(deleteRequest) { if (deleteRequest != null) { deleteWithUndo(deleteRequest); onDeleteRequestHandled() } }
+    // A tap opens the match when the alert has one, else its details.
+    val open: (Long) -> Unit = { id ->
+        if ((listOfNotNull(state.spotlight) + state.others).firstOrNull { it.id == id }?.effectiveStatus() == AlertStatus.MATCH_FOUND) onOpen(id) else onOpenDetails(id)
     }
     val empty = !state.loading && state.total == 0
     // Alerts present when the first data arrived are simply there; only ones created afterwards fall in.
@@ -171,14 +183,14 @@ fun HomeContent(
                 empty -> EmptyState()
                 else -> {
                     val hero = state.spotlight!!
-                    Hero(hero, posters, now, isNew(hero), onOpen, onSetPaused, deleteWithUndo)
+                    Hero(hero, posters, now, isNew(hero), open, onSetPaused, deleteWithUndo)
                     if (state.others.isNotEmpty()) Column(
                         Modifier.fillMaxWidth().padding(horizontal = CardMargin).testTag("grid"), verticalArrangement = Arrangement.spacedBy(StripGap),
                     ) {
                         // Three tiles per row, each a third of the content width; a short last row leaves its right cells empty.
                         state.others.chunked(3).forEachIndexed { row, group ->
                             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
-                                group.forEachIndexed { col, a -> Box(Modifier.weight(1f).fillMaxHeight()) { StripTile(a, row * 3 + col, posters, isNew(a), onOpen, onSetPaused, deleteWithUndo) } }
+                                group.forEachIndexed { col, a -> Box(Modifier.weight(1f).fillMaxHeight()) { StripTile(a, row * 3 + col, posters, isNew(a), open, onSetPaused, deleteWithUndo) } }
                                 repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }

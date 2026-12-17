@@ -346,6 +346,10 @@ class CreateViewModel(
     private var layoutJob: Job? = null
     private var saveJob: Job? = null
     private val posterRequested = HashSet<String>()
+    private val initJob: Job
+    private var prefilled = false
+    /** Theatres of a [prefill] that the city's list has not yet been loaded to resolve. */
+    private var prefillTheatres: List<String>? = null
     /** byvenue answers for the life of this screen: toggling chips never refetches a theatre-date. Failures are not kept. */
     private val dayCache = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, List<Show>>()
 
@@ -355,7 +359,7 @@ class CreateViewModel(
     override fun onCleared() = scope.cancel()
 
     init {
-        scope.launch {
+        initJob = scope.launch {
             val city = try { backend.defaultCity() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             _state.update { it.copy(draft = it.draft.copy(city = city)) }
             if (city == null) { _state.update { it.copy(listingsLoading = false, theatresLoading = false) }; return@launch }
@@ -373,6 +377,7 @@ class CreateViewModel(
         try {
             val list = backend.theatres(city)
             _state.update { it.copy(theatres = list.theatres, theatresFromSearch = list.fromSearchFallback, theatresLoading = false) }
+            applyPrefillTheatres()
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             _state.update { it.copy(theatresFailed = true, theatresLoading = false) }
         }
@@ -423,6 +428,12 @@ class CreateViewModel(
     /** Makes [city] the default and drops every choice that depended on the old one (movie text is kept). */
     fun changeCity(city: City) {
         if (city == _state.value.draft.city) return
+        switchCity(city)
+        scope.launch { try { backend.setDefaultCity(city) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the choice still applies to this alert */ } }
+    }
+
+    /** [changeCity] without making it the default: the draft starts over in [city]. */
+    private fun switchCity(city: City) {
         probeJob?.cancel(); reviewJob?.cancel(); layoutJob?.cancel()
         posterRequested.clear()
         _state.update {
@@ -434,7 +445,6 @@ class CreateViewModel(
                 layout = null, layoutLoading = false, layoutFailed = false, layoutSoldOut = false, presetChosen = null, review = ReviewCheck.Idle, reviewOpen = null, reviewCoverage = null,
             )
         }
-        scope.launch { try { backend.setDefaultCity(city) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the choice still applies to this alert */ } }
         scope.launch { loadListings(city) }
         scope.launch { loadTheatres(city) }
     }
@@ -500,6 +510,46 @@ class CreateViewModel(
             val release = try { backend.movieDetails(city, movie.eventCode).releaseDate } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
             _state.update { if (it.draft.movie == movie) it.copy(releaseDate = release) else it }
         }
+        refreshListed()
+    }
+
+    /**
+     * "Watch again": starts this draft from an ended alert's choices (movie, theatres, format, languages, time window and seat choices) with
+     * the dates cleared (they have passed), and opens at the theatres and dates step. Only the first call counts. The theatres are those of the
+     * alert's city that the city's list still offers; the city itself is the alert's, whatever the default city is (the default is not changed).
+     */
+    fun prefill(spec: AlertSpec) {
+        if (prefilled) return
+        prefilled = true
+        scope.launch {
+            initJob.join()
+            if (_state.value.draft.city?.slug != spec.city) switchCity(City(spec.city, spec.city, spec.regionCode))
+            val movie = spec.eventCode?.let { Movie(it, spec.eventGroup, spec.movieTitle, null) }
+            if (movie != null) selectMovie(movie) else useTypedQuery(spec.movieQuery)
+            val (chips, custom) = timeChipsFor(spec.windows)
+            val seats = spec.seats
+            editDraft {
+                it.copy(
+                    languages = spec.languages, format = spec.format, timeChips = chips, custom = custom, seatsNeeded = seats.count, neededTouched = true,
+                    together = seats.together, centre = seats.centre, rows = seats.rows, category = seats.category, watchSeats = seats.watchSeats,
+                    includeAccessible = seats.includeAccessible,
+                )
+            }
+            _state.update { it.copy(step = Step.THEATRES) }
+            prefillTheatres = spec.venueCodes
+            applyPrefillTheatres()
+        }
+    }
+
+    /** Ticks the prefill's theatres once the city's list is there (a code the list no longer has is dropped). */
+    private fun applyPrefillTheatres() {
+        val codes = prefillTheatres ?: return
+        val s = _state.value
+        if (s.theatresLoading) return
+        prefillTheatres = null
+        val chosen = codes.mapNotNull { c -> s.theatres.firstOrNull { it.code == c } }
+        editDraft { it.copy(theatres = chosen) }
+        chosen.forEach(::loadFormats)
         refreshListed()
     }
 

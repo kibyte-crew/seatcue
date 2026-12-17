@@ -23,6 +23,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.rememberNavController
 import app.seatcue.MainActivity
 import app.seatcue.appGraph
+import app.seatcue.ui.alert.alertDetailsScreen
 import app.seatcue.ui.create.createScreen
 import app.seatcue.ui.home.homeScreen
 import app.seatcue.ui.match.matchScreen
@@ -38,11 +39,20 @@ object Routes {
     const val HOME = "home"
     const val CREATE = "create"
     const val MATCH = "match/{alertId}"
+    const val ALERT = "alert/{alertId}"
+    const val ALERT_ARG = "alertId"
+    /** Blank, or pre-filled from an ended alert ("Watch again"). */
+    const val CREATE_PATTERN = "create?from={from}"
+    const val CREATE_FROM_ARG = "from"
+    /** Set on Home's back stack entry by Alert details: the alert to delete, with Home's undo. */
+    const val DELETE_RESULT = "deleteAlertId"
     const val SETUP = "setup"
     const val SETTINGS = "settings"
     const val MATCH_ARG = "alertId"
     const val MATCH_LINK = "seatcue://match/{alertId}"
     fun match(alertId: Long) = "match/$alertId"
+    fun alert(alertId: Long) = "alert/$alertId"
+    fun createFrom(alertId: Long) = "create?from=$alertId"
 }
 
 /** The alert id of a `seatcue://match/<alertId>` link, or null for anything else. */
@@ -102,6 +112,7 @@ fun SeatCueNav(activity: ComponentActivity) {
         homeScreen(nav, graph)
         createScreen(nav, graph)
         matchScreen(nav, graph)
+        alertDetailsScreen(nav, graph)
         setupScreen(nav, graph)
         settingsScreen(nav, graph)
     }

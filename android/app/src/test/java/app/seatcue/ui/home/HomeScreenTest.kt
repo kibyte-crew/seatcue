@@ -58,6 +58,9 @@ class HomeScreenTest {
 
     private var state by mutableStateOf(HomeState(null, emptyList(), "", false))
     private val opened = mutableListOf<Long>()
+    private val detailsOpened = mutableListOf<Long>()
+    private var deleteRequest by mutableStateOf<Long?>(null)
+    private val handled = mutableListOf<Long>()
     private val paused = mutableListOf<Pair<Long, Boolean>>()
     private val deleted = mutableListOf<Long>()
     private val undone = mutableListOf<Long>()
@@ -78,6 +81,7 @@ class HomeScreenTest {
                     state, posters = posters, now = NOW, city = HYD, cities = { cityList }, onOpen = { opened += it }, onCreate = { createTaps++ },
                     onSetPaused = { id, p -> paused += id to p }, onDelete = { deleted += it }, onUndoDelete = { undone += it }, onOpenSetup = {},
                     onOpenSettings = { settingsOpened++ }, onLoadCities = { cityLoads++ }, onPickCity = { pickedCities += it },
+                    onOpenDetails = { detailsOpened += it }, deleteRequest = deleteRequest, onDeleteRequestHandled = { handled += deleteRequest!!; deleteRequest = null },
                 )
             }
         }
@@ -98,7 +102,7 @@ class HomeScreenTest {
             SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
                 HomeContent(
                     loaded(), posters = emptyMap(), now = NOW, city = city, cities = { cityList }, onOpen = {}, onCreate = {}, onSetPaused = { _, _ -> },
-                    onDelete = {}, onUndoDelete = {}, onOpenSetup = {}, onOpenSettings = {}, onLoadCities = {}, onPickCity = {},
+                    onDelete = {}, onUndoDelete = {}, onOpenSetup = {}, onOpenSettings = {}, onLoadCities = {}, onPickCity = {}, onOpenDetails = {},
                 )
             }
         }
@@ -218,7 +222,7 @@ class HomeScreenTest {
                 SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
                     HomeContent(
                         home, posters = emptyMap(), now = NOW, city = long, cities = { cityList }, onOpen = {}, onCreate = {}, onSetPaused = { _, _ -> },
-                        onDelete = {}, onUndoDelete = {}, onOpenSetup = {}, onOpenSettings = {}, onLoadCities = {}, onPickCity = {},
+                        onDelete = {}, onUndoDelete = {}, onOpenSetup = {}, onOpenSettings = {}, onLoadCities = {}, onPickCity = {}, onOpenDetails = {},
                     )
                 }
             }
@@ -328,12 +332,30 @@ class HomeScreenTest {
         assertEquals(listOf(2L to false), paused)
     }
 
-    @Test fun tapOpensTheMatchScreen() {
-        show(loaded(alertView(1, AlertStatus.FAILING), alertView(2)))
+    @Test fun matchedAlertOpensMatch() {
+        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 1000), alertView(2, AlertStatus.MATCH_FOUND, matchAt = NOW - 5000)))
         rule.onNodeWithTag("hero-1").performClick()
         revealStrip()
         rule.onNodeWithTag("tile-2").performClick()
-        assertEquals(listOf(1L, 2L), opened)
+        assertEquals(listOf(1L, 2L), opened); assertTrue(detailsOpened.isEmpty())
+    }
+
+    @Test fun unmatchedAlertOpensDetails() {
+        show(loaded(alertView(1, AlertStatus.FAILING), alertView(2), alertView(3, AlertStatus.WAITING_FOR_SHOWS), alertView(4, paused = true), alertView(5, endedAt = NOW - 1)))
+        rule.onNodeWithTag("hero-1").performClick()
+        revealStrip()
+        for (id in 2..5) rule.onNodeWithTag("tile-$id").performClick()
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), detailsOpened); assertTrue(opened.isEmpty())
+    }
+
+    @Test fun deleteRequestedFromDetailsShowsHomesUndo() {
+        show(loaded(alertView(1, AlertStatus.FAILING), alertView(2)))
+        deleteRequest = 2L
+        rule.waitForIdle()
+        assertEquals(listOf(2L), deleted); assertEquals(listOf(2L), handled)
+        rule.onNodeWithText("Alert deleted").assertExists()
+        rule.onNodeWithText("Undo").performClick()
+        assertEquals(listOf(2L), undone)
     }
 
     @Test fun riskPillShowsTheReasonAndFix() {
@@ -357,7 +379,7 @@ class HomeScreenTest {
 
     @Test fun riskPillOpensSetup() {
         var opened = 0
-        rule.setContent { SeatCueTheme(Appearance()) { HomeContent(buildHomeState(listOf(alertView(1)), true, NOW, listOf("Battery restricted")), emptyMap(), NOW, HYD, { cityList }, {}, {}, { _, _ -> }, {}, {}, { opened++ }, {}, {}, {}) } }
+        rule.setContent { SeatCueTheme(Appearance()) { HomeContent(buildHomeState(listOf(alertView(1)), true, NOW, listOf("Battery restricted")), emptyMap(), NOW, HYD, { cityList }, {}, {}, { _, _ -> }, {}, {}, { opened++ }, {}, {}, {}, {}) } }
         rule.onNodeWithTag("risk-banner").performClick()
         assertEquals(1, opened)
     }

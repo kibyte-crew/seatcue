@@ -1,0 +1,113 @@
+package app.seatcue.ui.components
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import app.seatcue.core.model.AlertSpec
+import app.seatcue.core.model.SeatPreference
+import app.seatcue.core.model.TimeChips
+import app.seatcue.core.model.TimeWindow
+import app.seatcue.data.Appearance
+import app.seatcue.data.Motion
+import app.seatcue.testutil.NoAnimationsRule
+import app.seatcue.testutil.SeatCueTestRunner
+import app.seatcue.ui.theme.SeatCueTheme
+import java.time.LocalDate
+import java.time.LocalTime
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+internal fun ticketSpec(
+    dates: List<String> = listOf("20261219", "20261220"), venues: List<String> = listOf("V1", "V2"), windows: List<TimeWindow> = listOf(TimeChips.EVENING),
+    format: String? = "DOLBY CINEMA", seats: SeatPreference = SeatPreference(2, true, null, false, null, null, true),
+) = AlertSpec("hyderabad", "HYD", "film", "Film", null, format, emptySet(), venues, dates, windows, null, seats, "ET1")
+
+@RunWith(SeatCueTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class AlertTicketTest {
+    private val compose = createComposeRule()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(NoAnimationsRule()).around(compose)
+
+    private fun d(day: Int, month: Int = 12) = LocalDate.of(2026, month, day)   // 19 Dec 2026 is a Saturday
+
+    @Test fun datesLabelRules() {
+        assertEquals("Sat 19–Sun 20", datesLabel(listOf(d(19), d(20))))
+        assertEquals("Sat 19–Mon 21", datesLabel(listOf(d(21), d(19), d(20))))
+        assertEquals("Sat 19", datesLabel(listOf(d(19))))
+        assertEquals("Sat 19", datesLabel(listOf(d(19), d(19))))
+        assertEquals("3 dates", datesLabel(listOf(d(19), d(21), d(25))))
+        assertEquals("3 dates", datesLabel(listOf(d(19), d(20), d(25))))
+        assertEquals("Sat 19, Mon 21", datesLabel(listOf(d(19), d(21))))
+        assertEquals("Wed 30–Thu 31", datesLabel(listOf(d(30), d(31))))
+        assertEquals("Thu 31–Fri 1", datesLabel(listOf(d(31), LocalDate.of(2027, 1, 1))))
+        assertEquals("", datesLabel(emptyList()))
+    }
+
+    @Test fun seatsBadgeRules() {
+        fun seats(count: Int, together: Boolean = false, picked: Set<String>? = null, watch: Boolean = true) =
+            ticketSpec(seats = SeatPreference(count, together, null, false, null, picked, watch))
+        assertEquals("2 together", seatsBadge(seats(2, together = true)))
+        assertEquals("any 2 of 14 marked", seatsBadge(seats(2, picked = (1..14).map { "G$it" }.toSet())))
+        assertEquals("any 2 of 14 marked", seatsBadge(seats(2, together = true, picked = (1..14).map { "G$it" }.toSet())))
+        assertEquals("G10, G11", seatsBadge(seats(2, picked = setOf("G11", "G10"))))
+        assertEquals("Any seat", seatsBadge(seats(1)))
+        assertEquals("Any seat", seatsBadge(seats(1, together = true)))
+        assertEquals("Any 3 seats", seatsBadge(seats(3)))
+        assertEquals("Shows only", seatsBadge(seats(2, together = true, watch = false)))
+    }
+
+    @Test fun windowLabelRules() {
+        assertEquals("Any", windowLabel(emptyList()))
+        assertEquals("Evening", windowLabel(listOf(TimeChips.EVENING)))
+        assertEquals("Morning, Night", windowLabel(listOf(TimeChips.MORNING, TimeChips.NIGHT)))
+        assertEquals("6–9 PM", windowLabel(listOf(TimeWindow(LocalTime.of(18, 0), LocalTime.of(21, 0)))))
+        assertEquals("11 AM–2 PM", windowLabel(listOf(TimeWindow(LocalTime.of(11, 0), LocalTime.of(14, 0)))))
+        assertEquals("6:30–9 PM", windowLabel(listOf(TimeWindow(LocalTime.of(18, 30), LocalTime.of(21, 0)))))
+        assertEquals("After 6 PM", windowLabel(listOf(TimeWindow(LocalTime.of(18, 0), null))))
+    }
+
+    private fun show(spec: AlertSpec, names: Map<String, String> = mapOf("V1" to "ALLU Cinemas: Kokapet", "V2" to "PVR Nexus Mall"), muted: Boolean = false) = compose.setContent {
+        SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AlertTicket(spec, names, muted = muted) }
+    }
+
+    private fun description() = compose.onNodeWithTag("alert-ticket").fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
+
+    @Test fun ticketsReadAsOneDescription() {
+        show(ticketSpec())
+        assertEquals("Saturday 19 December to Sunday 20 December, Evening, ALLU Kokapet and PVR Nexus Mall, Dolby Cinema, 2 together", description())
+        compose.onNodeWithTag("alert-ticket").assertExists()
+    }
+
+    @Test fun stubAndRightSide() {
+        show(ticketSpec())
+        compose.onNodeWithTag("ticket-dates", useUnmergedTree = true).assertExists()
+        assertEquals("Sat 19–Sun 20", textOf("ticket-dates")); assertEquals("Evening", textOf("ticket-window"))
+        assertEquals("ALLU Kokapet", textOf("ticket-venue")); assertEquals("+ PVR Nexus Mall", textOf("ticket-more")); assertEquals("2 together", textOf("ticket-seats"))
+        assertTrue(compose.onAllNodesWithTag("ticket-format", useUnmergedTree = true).fetchSemanticsNodes().size == 1)
+    }
+
+    @Test fun moreThanTwoTheatresCount() {
+        show(ticketSpec(venues = listOf("V1", "V2", "V3")))
+        assertEquals("+2 more", textOf("ticket-more"))
+        assertEquals("Saturday 19 December to Sunday 20 December, Evening, ALLU Kokapet and 2 more, Dolby Cinema, 2 together", description())
+    }
+
+    @Test fun anyFormatHasNoBadge() {
+        show(ticketSpec(format = null, windows = emptyList()))
+        assertTrue(compose.onAllNodesWithTag("ticket-format", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
+        assertEquals("Any", textOf("ticket-window"))
+        assertEquals("Saturday 19 December to Sunday 20 December, any time, ALLU Kokapet and PVR Nexus Mall, 2 together", description())
+    }
+
+    private fun textOf(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config
+        .getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }
+}

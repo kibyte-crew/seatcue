@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -104,43 +106,24 @@ fun rememberMinuteClock(): () -> Instant {
 internal fun msUntilNextMinute(nowMs: Long): Long = 60_000L - nowMs.mod(60_000L)
 
 /**
- * The show as a cinema ticket (mock `show-info-options.html` option B plus the owner's pin and "in N" tag): time, date and the
- * amber tag on the stub; a perforated divider; pin + venue, screen and the format on the right. One TalkBack description.
+ * The ticket's chrome: tinted card with a hairline border, a [stub] on the left, the perforated divider with its two notches, then
+ * [right]. Reads as one TalkBack [description]. Shared by [ShowTicket] and the summary ticket of alert details.
  */
 @Composable
-fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: String?, now: () -> Instant, modifier: Modifier = Modifier,
-    /** The colour behind the ticket, for the notches (the alarm's is darker than the theme's `bg`). */
-    surface: Color = LocalSeatCueTokens.current.bg,
+internal fun TicketFrame(
+    description: String, tag: String, surface: Color, modifier: Modifier, stub: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit,
+    compact: Boolean = false,
 ) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(12.dp)
-    val at = startsAt.atZone(THEATRE_ZONE)
-    val venue = venueLabel(venueName)
-    val screenText = screenLabel(screen)
-    val formatText = format?.let(FormatLogos::displayName)?.takeIf { it.isNotBlank() }
-    val tag = startsInLabel(startsAt, now())
     val second = t.primaryStops.lastOrNull() ?: t.accent
     val line = t.accent.copy(alpha = 0.22f)
-    val accent = Contrast.ensure(t.accent, t.bg)
-    val description = listOfNotNull(
-        TIME.format(at), DATE_SPOKEN.format(at), tag?.let(::spoken), venue.takeIf { it.isNotBlank() }, screenText.takeIf { it.isNotBlank() }, formatText,
-    ).joinToString(", ")
+    val pad = if (compact) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else PaddingValues(horizontal = 15.dp, vertical = 12.dp)
     Row(
-        modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag("ticket").clearAndSetSemantics { contentDescription = description }
+        modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag(tag).clearAndSetSemantics { contentDescription = description }
             .background(Brush.linearGradient(listOf(t.accent.copy(alpha = 0.12f), second.copy(alpha = 0.10f))), shape).border(1.dp, line, shape),
     ) {
-        Column(Modifier.widthIn(min = 100.dp).padding(horizontal = 15.dp, vertical = 12.dp)) {
-            Text(
-                TIME.format(at), Modifier.testTag("ticket-time"), color = accent, fontFamily = t.titleFamily, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.4).sp, maxLines = 1, softWrap = false,
-            )
-            Text(DATE.format(at), Modifier.padding(top = 4.dp).testTag("ticket-date"), color = Contrast.ensure(t.text, t.bg), fontSize = 13.sp)
-            if (tag != null) Text(
-                tag, Modifier.padding(top = 6.dp).testTag("ticket-tag").clip(RoundedCornerShape(12.dp)).background(t.warning.copy(alpha = 0.14f))
-                    .padding(horizontal = 9.dp, vertical = 3.dp),
-                color = Contrast.ensure(t.warning, t.bg), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-            )
-        }
+        Column(Modifier.widthIn(min = if (compact) 84.dp else 100.dp).padding(pad), content = stub)
         Box(Modifier.width(1.5.dp).fillMaxHeight().drawBehind {
             val x = size.width / 2f
             drawLine(line.copy(alpha = 0.35f), Offset(x, 0f), Offset(x, size.height), strokeWidth = size.width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
@@ -152,20 +135,57 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
                 drawArc(line, start, 180f, false, topLeft, box, style = Stroke(1.dp.toPx()))
             }
         })
-        Column(Modifier.weight(1f).padding(horizontal = 15.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (venue.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                Icon(painterResource(R.drawable.ic_pin), null, Modifier.size(15.dp).testTag("ticket-pin"), tint = accent)
-                Text(venue, Modifier.testTag("ticket-venue"), color = t.text, fontSize = 14.5.sp, lineHeight = 19.sp, overflow = TextOverflow.Ellipsis, maxLines = 2)
-            }
-            if (screenText.isNotBlank()) Text(screenText, Modifier.testTag("ticket-screen"), color = Contrast.ensure(t.muted, t.bg), fontSize = 12.5.sp)
-            if (formatText != null) FormatBadge(formatText, format.orEmpty())
-        }
+        Column(Modifier.weight(1f).padding(pad), verticalArrangement = Arrangement.spacedBy(4.dp), content = right)
     }
+}
+
+/**
+ * The show as a cinema ticket (mock `show-info-options.html` option B plus the owner's pin and "in N" tag): time, date and the
+ * amber tag on the stub; a perforated divider; pin + venue, screen and the format on the right. One TalkBack description.
+ * [compact] is the small row of alert details: a smaller time, no "in N" tag and no format badge, and [note] ("checked 40 s ago")
+ * after the screen.
+ */
+@Composable
+fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: String?, now: () -> Instant, modifier: Modifier = Modifier,
+    /** The colour behind the ticket, for the notches (the alarm's is darker than the theme's `bg`). */
+    surface: Color = LocalSeatCueTokens.current.bg,
+    compact: Boolean = false, note: String? = null,
+) {
+    val t = LocalSeatCueTokens.current
+    val at = startsAt.atZone(THEATRE_ZONE)
+    val venue = venueLabel(venueName)
+    val screenText = screenLabel(screen)
+    val formatText = if (compact) null else format?.let(FormatLogos::displayName)?.takeIf { it.isNotBlank() }
+    val tag = if (compact) null else startsInLabel(startsAt, now())
+    val accent = Contrast.ensure(t.accent, t.bg)
+    val screenLine = listOf(screenText, note.orEmpty()).filter { it.isNotBlank() }.joinToString(" · ")
+    val description = listOfNotNull(
+        TIME.format(at), DATE_SPOKEN.format(at), tag?.let(::spoken), venue.takeIf { it.isNotBlank() }, screenText.takeIf { it.isNotBlank() }, note?.takeIf { it.isNotBlank() }, formatText,
+    ).joinToString(", ")
+    TicketFrame(description, "ticket", surface, modifier, compact = compact, stub = {
+        Text(
+            TIME.format(at), Modifier.testTag("ticket-time"), color = accent, fontFamily = t.titleFamily, fontSize = if (compact) 20.sp else 26.sp, fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-0.4).sp, maxLines = 1, softWrap = false,
+        )
+        Text(DATE.format(at), Modifier.padding(top = 4.dp).testTag("ticket-date"), color = Contrast.ensure(t.text, t.bg), fontSize = 13.sp)
+        if (tag != null) Text(
+            tag, Modifier.padding(top = 6.dp).testTag("ticket-tag").clip(RoundedCornerShape(12.dp)).background(t.warning.copy(alpha = 0.14f))
+                .padding(horizontal = 9.dp, vertical = 3.dp),
+            color = Contrast.ensure(t.warning, t.bg), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        )
+    }, right = {
+        if (venue.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(painterResource(R.drawable.ic_pin), null, Modifier.size(15.dp).testTag("ticket-pin"), tint = accent)
+            Text(venue, Modifier.testTag("ticket-venue"), color = t.text, fontSize = 14.5.sp, lineHeight = 19.sp, overflow = TextOverflow.Ellipsis, maxLines = 2)
+        }
+        if (screenLine.isNotBlank()) Text(screenLine, Modifier.testTag("ticket-screen"), color = Contrast.ensure(t.muted, t.bg), fontSize = 12.5.sp)
+        if (formatText != null) FormatBadge(formatText, format.orEmpty())
+    })
 }
 
 /** The format as a small pill: its logo when it has one, else its display name. */
 @Composable
-private fun FormatBadge(text: String, raw: String) {
+internal fun FormatBadge(text: String, raw: String) {
     val t = LocalSeatCueTokens.current
     val ink = Contrast.ensure(t.text, t.bg)
     val pill = Modifier.clip(RoundedCornerShape(6.dp)).background(t.text.copy(alpha = 0.12f))
