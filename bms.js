@@ -175,13 +175,20 @@ function alertSeatsAvailable(seatKeys) {
  *                           categoryLetter is that of its first seat
  *     statusCode      "2"   availability; AVAILABLE_STATUS_CODES (1, 4, 7, 8) are
  *                           bookable, other values are taken/blocked/etc.
- *     slotIndex       "06"  physical column position in the row, including aisle gaps
+ *     slot digits     "06"  ignored: some halls count aisle gaps in them, others don't
  *     seatNumber      "05"  seat number shown in the UI; "00" (with status 0) is a gap
  *
  * PVR/INOX layouts use a second seat format without "+": "B101" is category B,
- * status 1, seat number 01 (gap: "B000"); the slot index is then the column
- * (1-based). Their spacer rows have an empty rowcode and rowname and only gaps
- * ("::A000:A000:..."); parseRows skips them.
+ * status 1, seat number 01 (gap: "B000"). Their spacer rows have an empty
+ * rowcode and rowname and only gaps ("::A000:A000:..."); parseRows skips them.
+ *
+ * A third ("zone") format (AMB, some Cinepolis and single screens) puts a
+ * 2-digit area code and an area-local column before "+": "A1013+1" is category
+ * A, status 1, area 01, column 3, seat 1; its gaps are "A0+0" (no digits before
+ * "+") and each row starts with an "A000" gap.
+ *
+ * In every format the gaps are explicit, so slotIndex is the seat's position in
+ * the row (1-based), not the token's own digits.
  *
  * Returns { rowcode, rowname, categoryLetter, seats: [{ categoryLetter,
  * statusCode, slotIndex, seatNumber, available }] }.
@@ -193,14 +200,14 @@ function parseRow(rowBlock) {
     }
     var seats = [];
     for (var i = 2; i < fields.length; i++) {
-        var match = fields[i].match(/^([A-Za-z])(\d)(\d+)(?:\+(\d+))?$/);
-        if (!match) {
+        var match = fields[i].match(/^([A-Za-z])(\d)(\d*)(?:\+(\d+))?$/);
+        if (!match || (match[4] === undefined && match[3] === '')) {
             throw fatalError('malformed seat "' + fields[i] + '" in row "' + fields[1] + '"');
         }
         seats.push({
             categoryLetter: match[1],
             statusCode: match[2],
-            slotIndex: match[4] === undefined ? String(i - 1) : match[3],
+            slotIndex: String(i - 1),
             seatNumber: match[4] === undefined ? match[3] : match[4],
             available: AVAILABLE_STATUS_CODES.indexOf(match[2]) !== -1
         });
@@ -274,7 +281,7 @@ function renderSeatLayoutRow(row) {
     var line = row.rowname.padEnd(2);
 
     row.seats.forEach(function (seat) {
-        if (seat.seatNumber === '00') {
+        if (parseInt(seat.seatNumber, 10) === 0) {
             line += ' .. ';
             return;
         }
