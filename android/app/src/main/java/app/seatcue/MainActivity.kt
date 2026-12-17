@@ -24,8 +24,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val appearance by appGraph.prefs.appearance.collectAsState(Appearance())
             SeatCueTheme(appearance) {
-                // Debug builds expose test tags as resource ids so on-device flows (android/e2e) can find them.
-                val root = if (BuildConfig.DEBUG) Modifier.fillMaxSize().semantics { testTagsAsResourceId = true } else Modifier.fillMaxSize()
+                // Debug builds (and the .baseline profile build) expose test tags as resource ids so on-device flows (android/e2e, baselineprofile) can find them.
+                val root = if (BuildConfig.DEBUG || BuildConfig.APPLICATION_ID.endsWith(".baseline")) Modifier.fillMaxSize().semantics { testTagsAsResourceId = true } else Modifier.fillMaxSize()
                 Surface(root) { SeatCueNav(this@MainActivity) }
             }
         }

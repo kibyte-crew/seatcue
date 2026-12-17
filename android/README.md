@@ -156,6 +156,24 @@ Results, 2026-12-17, Samsung SM-S948B, 3 runs each (janky %, 90th / 99th percent
 
 The occasional 100+ ms p99 is a single first-frame outlier (sheet first composition), present on both builds.
 
+### Baseline profile
+
+`:baselineprofile` (Macrobenchmark journeys) generates `app/src/main/generated/baselineProfiles/baseline-prof.txt` (+ `startup-prof.txt`), which release and bench ship via `androidx.profileinstaller`.
+Regenerate on the phone (unlocked): `./gradlew :app:generateReleaseBaselineProfile`. It installs only `app.seatcue.baseline` (a `.baseline` applicationId suffix is forced on every
+profile variant, and the build fails otherwise), so the release app `app.seatcue` is never touched. Journeys: cold start, city sheet, Create through Review and back (never saves), Settings > Appearance.
+
+Bench with vs without the app profile (without = library profiles only), Samsung SM-S948B, after `cmd package compile -f -m speed-profile`. Partial: device time ran out.
+
+| Measure | without profile (runs 1-2 valid) | with profile |
+|---|---|---|
+| Cold start `am start -W` TotalTime | 101, 106, 97 ms | 108 ms (1 run) |
+| City sheet open, janky % (p90 / p99 ms) | 2.2, 2.2, 2.2 % (5-6 / 8-14) | 2.2 % (5 / 10), 1 run |
+| Create step 1 -> 2 slide | 2.0, 3.9 % (p90 8 / p99 17-24); run 3 invalid | pending (device time ran out) |
+| Search-field focus, step 1 (R10) | 8.1, 10.5, 10.3, 8.9 % (p90 7-9 / p99 15-17), about 57 frames | pending (device time ran out) |
+| Back with theatre dropdown open, step 2 (R20) | 6.8, 4.5, 2.3 % (p90 7-8 / p99 14-32) | pending (device time ran out) |
+
+Search-field focus is above the 5 % target without the profile (keyboard opening, few frames); re-measure with the profile is pending.
+
 ## Sharing with friends
 
 ### Build the APK

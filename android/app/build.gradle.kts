@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 android {
@@ -83,6 +84,24 @@ kotlin {
     jvmToolchain(17)
 }
 
+// The baseline-profile tooling builds its own release-like variants (nonMinified*, benchmark*) and installs them on the owner's phone.
+// They must never share the release applicationId (app.seatcue): a signature mismatch would uninstall the real app and its alerts.
+androidComponents.finalizeDsl { ext ->
+    ext.buildTypes.forEach { if (it.name.startsWith("nonMinified") || it.name.startsWith("benchmark")) it.applicationIdSuffix = ".baseline" }
+}
+androidComponents.onVariants { variant ->
+    if (variant.buildType.orEmpty().let { it.startsWith("nonMinified") || it.startsWith("benchmark") }) {
+        val id = variant.applicationId.get()
+        check(id.endsWith(".baseline")) { "Profile variant ${variant.name} would install as $id; it must end in .baseline so it can never replace app.seatcue" }
+    }
+}
+
+baselineProfile {
+    // Generated on the connected phone against app.seatcue.baseline; lands in src/main/generated/baselineProfiles.
+    saveInSrc = true
+    mergeIntoMain = true   // src/main, not src/release, so bench ships it too
+}
+
 // ~470 tests with Robolectric exhaust the default test JVM heap.
 tasks.withType<Test>().configureEach {
     maxHeapSize = "1g"
@@ -102,6 +121,8 @@ dependencies {
     implementation(libs.haze.blur)
     implementation(libs.androidx.palette)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.profileinstaller)
+    "baselineProfile"(project(":baselineprofile"))
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
