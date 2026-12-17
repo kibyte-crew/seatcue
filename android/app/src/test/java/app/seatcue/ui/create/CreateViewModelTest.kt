@@ -126,9 +126,26 @@ class CreateViewModelTest {
 
     @Test fun chainKeyFromNames() {
         assertEquals("pvr", chainKey("PVR: Nexus Mall"))
-        assertEquals("amb", chainKey("AMB Cinemas: Gachibowli"))
-        assertEquals("asian", chainKey("Asian Lakshmikala Cinepride: Moosapet"))
-        assertEquals("inox", chainKey("INOX: GVK One"))
+        assertEquals("pvr", chainKey("PVR:Nexus"))
+        assertEquals("amb cinemas", chainKey("AMB Cinemas: Gachibowli"))
+        assertEquals("asian lakshmikala cinepride", chainKey("Asian Lakshmikala Cinepride: Moosapet"))
+        assertEquals("prasads multiplex", chainKey("Prasads Multiplex: Hyderabad"))
+        assertEquals("sri krishna 70mm", chainKey("Sri Krishna 70MM"))
+    }
+
+    @Test fun genericFirstWordsStaySeparate() {
+        val s = CreateState(venueLogos = VenueLogos(byChain = mapOf(chainKey("Sri Mayuri: X") to "https://logos/a.png")))
+        assertEquals(TheatreMark.Logo("https://logos/a.png"), s.logoFor("S1", "Sri Mayuri: Y"))
+        assertEquals(TheatreMark.Monogram("SR"), s.logoFor("S2", "Sri Ramulu: Y"))
+    }
+
+    @Test fun seedMatchesByPrefix() {
+        val s = CreateState()
+        assertEquals(TheatreMark.Logo(CHAIN_ICONS + "asian.png"), s.logoFor("X", "Asian Mukta A2: Z"))
+        assertEquals(TheatreMark.Logo(CHAIN_ICONS + "pvr.png"), s.logoFor("X", "PVR ICON: Hitech"))
+        assertEquals(TheatreMark.Logo(CHAIN_ICONS + "movie-max.png"), s.logoFor("X", "MovieMax: AMR, ECIL"))
+        assertEquals(TheatreMark.Monogram("AS"), s.logoFor("X", "Asiana Hall: W"))
+        assertEquals(TheatreMark.Monogram("AA"), s.logoFor("X", "AAA Cinemas: Ameerpet"))
     }
 
     @Test fun venueLogoWinsAndDefaultIsNeverUsed() = runTest(UnconfinedTestDispatcher()) {

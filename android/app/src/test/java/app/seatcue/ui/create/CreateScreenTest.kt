@@ -257,9 +257,17 @@ class CreateScreenTest {
         compose.onNodeWithText("Looking up formats…").assertDoesNotExist()
     }
 
+    @Test fun monogramColoursLegibleInBorealisAndFrost() {
+        for ((theme, dark) in listOf(app.seatcue.data.ThemeId.BOREALIS to true, app.seatcue.data.ThemeId.FROST to false, app.seatcue.data.ThemeId.FROST to true)) {
+            val t = app.seatcue.ui.theme.Palettes.tokens(theme, dark, 0, null, null)
+            val (tile, ink) = app.seatcue.ui.components.monogramColors(t)
+            assertTrue("$theme dark=$dark", app.seatcue.ui.theme.Contrast.ratio(ink, tile) >= 4.5)
+        }
+    }
+
     @Test fun monogramRendersLegibly() {
         compose.setContent {
-            SeatCueTheme(Appearance(animations = Motion.REDUCED)) { app.seatcue.ui.components.TheatreLogo(app.seatcue.core.bms.TheatreMark.Monogram("AL")) }
+            SeatCueTheme(Appearance(animations = Motion.REDUCED)) { app.seatcue.ui.components.TheatreLogo(app.seatcue.core.bms.TheatreMark.Monogram("AL"), "ALLU Cinemas: Kokapet") }
         }
         compose.onNodeWithText("AL").assertExists()
         compose.onNodeWithTag("theatre-logo", useUnmergedTree = true).assertWidthIsEqualTo(32.dp).assertHeightIsEqualTo(32.dp)

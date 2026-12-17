@@ -12,7 +12,7 @@ import app.seatcue.core.bms.Edition
 import app.seatcue.core.bms.Listings
 import app.seatcue.core.bms.Movie
 import app.seatcue.core.bms.MovieDetails
-import app.seatcue.core.bms.SEED_CHAIN_LOGOS
+import app.seatcue.core.bms.seedLogoFor
 import app.seatcue.core.bms.Theatre
 import app.seatcue.core.bms.TheatreMark
 import app.seatcue.core.bms.VenueLogos
@@ -163,7 +163,7 @@ data class CreateState(
     /** The venue's own logo, else its chain's learned logo, else the built-in chain logo, else the chain's first letters. */
     fun logoFor(venueCode: String, venueName: String): TheatreMark {
         val chain = chainKey(venueName)
-        val url = (venueLogos.byVenue[venueCode] ?: venueLogos.byChain[chain] ?: SEED_CHAIN_LOGOS[chain])?.takeUnless(::isDefaultLogo)
+        val url = (venueLogos.byVenue[venueCode] ?: venueLogos.byChain[chain] ?: seedLogoFor(venueName))?.takeUnless(::isDefaultLogo)
         return if (url != null) TheatreMark.Logo(url) else TheatreMark.Monogram(monogramFor(venueName))
     }
 

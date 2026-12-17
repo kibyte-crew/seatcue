@@ -34,19 +34,26 @@ data class VenueLogos(val byVenue: Map<String, String> = emptyMap(), val byChain
 /** BookMyShow's placeholder tile (a faint grey building on white): never worth showing. */
 fun isDefaultLogo(url: String): Boolean = url.lowercase().let { it.endsWith("default.png") || it.endsWith("default_1.png") }
 
-/** The chain of a venue: the first word of its name, lower-cased, without trailing ":" or ",". */
-fun chainKey(venueName: String): String = venueName.trim().substringBefore(' ').trimEnd(':', ',').lowercase()
+/** The chain of a venue: the part of its name before the first ":", trimmed, lower-cased; a name without ":" is used whole. */
+fun chainKey(venueName: String): String = venueName.substringBefore(':').trim().lowercase()
 
 private const val ICONS = "https://assets-in.bmscdn.com/moviesmaster/movies-showtimes/v4/cinema-icon/"
 
-/** Chain logos BookMyShow is known to serve (from its showtimes cards), so a first run already has them. */
-val SEED_CHAIN_LOGOS: Map<String, String> = mapOf(
+/** Chain logos BookMyShow is known to serve (from its showtimes cards), so a first run already has them. Keys match the start of a venue name. */
+private val SEED_CHAIN_LOGOS: Map<String, String> = mapOf(
     "pvr" to "pvr.png", "inox" to "inox.png", "cinepolis" to "cinepolis_1.png", "asian" to "asian.png", "amb" to "amb.png",
-    "prasads" to "prasads.png", "miraj" to "miraj_mirc.png", "aparna" to "aparna-cinemas.png", "aaa" to "aaa.png",
-    "gpr" to "gpr.png", "jp" to "jp-cinemas.png", "movietime" to "movietime.png", "roongta" to "roongta.png",
+    "prasads" to "prasads.png", "miraj" to "miraj_mirc.png", "aparna" to "aparna-cinemas.png",
+    "gpr" to "gpr.png", "jp cinemas" to "jp-cinemas.png", "movietime" to "movietime.png", "roongta" to "roongta.png",
     "cineverse" to "cineverse.png", "connplex" to "connplex_cnml.png", "moviemax" to "movie-max.png",
-    "mahalaxmi" to "mahalaxmi_thea.png", "art" to "art_cinev1.png",
+    "mahalaxmi" to "mahalaxmi_thea.png", "art cinemas" to "art_cinev1.png",
 ).mapValues { ICONS + it.value }
 
-/** The first two letters of the chain word, upper-cased. */
-fun monogramFor(venueName: String): String = chainKey(venueName).filter { it.isLetterOrDigit() }.take(2).uppercase().ifEmpty { "?" }
+/** The built-in logo of the chain whose seed key starts the venue name (followed by a space, ":" or the end). */
+fun seedLogoFor(venueName: String): String? {
+    val n = venueName.trim().lowercase()
+    return SEED_CHAIN_LOGOS.entries.firstOrNull { (k, _) -> n.startsWith(k) && (n.length == k.length || n[k.length] == ' ' || n[k.length] == ':') }?.value
+}
+
+/** The first two letters of the name's first word, upper-cased. */
+fun monogramFor(venueName: String): String =
+    venueName.trim().substringBefore(' ').filter { it.isLetterOrDigit() }.take(2).uppercase().ifEmpty { "?" }

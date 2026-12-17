@@ -159,10 +159,10 @@ class LookupApiTest {
         val base = "https://assets-in.bmscdn.com/moviesmaster/movies-showtimes/v4/cinema-icon/"
         assertEquals(base + "pvr.png", l.byChain["pvr"])
         assertEquals(base + "inox.png", l.byChain["inox"])
-        assertEquals(base + "asian.png", l.byChain["asian"])
+        assertEquals(base + "asian.png", l.byChain["asian lakshmikala cinepride"])
         assertFalse(l.byChain.values.any(::isDefaultLogo))
         assertFalse(l.byVenue.values.any(::isDefaultLogo))
-        assertNull(l.byChain["arjun"])
+        assertNull(l.byChain["arjun 70mm"])
     }
 
     private fun oneCard(code: String, name: String, logo: String) = """{"data":{"showtimeWidgets":[{"type":"venue-card","additionalData":{"venueCode":"$code","venueName":"$name"},"header":{"url":"$logo/cinema-icon/x.png"}}]}}"""
@@ -175,7 +175,7 @@ class LookupApiTest {
         serve("/api/movies-data/v5/showtimes-by-event/primary-dynamic", oneCard("XX", "Zed Cinemas: Somewhere", "https://x"))
         val l = api(dir).venueLogos(hyd, "ET00000002")
         assertTrue(l.byChain["pvr"]!!.endsWith("/pvr.png"))
-        assertTrue(l.byChain["zed"]!!.endsWith("/x.png"))
+        assertTrue(l.byChain["zed cinemas"]!!.endsWith("/x.png"))
         assertTrue(l.byVenue["AMBH"]!!.endsWith("/amb.png"))
     }
 
