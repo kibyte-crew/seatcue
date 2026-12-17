@@ -144,6 +144,12 @@ internal fun Modifier.seatDrawing(seat: Seat, state: SeatState, p: SeatPalette, 
                 // The bar inside is the colour-independent cue: a free seat is an outline, a booked one is filled and barred.
                 if (Decoration.STRIKE in deco) drawRect(p.strike, Offset(tl.x + barInset, tl.y + barTop), Size(w - 2 * barInset, barH))
             }
+            SeatState.BOOKED_WANTED -> {
+                // Marked and still booked: the booked fill and bar, under the wanted tint and outline, so it reads as watched.
+                drawPath(body, p.bookedFill); drawPath(body, p.wantedFill); drawPath(body, p.wantedEdge, style = stroke)
+                if (Decoration.STRIKE in deco) drawRect(if (p.highContrast) p.ink else p.strike, Offset(tl.x + barInset, tl.y + barTop), Size(w - 2 * barInset, barH))
+                if (Decoration.DOT in deco) drawCircle(if (p.highContrast) p.ink else p.wantedEdge, 2.5.dp.toPx(), Offset(centre.x, centre.y + 3.dp.toPx()))
+            }
             SeatState.WANTED -> {
                 drawPath(body, p.wantedFill); drawPath(body, p.wantedEdge, style = stroke)
                 if (Decoration.DOT in deco) drawCircle(if (p.highContrast) p.ink else p.wantedEdge, 3.dp.toPx(), centre)

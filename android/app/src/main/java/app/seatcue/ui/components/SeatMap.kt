@@ -54,19 +54,26 @@ import kotlin.math.roundToInt
 @VisibleForTesting
 internal var seatMapComposeProbe: ((String) -> Unit)? = null
 
-internal enum class SeatState { FREE, BOOKED, WANTED, MATCHED }
+/** [BOOKED_WANTED] is a booked seat the user marked: BookMyShow frees held seats at random, and those are the ones worth watching. */
+internal enum class SeatState { FREE, BOOKED, WANTED, BOOKED_WANTED, MATCHED }
 
-/** Matched beats everything; a seat that is booked shows booked even if wanted (it can no longer be had); then wanted; else free. */
+/** Matched beats everything; then a booked seat is booked, and booked and marked is [SeatState.BOOKED_WANTED]; then wanted; else free. */
 internal fun seatState(seat: Seat, wanted: Set<String>, matched: Set<String>) = when {
     seat.id in matched -> SeatState.MATCHED
-    !seat.available -> SeatState.BOOKED
+    !seat.available -> if (seat.id in wanted) SeatState.BOOKED_WANTED else SeatState.BOOKED
     seat.id in wanted -> SeatState.WANTED
     else -> SeatState.FREE
 }
 
-/** What screen readers and tests see: "G10 free|booked|wanted|matched", or "G10 wheelchair" for a plain free wheelchair seat. */
-internal fun seatDescription(seat: Seat, state: SeatState) =
-    "${seat.id} " + if (state == SeatState.FREE && seat.accessible) "wheelchair" else state.name.lowercase()
+/** True for the states drawn with the wanted outline and tint. */
+internal fun seatPaintsWantedLook(state: SeatState) = state == SeatState.WANTED || state == SeatState.BOOKED_WANTED
+
+/** What screen readers and tests see: "G10 free|booked|wanted|matched", "G10 booked and wanted", or "G10 wheelchair" for a plain free wheelchair seat. */
+internal fun seatDescription(seat: Seat, state: SeatState) = "${seat.id} " + when {
+    state == SeatState.FREE && seat.accessible -> "wheelchair"
+    state == SeatState.BOOKED_WANTED -> "booked and wanted"
+    else -> state.name.lowercase()
+}
 
 internal sealed interface MapItem {
     data class Section(val name: String) : MapItem
@@ -243,7 +250,8 @@ private fun SeatRowView(
                 // Touch is the map's one handler; this node is what TalkBack and tests see and can click.
                 val sem = Modifier.semantics {
                     contentDescription = desc
-                    if (onSeatTap != null && seat.available) onClick(label = "Select ${seat.id}") { onSeatTap(seat); true }
+                    // Booked seats too: marking one is the point (BookMyShow frees held seats at random).
+                    if (onSeatTap != null) onClick(label = "Select ${seat.id}") { onSeatTap(seat); true }
                 }
                 // Only matched seats read the animated glow, so the pulse redraws just those.
                 Box(Modifier.size(dims.cellW, dims.cellH).then(sem).seatDrawing(seat, state, palette, colourBlind, seatGlow(state, glow), if (seat.id in rippleFrom) ripple else null))
@@ -255,9 +263,10 @@ private fun SeatRowView(
 
 internal enum class Decoration { STRIKE, DOT, RING }
 
-/** Shapes drawn on top of colour: booked always strikes; wanted gets a dot and matched a ring in colour-blind or high-contrast mode. */
+/** Shapes drawn on top of colour: booked always has its bar, also when marked; wanted gets a dot and matched a ring in colour-blind or high-contrast mode. */
 internal fun seatDecorations(state: SeatState, colourBlind: Boolean, highContrast: Boolean): Set<Decoration> = when (state) {
     SeatState.BOOKED -> setOf(Decoration.STRIKE)
+    SeatState.BOOKED_WANTED -> if (colourBlind || highContrast) setOf(Decoration.STRIKE, Decoration.DOT) else setOf(Decoration.STRIKE)
     SeatState.WANTED -> if (colourBlind || highContrast) setOf(Decoration.DOT) else emptySet()
     SeatState.MATCHED -> if (colourBlind || highContrast) setOf(Decoration.RING) else emptySet()
     SeatState.FREE -> emptySet()

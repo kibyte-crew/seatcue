@@ -8,6 +8,7 @@ import app.seatcue.core.model.Seat
 import app.seatcue.core.model.SeatLayout
 import app.seatcue.core.model.SeatPreference
 import app.seatcue.core.model.SeatRow
+import app.seatcue.ui.components.FormatLogos
 
 /** A shortcut chip's area: replaces the marked seats (with a map) or sets the preference flags (without one). */
 sealed interface SeatPreset {
@@ -113,11 +114,28 @@ object SeatSelection {
         return if (middle.isEmpty()) FALLBACK_ROWS else SeatPreset.Rows(middle.first().name, middle.last().name)
     }
 
-    /** The chip text: "Centre", "Rows G–K" ("Row G" for one), the category's name, "Any seat". */
+    private val LETTERS = Regex("[A-Za-z]+")
+    private val CATEGORY_ACRONYMS = setOf("VIP", "VVIP")
+
+    /**
+     * A category name for a chip, the way screen names are shown: words in capitals become title case ("DIRECTOR CHOICE" -> "Director Choice",
+     * "NON-RECLINER" -> "Non-Recliner"), known format acronyms keep their form, and two-letter codes (RE, CC) and VIP stay. Matching and
+     * presets always use the raw name.
+     */
+    fun categoryLabel(name: String): String = LETTERS.replace(name.trim()) { m ->
+        val w = m.value
+        when {
+            FormatLogos.forFormat(w) != null -> FormatLogos.displayName(w)
+            w.length > 2 && w !in CATEGORY_ACRONYMS && w.all { it.isUpperCase() } -> w.lowercase().replaceFirstChar { it.uppercase() }
+            else -> w
+        }
+    }
+
+    /** The chip text: "Centre", "Rows G–K" ("Row G" for one), the category's name in display case, "Any seat". */
     fun label(p: SeatPreset): String = when (p) {
         SeatPreset.Centre -> "Centre"
         is SeatPreset.Rows -> if (p.from == p.to) "Row ${p.from}" else "Rows ${p.from}–${p.to}"
-        is SeatPreset.Category -> p.name
+        is SeatPreset.Category -> categoryLabel(p.name)
         SeatPreset.AnySeat -> "Any seat"
     }
 

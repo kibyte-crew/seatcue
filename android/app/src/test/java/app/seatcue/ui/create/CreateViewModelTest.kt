@@ -544,6 +544,46 @@ class CreateViewModelTest {
     private fun CreateViewModel.pref() = draft.toSpec()!!.seats
     private fun CreateViewModel.rowIndex(name: String) = state.value.layout!!.rows.indexOfFirst { it.name == name }
 
+    private fun CreateViewModel.bookedIds(n: Int) = state.value.layout!!.rows.flatMap { it.seats }.filter { !it.isGap && !it.available }.map { it.id }.take(n).toSet()
+
+    @Test fun markedBookedSeatsCountTowardsTheCapAndTheStepper() = runTest(UnconfinedTestDispatcher()) {
+        // R18: Seats needed is capped by the marked count, and a booked marked seat is a marked seat.
+        val vm = onSeats()
+        val booked = vm.bookedIds(8)
+        assertEquals(8, booked.size)
+        vm.paint(booked.take(3).toSet(), true)
+        assertEquals(3, vm.draft.maxSeatsNeeded); assertEquals(3, vm.draft.seatsNow)
+        vm.setSeatsNeeded(5)
+        assertEquals("N 5 of 3 marked booked seats can only ever be 3", 3, vm.pref().count)
+        vm.paint(booked, true)
+        assertEquals(8, vm.marked.size); assertEquals(6, vm.draft.maxSeatsNeeded); assertEquals(5, vm.pref().count)
+        assertEquals("every marked seat is booked today, and all of them are kept", booked, vm.pref().pickedSeatIds)
+    }
+
+    @Test fun rowTapIncludesBookedSeats() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        val layout = vm.state.value.layout!!
+        val h = vm.rowIndex("H")
+        val bookedInRow = layout.rows[h].seats.filter { !it.isGap && !it.available }.map { it.id }
+        assertTrue("row H has booked seats on this show", bookedInRow.isNotEmpty())
+        vm.toggleRow(h)
+        assertTrue(vm.marked.containsAll(bookedInRow))
+        assertEquals(layout.rows[h].seats.count { !it.isGap }, vm.marked.size)
+        vm.toggleRow(h)
+        assertTrue(vm.marked.isEmpty())
+    }
+
+    @Test fun tapAndDragMarkBookedSeats() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats()
+        val booked = vm.bookedIds(2).toList()
+        vm.toggleSeat(booked[0])
+        assertEquals(setOf(booked[0]), vm.marked)
+        vm.paint(setOf(booked[1]), true)
+        assertEquals(booked.toSet(), vm.marked)
+        vm.toggleSeat(booked[0]); vm.paint(setOf(booked[1]), false)
+        assertTrue(vm.marked.isEmpty())
+    }
+
     @Test fun neededFollowsMarksUntilTouched() = runTest(UnconfinedTestDispatcher()) {
         val vm = onSeats()
         assertEquals(2, vm.draft.seatsNeeded)

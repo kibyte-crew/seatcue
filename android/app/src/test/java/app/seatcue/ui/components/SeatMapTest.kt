@@ -88,11 +88,34 @@ class SeatMapTest {
         assertEquals(1, tapped)
     }
 
-    @Test fun bookedSeatNotTappable() {
+    @Test fun tapBookedSeatMarksIt() {
+        // BookMyShow holds seats as booked and frees them at random: those are the seats worth watching, so a tap marks one like any other.
         var tapped: Seat? = null
         show(onSeat = { tapped = it })
-        rule.onNodeWithContentDescription("B3 booked").assertHasNoClickAction()
-        rule.onNodeWithContentDescription("B3 booked").performTouchInput { click() }
+        rule.onNodeWithContentDescription("B3 booked").performClick()
+        assertEquals("B3", tapped?.id)
+        tapped = null
+        rule.onNodeWithContentDescription("B3 booked").assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick))   // and TalkBack can
+        rule.onNodeWithContentDescription("B3 booked").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("B3", tapped?.id)
+    }
+
+    @Test fun tapOnAMarkedBookedSeatReportsItToo() {
+        var tapped: Seat? = null
+        show(marked = setOf("B3"), onSeat = { tapped = it })
+        rule.onNodeWithContentDescription("B3 booked and wanted").performClick()
+        assertEquals("B3", tapped?.id)   // the view model unmarks it
+    }
+
+    @Test fun anAisleIsNeverTapped() {
+        var tapped: Seat? = null
+        show(onSeat = { tapped = it })
+        val aisle = with(rule.density) {
+            val a = rule.onNodeWithContentDescription("C2 wheelchair").getUnclippedBoundsInRoot()
+            val d = rule.onNodeWithContentDescription("C3 free").getUnclippedBoundsInRoot()
+            Offset(((a.right + d.left) / 2).toPx(), ((a.top + a.bottom) / 2).toPx())
+        }
+        rule.onRoot().performTouchInput { down(aisle); up() }
         assertNull(tapped)
     }
 
@@ -100,7 +123,7 @@ class SeatMapTest {
         show(Appearance(colourBlindSafe = true, animations = Motion.REDUCED), marked = setOf("A1", "B3"), matched = setOf("A2"))
         rule.onNodeWithContentDescription("A1 wanted").assertExists()
         rule.onNodeWithContentDescription("A2 matched").assertExists()
-        rule.onNodeWithContentDescription("B3 booked").assertExists()   // booked outranks wanted: it cannot be had
+        rule.onNodeWithContentDescription("B3 booked and wanted").assertExists()   // a marked booked seat reads as both
         rule.onNodeWithContentDescription("A3 free").assertExists()
     }
 
@@ -290,13 +313,25 @@ class SeatMapTest {
         assertEquals(setOf("A2") to true, painted)
     }
 
-    @Test fun bookedSeatsAreNotTappedButCanStartADrag() {
-        var tapped: Seat? = null; var painted: Pair<Set<String>, Boolean>? = null
-        show(onSeat = { tapped = it }, onPaint = { ids, mark -> painted = ids to mark })
-        rule.onNodeWithContentDescription("B3 booked").performClick()
-        assertNull(tapped)
+    @Test fun dragFromBookedSeatMarks() {
+        var painted: Pair<Set<String>, Boolean>? = null
+        show(onPaint = { ids, mark -> painted = ids to mark })
         drag("B3 booked", "B4 free")
         assertEquals(setOf("B3", "B4") to true, painted)
+    }
+
+    @Test fun dragFromMarkedBookedSeatErases() {
+        var painted: Pair<Set<String>, Boolean>? = null
+        show(marked = setOf("B3", "B4"), onPaint = { ids, mark -> painted = ids to mark })
+        drag("B3 booked and wanted", "B4 wanted")
+        assertEquals(setOf("B3", "B4") to false, painted)
+    }
+
+    @Test fun dragEndingOnABookedSeatIncludesIt() {
+        var painted: Pair<Set<String>, Boolean>? = null
+        show(onPaint = { ids, mark -> painted = ids to mark })
+        drag("B1 free", "B3 booked")
+        assertEquals(setOf("B1", "B2", "B3") to true, painted)
     }
 
     @Test fun nothingHappensOnAMapThatCannotBeEdited() {
@@ -393,8 +428,31 @@ class SeatMapTest {
         assertEquals(SeatState.FREE, seatState(free, emptySet(), emptySet()))
         assertEquals(SeatState.WANTED, seatState(free, setOf("A1"), emptySet()))
         assertEquals(SeatState.MATCHED, seatState(free, setOf("A1"), setOf("A1")))
-        assertEquals(SeatState.BOOKED, seatState(booked, setOf("A2"), emptySet()))
+        assertEquals(SeatState.BOOKED, seatState(booked, emptySet(), emptySet()))
+        assertEquals("a marked booked seat is neither plain booked nor plain wanted", SeatState.BOOKED_WANTED, seatState(booked, setOf("A2"), emptySet()))
         assertEquals("A3 wheelchair", seatDescription(chair, SeatState.FREE))
         assertEquals("A3 wanted", seatDescription(chair, SeatState.WANTED))
+        assertEquals("A2 booked", seatDescription(booked, SeatState.BOOKED))
+        assertEquals("A2 booked and wanted", seatDescription(booked, SeatState.BOOKED_WANTED))
+    }
+
+    @Test fun markedBookedSeatDrawnAsWanted() {
+        // The draw state of a marked booked seat: the booked bar (never colour alone) AND the wanted outline and tint, and in colour-blind or
+        // high-contrast mode the wanted dot as well, so it can be told from a plain booked seat and from a free wanted one.
+        val plain = seatDecorations(SeatState.BOOKED, colourBlind = false, highContrast = false)
+        val marked = seatDecorations(SeatState.BOOKED_WANTED, colourBlind = false, highContrast = false)
+        assertTrue(Decoration.STRIKE in plain && Decoration.STRIKE in marked)
+        assertTrue(Decoration.DOT in seatDecorations(SeatState.BOOKED_WANTED, colourBlind = true, highContrast = false))
+        assertTrue(Decoration.DOT in seatDecorations(SeatState.BOOKED_WANTED, colourBlind = false, highContrast = true))
+        assertTrue(Decoration.DOT !in plain)
+        assertTrue("only the wanted outline and tint tell them apart without the shapes", seatPaintsWantedLook(SeatState.BOOKED_WANTED) && !seatPaintsWantedLook(SeatState.BOOKED))
+        assertTrue(seatPaintsWantedLook(SeatState.WANTED) && !seatPaintsWantedLook(SeatState.FREE) && !seatPaintsWantedLook(SeatState.MATCHED))
+    }
+
+    @Test fun markedBookedSeatsInABlockReadAsWantedOnTheMap() {
+        show(marked = setOf("B1", "B2", "B3", "B4"))
+        rule.onNodeWithContentDescription("B1 wanted").assertExists()
+        rule.onNodeWithContentDescription("B3 booked and wanted").assertExists()
+        rule.onAllNodesWithContentDescription("B3 booked").assertCountEquals(0)
     }
 }

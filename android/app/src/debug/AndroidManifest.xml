@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <!-- Debug builds only: seeds/clears alerts and rings a fake alarm for on-device checks (see android/README.md). -->
+        <!-- Debug builds only: seeds/clears alerts, rings a fake alarm and switches theme and mode for on-device checks (see android/README.md). -->
         <receiver
             android:name=".debug.DebugReceiver"
             android:exported="true">
@@ -9,6 +9,7 @@
                 <action android:name="app.seatcue.DEBUG_SEED" />
                 <action android:name="app.seatcue.DEBUG_ALARM" />
                 <action android:name="app.seatcue.DEBUG_CLEAR" />
+                <action android:name="app.seatcue.DEBUG_APPEARANCE" />
             </intent-filter>
         </receiver>
     </application>

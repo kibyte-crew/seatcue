@@ -125,12 +125,12 @@ need step-seats
 # trustworthy), how many seats read "wanted", and the Seats needed value. Prints one JSON object.
 seatinfo(){ "$A" dump | python3 -c '
 import sys,re,json,xml.etree.ElementTree as E
-free=[];wanted=0;needed=None;chips={}
+free=[];wanted=0;wat=[];needed=None;chips={}
 for n in E.fromstring(sys.stdin.read()).iter("node"):
   d=n.get("content-desc",""); i=n.get("resource-id","").split("/")[-1]
   b=list(map(int,re.findall(r"\d+",n.get("bounds") or "0 0 0 0")))
   if re.match(r"^[A-Z]+\d+ (free|wheelchair)$",d): free.append((b[0],b[1]))
-  elif re.match(r"^[A-Z]+\d+ wanted$",d): wanted+=1
+  elif re.match(r"^[A-Z]+\d+ (booked and )?wanted$",d): wanted+=1; wat.append((b[0],b[1]))
   if i=="seats-needed": needed=n.get("text")
   if i.startswith("chip-"): chips[i]=n.get("checked")=="true" or n.get("selected")=="true"
 px=py=0
@@ -140,7 +140,7 @@ if free:
   d=[b-a for xs in rows.values() for a,b in zip(sorted(xs),sorted(xs)[1:]) if b>a]
   px=min(d) if d else 0
   ys=sorted(rows); dy=[b-a for a,b in zip(ys,ys[1:]) if b>a]; py=min(dy) if dy else 0
-print(json.dumps({"free":free,"wanted":wanted,"needed":needed,"px":px,"py":py,"chips":chips}))'; }
+print(json.dumps({"free":free,"wanted":wanted,"wanted_at":wat,"needed":needed,"px":px,"py":py,"chips":chips}))'; }
 jf(){ python3 -c 'import sys,json;d=json.load(sys.stdin);print(eval(sys.argv[1]))' "$1"; }
 if hasid seat-map; then
   I=$(seatinfo)
@@ -172,12 +172,25 @@ a=near(0.30,0.35); b=near(0.62,0.60); print(*a,*b)')
   # phone's own look is put back afterwards, also if the flow stops half way.
   restore_look(){ "$A" broadcast DEBUG_APPEARANCE --ez restore true >/dev/null 2>&1 || true; }
   trap restore_look EXIT
-  for LOOK in "BOREALIS LIGHT 04e-seats-light" "FROST DARK 04f-seats-frost" "FROST LIGHT 04g-seats-frost-light"; do
+  # One pixel inside a marked seat (its tint is the theme's accent over the page) tells each look from the others: it must change with the mode and
+  # with the theme, so a broadcast that did nothing, or the wrong thing, fails here instead of giving four identical shots.
+  command -v ffmpeg >/dev/null || { echo "FLOW STATE WRONG: ffmpeg is needed to check the looks" >&2; exit 1; }
+  WXY=$(echo "$I" | python3 -c 'import sys,json;d=json.load(sys.stdin);w=sorted(d["wanted_at"]);m=w[len(w)//2];print(m[0]+d["px"]//2,m[1]+d["py"]//2)')
+  pixel(){ ffmpeg -v error -i "$1" -vf "crop=1:1:$2:$3" -f rawvideo -pix_fmt rgb24 - | od -An -tu1 | tr -s ' \n' ' ' | sed 's/^ //; s/ $//'; }
+  dist(){ python3 -c 'import sys;a=list(map(int,sys.argv[1].split()));b=list(map(int,sys.argv[2].split()));print(sum(abs(x-y) for x,y in zip(a,b)))' "$1" "$2"; }
+  for LOOK in "BOREALIS DARK 04e-seats-dark" "BOREALIS LIGHT 04f-seats-light" "FROST DARK 04g-seats-frost" "FROST LIGHT 04h-seats-frost-light"; do
     set -- $LOOK
     "$A" broadcast DEBUG_APPEARANCE --es theme "$1" --es mode "$2" >/dev/null; sleep 2.5
     need seat-map
     [ "$(seatinfo | jf 'd["chips"].get("chip-centre")')" = True ] || { echo "FLOW STATE WRONG: the Centre chip is not lit after switching to $1 $2" >&2; exit 1; }
-    "$A" shot "$3"
+    SHOT=$("$A" shot "$3")
+    eval "PX_$1_$2=\"\$(pixel \"\$SHOT\" $WXY)\""
+  done
+  for PAIR in "BOREALIS_DARK BOREALIS_LIGHT 60 the mode" "FROST_DARK FROST_LIGHT 60 the mode" "BOREALIS_DARK FROST_DARK 24 the theme" "BOREALIS_LIGHT FROST_LIGHT 24 the theme"; do
+    set -- $PAIR
+    eval "P=\$PX_$1; Q=\$PX_$2"
+    D=$(dist "$P" "$Q")
+    [ "$D" -ge "$3" ] || { echo "FLOW STATE WRONG: $1 and $2 look alike (marked-seat pixel $P vs $Q, difference $D < $3): $4 $5 did not change" >&2; exit 1; }
   done
   restore_look; trap - EXIT; sleep 2
   # Two fingers zoom in (needs sendevent on the phone: adb.sh pinch exits 2 when that is not allowed, and the zoomed shot is skipped).

@@ -45,25 +45,24 @@ internal suspend fun PointerInputScope.seatMapGestures(
             val start = geo.hit((down.position.x - view.clampX(view.ox, s0)) / s0, (down.position.y - view.clampY(view.oy, s0)) / s0)
             var mode = Mode.PENDING
             var travelled = Offset.Zero
-            var mark = true
-            var ids: Set<String> = emptySet()
+            var dragging: DragState? = null
 
             while (true) {
                 val event = awaitPointerEvent()
                 if (event.changes.none { it.pressed }) {
                     when (mode) {
                         Mode.PENDING -> when (start) {
-                            is Hit.OnSeat -> geo.seat(start).let { seat -> if (seat.available) cb.onSeatTap.value?.invoke(seat) }
+                            is Hit.OnSeat -> cb.onSeatTap.value?.invoke(geo.seat(start))   // booked seats too: a held seat that gets freed is what an alert is for
                             is Hit.OnLabel -> cb.onRowTap.value?.invoke(start.box.layoutIndex)
                             Hit.Miss -> {}
                         }
-                        Mode.DRAGGING -> if (ids.isNotEmpty()) cb.onPaint.value?.invoke(ids, mark)
+                        Mode.DRAGGING -> dragging?.let { d -> if (d.ids.isNotEmpty()) cb.onPaint.value?.invoke(d.ids, d.mark) }
                         else -> {}
                     }
                     break
                 }
                 if (zoomable && event.changes.count { it.pressed } >= 2) {
-                    if (mode == Mode.DRAGGING) { drag.value = null; ids = emptySet() }
+                    if (mode == Mode.DRAGGING) { drag.value = null; dragging = null }
                     mode = Mode.TRANSFORMING
                     val zoom = event.calculateZoom(); val pan = event.calculatePan(); val c = event.calculateCentroid()
                     if (zoom != 1f || pan != Offset.Zero) {
@@ -85,14 +84,13 @@ internal suspend fun PointerInputScope.seatMapGestures(
                         if (travelled.getDistance() > slop) {
                             if (start is Hit.OnSeat && cb.onPaint.value != null) {
                                 mode = Mode.DRAGGING
-                                mark = geo.seat(start).id !in cb.marked.value
-                                ids = moveTo(view, geo, layout, zoomable, start, c.position, mark, drag)
+                                dragging = DragState(start, mark = geo.seat(start).id !in cb.marked.value).also { it.moveTo(view, geo, layout, zoomable, c.position, drag) }
                                 c.consume()
                             } else mode = Mode.IGNORED
                         }
                     }
                     Mode.DRAGGING -> {
-                        ids = moveTo(view, geo, layout, zoomable, start as Hit.OnSeat, c.position, mark, drag)
+                        dragging?.moveTo(view, geo, layout, zoomable, c.position, drag)
                         c.consume()
                     }
                     else -> {}
@@ -104,19 +102,27 @@ internal suspend fun PointerInputScope.seatMapGestures(
     }
 }
 
-/**
- * Moves the live rectangle's far corner to the cell under the finger and returns the seats a release would commit (the ones inside the
- * rectangle: see [MapGeometry.block]). The preview state is written only when the rectangle changes.
- */
-private fun moveTo(
-    view: MapView, geo: MapGeometry, layout: SeatLayout, zoomable: Boolean, start: Hit.OnSeat, at: Offset, mark: Boolean, drag: MutableState<DragPreview?>,
-): Set<String> {
-    val s = view.scaleNow(zoomable)
-    val cell = geo.cellNear((at.x - view.clampX(view.ox, s)) / s, (at.y - view.clampY(view.oy, s)) / s) ?: start
-    val b = geo.block(layout, start, cell)
-    val old = drag.value
-    if (old == null || old.mark != mark || old.left != b.left.toFloat() || old.top != b.top.toFloat() || old.right != b.right.toFloat() || old.bottom != b.bottom.toFloat()) {
-        drag.value = DragPreview(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), mark)
+/** One drag in progress: where it started, whether it paints or erases, and the seats and rectangle it has reached. */
+internal class DragState(val start: Hit.OnSeat, val mark: Boolean) {
+    var end: Hit.OnSeat? = null
+        private set
+    var ids: Set<String> = emptySet()
+        private set
+
+    /**
+     * Moves the live rectangle's far corner to the cell under [at]; [ids] becomes the seats a release would commit (the ones inside the rectangle:
+     * see [MapGeometry.block]). Nothing is worked out while the finger stays over one seat, and the preview state is written only when the rectangle changes.
+     */
+    fun moveTo(view: MapView, geo: MapGeometry, layout: SeatLayout, zoomable: Boolean, at: Offset, drag: MutableState<DragPreview?>) {
+        val s = view.scaleNow(zoomable)
+        val cell = geo.cellNear((at.x - view.clampX(view.ox, s)) / s, (at.y - view.clampY(view.oy, s)) / s) ?: start
+        end?.let { if (it.box === cell.box && it.col == cell.col) return }   // the finger is still over the same seat: nothing to work out
+        val b = geo.block(layout, start, cell)
+        end = cell
+        ids = b.ids
+        val old = drag.value
+        if (old == null || old.mark != mark || old.left != b.left.toFloat() || old.top != b.top.toFloat() || old.right != b.right.toFloat() || old.bottom != b.bottom.toFloat()) {
+            drag.value = DragPreview(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), mark)
+        }
     }
-    return b.ids
 }

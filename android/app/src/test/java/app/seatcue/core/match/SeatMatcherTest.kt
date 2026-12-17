@@ -386,6 +386,41 @@ class SeatMatcherTest {
         assertEquals(false, shifted.notifies)
     }
 
+    @Test fun allBookedMarkedAreaRingsWhenFreed() {
+        // The app's purpose: every marked seat is booked today, BookMyShow frees some later, and the alert rings then and not before.
+        val marked = (1..8).flatMap { listOf("A$it", "B$it") }.toSet()
+        val p = pref(2, picked = marked)
+        val d = SeatDedupe()
+        val today = poll(d, layout(row("A", "xxxxxxxx"), row("B", "xxxxxxxx")), p)
+        assertNull(today.match); assertEquals(emptyList<String>(), today.fresh); assertEquals(false, today.notifies)
+
+        val one = poll(d, layout(row("A", "xxxxxxxx"), row("B", "xxoxxxxx")), p)   // one seat freed: N is 2
+        assertNull(one.match); assertEquals(false, one.notifies)
+
+        val two = poll(d, layout(row("A", "xxxxxxxx"), row("B", "xxoxxoxx")), p)   // a second one: now it rings, with the seats that opened
+        assertEquals(listOf("B3", "B6"), two.match)
+        assertEquals("B3 was already seen free by the poll before, B6 is the seat that just opened", listOf("B6"), two.fresh)
+        assertEquals(true, two.notifies)
+
+        val unmarked = poll(SeatDedupe(), layout(row("A", "xxxxoxxo"), row("B", "xxxxxxxx")), pref(2, picked = setOf("B1", "B2", "B3")))
+        assertNull("freed seats that were never marked do not count", unmarked.match)
+    }
+
+    @Test fun allBookedMarkedAreaTogetherRingsOnlyForAdjacentFreedSeats() {
+        val marked = (1..6).map { "A$it" }.toSet()
+        val p = pref(2, together = true, picked = marked)
+        assertNull(match(layout(row("A", "xoxxox")), p))                                 // A2 and A5 are free but apart
+        assertEquals(listOf("A2", "A3"), match(layout(row("A", "xooxxx")), p))
+    }
+
+    @Test fun markedAccessibleSeatNeedsTheWheelchairOption() {
+        // Pinned as found: a marked wheelchair seat (status 7/8) is skipped unless "Include wheelchair-accessible seats" is on, however explicitly it was marked.
+        val l = layout(statusRow("A", '7', '1'))
+        assertNull(match(l, SeatPreference(1, false, null, false, null, setOf("A1"), true, includeAccessible = false)))
+        assertEquals(listOf("A1"), match(l, SeatPreference(1, false, null, false, null, setOf("A1"), true, includeAccessible = true)))
+        assertEquals(listOf("A2"), match(l, SeatPreference(1, false, null, false, null, setOf("A1", "A2"), true, includeAccessible = false)))
+    }
+
     @Test fun newlyFreedSeatFormingGroupNotifies() {
         val d = SeatDedupe()
         val p = pref(2, together = true)

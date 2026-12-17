@@ -7,6 +7,8 @@ import app.seatcue.core.model.SeatLayout
 import app.seatcue.core.model.SeatRow
 import app.seatcue.ui.create.SeatSelection
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,6 +58,23 @@ class SeatMapGeometryTest {
         // arc block, "PLATINUM" name, D, C, a gap (C has a spacer before it, drawn below it), "GOLD" name, B, A
         assertEquals(m.arcBlockH + 2 * m.sectionH + 5 * m.cellH, g.height)
         assertEquals(2 * m.labelW + 4 * m.cellW, g.width)
+    }
+
+    @Test fun theRowNextToTheScreenIsTheLastLayoutRow() {
+        // BMS draws the screen beyond the last row of the data (R23, checked on its own seat page for ALLU: A, PLATINUM, far at the back and S by the screen),
+        // and SeatMatcher's front and back follow it: the last layout row sits right under the arc, the first at the bottom.
+        for (file in listOf("seatlayout-ALUC-8083.decrypted.txt", "seatlayout-PVHM-29308.decrypted.txt", "seatlayout-IGMH-90587.decrypted.txt")) {
+            val l = fixture(file)
+            val g = geo(2.625f, l)
+            assertTrue("$file: arc, then rows", g.boxes.first().top >= g.m.arcBlockH)
+            assertEquals("$file: nearest the screen", l.rows.last().name, g.boxes.first().row.name)
+            assertEquals("$file: farthest", l.rows.first().name, g.boxes.last().row.name)
+            assertEquals(l.rows.reversed().map { it.name }, g.boxes.map { it.row.name })
+            assertEquals("the row letter tap reports the layout index", l.rows.lastIndex, g.boxes.first().layoutIndex)
+            assertEquals(0, g.boxes.last().layoutIndex)
+            val onFirstDrawn = g.hit(g.m.labelW / 2f, g.boxes.first().top + 1f) as Hit.OnLabel
+            assertEquals(l.rows.lastIndex, onFirstDrawn.box.layoutIndex)
+        }
     }
 
     @Test fun lettersOnBothSidesAreLabelHits() {
@@ -142,6 +161,26 @@ class SeatMapGeometryTest {
                 assertEquals("$file ${g.seat(a).id} -> ${g.seat(b).id}: what the rectangle encloses", commit, g.enclosed(block))
             }
         }
+    }
+
+    @Test fun aMoveWithinTheSameCellDoesNoWork() {
+        val l = fixture("seatlayout-ALUC-8083.decrypted.txt")
+        val g = geo(2.625f, l)
+        val view = MapView().apply { viewW = g.width.toFloat(); contentW = g.width.toFloat(); contentH = g.height.toFloat(); capH = g.height.toFloat() }
+        val drag = androidx.compose.runtime.mutableStateOf<DragPreview?>(null)
+        val row = l.rows.first { it.name == "G" }; val box = g.boxes.first { it.row === row }
+        val d = DragState(g.on(row, 3), mark = true)
+        fun at(col: Int, dx: Float) = androidx.compose.ui.geometry.Offset(g.seatsLeft(box) + col * g.m.cellW + dx, box.top + g.m.cellH / 2f)
+        d.moveTo(view, g, l, false, at(7, 2f), drag)
+        val ids = d.ids; val rect = drag.value
+        assertEquals(7 - 3 + 1, ids.size)
+        d.moveTo(view, g, l, false, at(7, 5f), drag)             // the finger moved, but it is still over the same seat
+        d.moveTo(view, g, l, false, at(7, g.m.cellW - 3f), drag)
+        assertSame("no new block was worked out", ids, d.ids)
+        assertSame("no new preview was written", rect, drag.value)
+        d.moveTo(view, g, l, false, at(9, 5f), drag)             // another seat: new work
+        assertEquals(9 - 3 + 1, d.ids.size)
+        assertNotSame(rect, drag.value)
     }
 
     @Test fun theFingerOverAnAisleDoesNotChangeWhatTheRectangleEncloses() {

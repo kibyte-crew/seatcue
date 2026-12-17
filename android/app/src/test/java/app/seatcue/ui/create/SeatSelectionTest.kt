@@ -68,6 +68,18 @@ class SeatSelectionTest {
         assertEquals(emptySet<String>(), SeatSelection.row(l, l.rows.size))
     }
 
+    @Test fun rowAndRectAndPresetsIncludeBookedSeats() {
+        val l = aluc
+        val h = l.rows.indexOfFirst { it.name == "H" }
+        val booked = l.rows[h].seats.filter { !it.isGap && !it.available }.map { it.id }
+        assertTrue(booked.isNotEmpty())
+        assertTrue(SeatSelection.row(l, h).containsAll(booked))
+        assertTrue(SeatSelection.rect(l, l.seat("H", 1), l.seat("H", 40)).containsAll(booked))
+        assertTrue(SeatSelection.presetRows(l, "G", "K").containsAll(booked))
+        val everyBooked = l.rows.flatMap { it.seats }.filter { !it.isGap && !it.available }.map { it.id }
+        assertTrue(SeatSelection.presetRows(l, l.rows.first().name, l.rows.last().name).containsAll(everyBooked))
+    }
+
     // ---- labels ----
 
     @Test fun rowLetterIsRowName() {
@@ -150,6 +162,19 @@ class SeatSelectionTest {
             assertTrue("only real seats", centre.all { it in all })
             assertTrue("a block, not everything", centre.size < all.size)
         }
+    }
+
+    @Test fun categoryChipsReadInDisplayCase() {
+        fun label(name: String) = SeatSelection.label(SeatPreset.Category(name))
+        assertEquals("Platinum", label("PLATINUM")); assertEquals("Gold", label("GOLD")); assertEquals("Director Choice", label("DIRECTOR CHOICE"))
+        assertEquals("Recliner", label("Recliner"))                    // the mock's own spelling is left alone
+        assertEquals("Non-Recliner", label("NON-RECLINER"))            // each word of a hyphenated name
+        assertEquals("CC", label("CC")); assertEquals("RE", label("RE")); assertEquals("VIP", label("VIP"))   // short codes and acronyms stay
+        assertEquals("IMAX Lounge", label("IMAX LOUNGE"))              // a known format acronym keeps its form
+        val chips = SeatSelection.chips(aluc).filterIsInstance<SeatPreset.Category>()
+        assertEquals(listOf("Platinum", "Gold", "Director Choice"), chips.map { SeatSelection.label(it) })
+        assertEquals("matching and presets use the raw category", listOf("PLATINUM", "GOLD", "DIRECTOR CHOICE"), chips.map { it.name })
+        assertEquals(SeatSelection.presetCategory(aluc, "PLATINUM"), SeatSelection.area(aluc, chips.first()))
     }
 
     @Test fun chipsListCentreRowsCategoriesAndAnySeat() {

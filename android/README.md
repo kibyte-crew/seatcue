@@ -85,13 +85,15 @@ Record phone model, Android version and date next to the results.
 
 ### Debug-only tools (debug builds, not in release)
 
-Debug builds install as `app.seatcue.debug` (launcher label "SeatCue dev"), next to the release `app.seatcue`. `DebugReceiver` lives in `src/debug`; `e2e/adb.sh broadcast DEBUG_SEED|DEBUG_ALARM|DEBUG_CLEAR` addresses it. Sample spec (fixed show; set `startsAt`, `date`, `sessionId` to a future real show; `eventCode` in the spec is the movie):
+Debug builds install as `app.seatcue.debug` (launcher label "SeatCue dev"), next to the release `app.seatcue`. `DebugReceiver` lives in `src/debug`; `e2e/adb.sh broadcast DEBUG_SEED|DEBUG_ALARM|DEBUG_CLEAR|DEBUG_APPEARANCE` addresses it. Sample spec (fixed show; set `startsAt`, `date`, `sessionId` to a future real show; `eventCode` in the spec is the movie):
 
 ```sh
 SPEC='{"city":"hyderabad","regionCode":"HYD","movieQuery":"idupu kayitham","movieTitle":"Idupu Kayitham","eventGroup":null,"format":null,"languages":[],"venueCodes":["ALUC"],"dates":["20261217"],"windows":[],"fixedShow":{"venueCode":"ALUC","venueName":"ALLU Cinemas: Kokapet","date":"20261217","sessionId":"8083","eventCode":"ET00526528","title":"Idupu Kayitham","edition":"2D","language":"Telugu","attributes":"DOLBY CINEMA","screen":"SCREEN 1","startsAt":"2026-12-17T20:00"},"seats":{"count":2,"together":true,"rows":null,"centre":false,"category":null,"pickedSeatIds":null,"watchSeats":true},"eventCode":"ET00526528"}'
 adb shell am broadcast -n app.seatcue.debug/app.seatcue.debug.DebugReceiver -a app.seatcue.DEBUG_SEED --es spec "'$SPEC'"
 adb shell am broadcast -n app.seatcue.debug/app.seatcue.debug.DebugReceiver -a app.seatcue.DEBUG_ALARM    # rings through the real alarm path
 adb shell am broadcast -n app.seatcue.debug/app.seatcue.debug.DebugReceiver -a app.seatcue.DEBUG_CLEAR    # deletes every alert
+adb shell am broadcast -n app.seatcue.debug/app.seatcue.debug.DebugReceiver -a app.seatcue.DEBUG_APPEARANCE --es theme FROST --es mode LIGHT   # theme BOREALIS|FROST|MATERIAL_YOU, mode SYSTEM|DARK|LIGHT
+adb shell am broadcast -n app.seatcue.debug/app.seatcue.debug.DebugReceiver -a app.seatcue.DEBUG_APPEARANCE --ez restore true                      # puts back the look the first change found
 ```
 
 Release check (no debug receiver in the shipped manifest):
