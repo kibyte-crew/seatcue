@@ -162,17 +162,21 @@ The occasional 100+ ms p99 is a single first-frame outlier (sheet first composit
 Regenerate on the phone (unlocked): `./gradlew :app:generateReleaseBaselineProfile`. It installs only `app.seatcue.baseline` (a `.baseline` applicationId suffix is forced on every
 profile variant, and the build fails otherwise), so the release app `app.seatcue` is never touched. Journeys: cold start, city sheet, Create through Review and back (never saves), Settings > Appearance.
 
-Bench with vs without the app profile (without = library profiles only), Samsung SM-S948B, after `cmd package compile -f -m speed-profile`. Partial: device time ran out.
+Bench with vs without the app profile (without = library profiles only), Samsung SM-S948B, 2026-12-17, after
+`cmd package compile -f -m speed-profile`, at least 3 valid runs per cell (runs where a stray tap left the screen were discarded and redone).
+Janky frames %, then 90th / 99th percentile frame time in ms.
 
-| Measure | without profile (runs 1-2 valid) | with profile |
+| Measure | without profile | with profile |
 |---|---|---|
-| Cold start `am start -W` TotalTime | 101, 106, 97 ms | 108 ms (1 run) |
-| City sheet open, janky % (p90 / p99 ms) | 2.2, 2.2, 2.2 % (5-6 / 8-14) | 2.2 % (5 / 10), 1 run |
-| Create step 1 -> 2 slide | 2.0, 3.9 % (p90 8 / p99 17-24); run 3 invalid | pending (device time ran out) |
-| Search-field focus, step 1 (R10) | 8.1, 10.5, 10.3, 8.9 % (p90 7-9 / p99 15-17), about 57 frames | pending (device time ran out) |
-| Back with theatre dropdown open, step 2 (R20) | 6.8, 4.5, 2.3 % (p90 7-8 / p99 14-32) | pending (device time ran out) |
+| Cold start `am start -W` TotalTime | 101, 106, 97 ms; second set 89, 90, 102 ms | 117, 110, 85 ms |
+| City sheet open | 2.2, 2.2, 2.2 % (5-6 / 8-14) | 0.0, 0.0, 0.0 % (5 / 6-7) |
+| Create step 1 -> 2 slide | 2.0, 2.0, 2.0 % (7-8 / 20-23) | 2.0, 2.0, 2.0 % (6-9 / 15-22) |
+| Movie search field focus, step 1 (keyboard opens) | 8.1, 10.5, 10.3, 8.9 % (7-9 / 15-17), about 57 frames | 8.2, 11.1, 9.4 % (5-10 / 13-17), 53-61 frames |
+| In-app Back with the theatre dropdown and keyboard open, step 2 | 6.8, 4.5, 2.3 % (7-8 / 14-32) | 2.2, 1.1, 1.1 % (7-10 / 10-15) |
 
-Search-field focus is above the 5 % target without the profile (keyboard opening, few frames); re-measure with the profile is pending.
+What this shows: cold start does not change measurably (the two sets overlap). The profile helps the city sheet (2.2 to 0 %) and Back with the
+dropdown open (2.3-6.8 to 1.1-2.2 %); the step slide was already at 2 %. Search field focus stays at 8-11 % either way: about 5 janky frames
+while the system keyboard animates in, which the profile does not change (accepted as the keyboard's own animation, not a SeatCue transition).
 
 ## Sharing with friends
 
