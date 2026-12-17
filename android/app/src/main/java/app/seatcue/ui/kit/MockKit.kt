@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
@@ -210,8 +212,10 @@ fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -
 
 /**
  * Label left, value right (bold). Tappable when [onClick] is set. Mock screen 8 row.
+ * The value is measured first at its natural width (it wraps, end-aligned, only if it alone would take more than 45% of the row) and sits
+ * flush with the row's right edge, the same x on every row; the label takes the rest and wraps.
  * With [onValueClick] the row is split in two touch targets, each at least 48 dp and not overlapping: the value ("Fix ›") acts, announced as
- * [valueAction]; the rest of the row ([onClick]) explains, announced as [bodyAction]. [tag] tags them `<tag>-fix` and `<tag>-why`.
+ * [valueAction]; the rest of the row ([onClick]) explains, announced as [bodyAction]. [tag] tags them `<tag>-fix` and `<tag>-why`, and the value text `<tag>-value`.
  */
 @Composable
 fun ValueRow(
@@ -220,35 +224,42 @@ fun ValueRow(
 ) {
     val t = LocalSeatCueTokens.current
     val split = onValueClick != null
-    val valueText: @Composable () -> Unit = {
-        Text(value, color = Contrast.ensure(valueColor ?: t.accent, t.card.compositeOver(t.bg)), fontSize = 15.3.sp, fontWeight = FontWeight.Bold)
-    }
-    // Like the mock's flex row: label and value share the width in proportion to their length only when both do not fit (then both wrap).
-    val labelWeight = label.length.coerceAtLeast(1).toFloat()
-    val valueWeight = (value.length + if (split) 4 else 0).coerceAtLeast(1).toFloat()
-    Row(
-        modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 10.7.dp)
-            .background(t.card, RowShape).border(1.dp, t.accentLine(0.10f), RowShape).clip(RowShape)
-            .then(if (onClick != null && !split) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .then(if (split) Modifier.padding(start = 15.3.dp) else Modifier.padding(horizontal = 15.3.dp, vertical = 13.7.dp)),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        if (split) {
+    Layout(
+        {
             Box(
-                Modifier.weight(labelWeight, fill = false).heightIn(min = 48.dp)
-                    .then(if (tag != null) Modifier.testTag("$tag-why") else Modifier)
-                    .then(if (onClick != null) Modifier.clickable(onClickLabel = bodyAction, role = Role.Button, onClick = onClick) else Modifier),
+                Modifier.heightIn(min = if (split) 48.dp else 0.dp)
+                    .then(if (split && tag != null) Modifier.testTag("$tag-why") else Modifier)
+                    .then(if (split && onClick != null) Modifier.clickable(onClickLabel = bodyAction, role = Role.Button, onClick = onClick) else Modifier)
+                    .padding(vertical = if (split) 8.dp else 0.dp),
                 contentAlignment = Alignment.CenterStart,
             ) { Text(label, color = t.text, fontSize = 15.3.sp) }
             Box(
-                Modifier.weight(valueWeight, fill = false).heightIn(min = 48.dp).widthIn(min = 48.dp)
-                    .then(if (tag != null) Modifier.testTag("$tag-fix") else Modifier)
-                    .clickable(onClickLabel = valueAction, role = Role.Button, onClick = onValueClick!!).padding(horizontal = 15.3.dp),
+                Modifier.heightIn(min = if (split) 48.dp else 0.dp).widthIn(min = if (split) 48.dp else 0.dp)
+                    .then(if (split && tag != null) Modifier.testTag("$tag-fix") else Modifier)
+                    .then(if (split) Modifier.clickable(onClickLabel = valueAction, role = Role.Button, onClick = onValueClick!!).padding(start = 15.3.dp) else Modifier),
                 contentAlignment = Alignment.CenterEnd,
-            ) { valueText() }
-        } else {
-            Text(label, color = t.text, fontSize = 15.3.sp, modifier = Modifier.weight(labelWeight, fill = false).padding(end = 12.dp))
-            Box(Modifier.weight(valueWeight, fill = false)) { valueText() }
+            ) {
+                Text(
+                    value, if (tag != null) Modifier.testTag("$tag-value") else Modifier,
+                    color = Contrast.ensure(valueColor ?: t.accent, t.card.compositeOver(t.bg)), fontSize = 15.3.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End,
+                )
+            }
+        },
+        modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 10.7.dp)
+            .background(t.card, RowShape).border(1.dp, t.accentLine(0.10f), RowShape).clip(RowShape)
+            .then(if (onClick != null && !split) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .padding(start = 15.3.dp, end = 15.3.dp, top = if (split) 0.dp else 13.7.dp, bottom = if (split) 0.dp else 13.7.dp),
+    ) { ms, c ->
+        val gap = 12.dp.roundToPx()
+        val w = c.maxWidth
+        val valueNat = ms[1].maxIntrinsicWidth(Int.MAX_VALUE)
+        val value = ms[1].measure(Constraints(maxWidth = minOf(valueNat, (w * 0.45f).toInt())))
+        val labelW = (w - value.width - gap).coerceAtLeast(0)
+        val label = ms[0].measure(Constraints(minWidth = labelW, maxWidth = labelW))
+        val h = maxOf(label.height, value.height)
+        layout(w, h) {
+            label.placeRelative(0, (h - label.height) / 2)
+            value.placeRelative(w - value.width, (h - value.height) / 2)
         }
     }
 }

@@ -34,12 +34,19 @@ expect "Choose your city"
 "$A" tapid "settings-Setup checklist"; sleep 2.5
 expect "Once per phone"
 "$A" shot 03-setup@setup
-"$A" tapid setup-battery-why; sleep 1.2
-expect "setup-explanation"; expect "fix-battery"   # the dialog's tags are visible, and a not-OK item offers its fix
+# The first row that needs something (it has a "-why" target); the brand row always does, so there is always one.
+why=$("$A" dump | python3 -c '
+import sys,re,xml.etree.ElementTree as E
+for n in E.fromstring(sys.stdin.read()).iter("node"):
+  m=re.match(r"setup-(\w+)-why$",n.get("resource-id","").split("/")[-1])
+  if m: print(m.group(1)); break')
+[ -n "$why" ] || { echo "FLOW STATE WRONG: no Setup row with a why target" >&2; exit 1; }
+"$A" tapid "setup-$why-why"; sleep 1.2
+expect "setup-explanation"; [ "$why" = brand ] || expect "fix-$why"   # the dialog's tags show, and a not-OK item offers its fix
 "$A" shot 04-setup-explanation
 "$A" back; sleep 1.2
 expect "Once per phone"; ! has "setup-explanation" || { echo "FLOW STATE WRONG: Back did not close the dialog" >&2; exit 1; }   # closing the dialog keeps Setup
-"$A" tapid setup-battery-why; sleep 1.2; expect "setup-explanation"
+"$A" tapid "setup-$why-why"; sleep 1.2; expect "setup-explanation"
 "$A" tap 540 200; sleep 1.2   # a tap outside the dialog (top of the scrim) closes it too
 expect "Once per phone"; ! has "setup-explanation" || { echo "FLOW STATE WRONG: tap outside did not close the dialog" >&2; exit 1; }
 "$A" back; sleep 1.5
