@@ -31,12 +31,16 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * The one line under the seat map. [head] is the whole line unless seats of the last match were taken since ([takenSeats], taken
  * [takenAt] ms ago: the match time, as that is when they were last known free). The screen rolls the seconds of that age.
  */
-data class Freshness(val head: String, val takenSeats: List<String> = emptyList(), val takenAt: Long? = null) {
+data class Freshness(val head: String, val takenSeats: List<String> = emptyList(), val takenAt: Long? = null, val failed: Boolean = false) {
     fun text(now: Long): String = if (takenSeats.isEmpty() || takenAt == null) head else "$head · ${takenPart()} ${relativeAgo(takenAt, now)}"
     fun takenPart(): String = takenSeats.joinToString(", ") + if (takenSeats.size == 1) " was taken" else " were taken"
 }
@@ -55,6 +59,8 @@ data class MatchState(
 }
 
 fun showKey(show: Show) = "${show.venueCode}:${show.sessionId}"
+
+private val TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 
 private fun rowOf(id: String) = id.trimEnd { it.isDigit() }
 private fun numberOf(id: String) = id.substring(rowOf(id).length).toIntOrNull() ?: 0
@@ -81,6 +87,8 @@ class MatchViewModel(
     /** The poster URL of the alert's movie, or null. May throw: that means no poster. */
     private val posterFor: suspend (AlertSpec) -> String?,
     private val now: () -> Long,
+    /** Where the server's own error text goes: never onto the screen. */
+    private val log: (String) -> Unit = {},
 ) : ViewModel() {
     private var alert: AlertView? = null
     private val selected = MutableStateFlow<String?>(null)
@@ -122,6 +130,12 @@ class MatchViewModel(
     private fun WatchedShowState.told(): List<String> = notifiedSeatIds.ifEmpty { matchedSeatIds }
     private fun WatchedShowState.toldAt(): Long? = notifiedAt ?: lastMatchAt
 
+    /** Re-check the displayed show again (the "Retry" in the amber card after a failed re-check). */
+    fun retry() {
+        val a = alert ?: return
+        displayed(a, selected.value)?.let(::recheck)
+    }
+
     private fun recheck(w: WatchedShowState) {
         val key = showKey(w.show)
         job?.cancel()
@@ -134,6 +148,7 @@ class MatchViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                log("match re-check of ${showKey(w.show)} failed: ${e.message ?: e::class.java.simpleName}")
                 Check(before, e.message ?: e::class.java.simpleName)
             }
             checks.value = checks.value + (key to result)
@@ -151,7 +166,11 @@ class MatchViewModel(
         val matched = good?.matched ?: w.told().toSet()
         val line = when {
             check == null -> Freshness("Re-checking…")
-            check.error != null -> Freshness("Couldn't re-check: ${check.error}")
+            check.error != null -> {
+                val seen = orderSeatIds(matched, good?.layout)
+                val at = w.toldAt()?.let { " at " + TIME.format(Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault())) }.orEmpty()
+                Freshness("Couldn't re-check just now" + if (seen.isEmpty()) "" else ". Last seen free: ${seen.joinToString(", ")}$at", failed = true)
+            }
             else -> {
                 val free = orderSeatIds(matched, good?.layout)
                 Freshness(
@@ -178,6 +197,7 @@ class MatchViewModel(
                         spec.eventCode?.let { graph.lookupApi.movieDetails(City(spec.city, spec.city, spec.regionCode), it).posterUrl }
                     },
                     now = System::currentTimeMillis,
+                    log = { android.util.Log.w(app.seatcue.TAG, it) },
                 )
             }
         }

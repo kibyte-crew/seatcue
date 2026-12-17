@@ -1,18 +1,44 @@
 #!/bin/bash
 # Alarm and Match, driven with the debug broadcasts only: DEBUG_ALARM stores one paused, finished-match debug alert (never polled; seat map
-# built in the debug build, so it works offline) and rings it through the real path (G10 + G11). Sliding to open shows its Match screen.
-# Never saves an alert from the UI. The ring is stopped at the end, whatever happens.
+# built in the debug build, so it works offline) and rings it through the real path (G10 + G11). Never saves an alert from the UI.
+# The full-screen alarm only shows over a locked, dark screen (an unlocked phone gets a heads-up instead), so this flow turns the screen off
+# first: afterwards the owner must unlock the phone. The ring is always stopped on exit, and the flow fails if an AlarmService is still up.
 # Pairs 01-alarm with mocks/alarm.png and 02-match with mocks/match.png. Run via: android/e2e/run.sh alarm
 set -e
 H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
 ADB=${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}; SERIAL=${SERIAL:-adb-RZGL11T2CLX-5xmNgf._adb-tls-connect._tcp}
-stop_ring(){ "$A" tapt "Dismiss · stop ringing" >/dev/null 2>&1 || true; }
-trap stop_ring EXIT
+APP=${APP:-app.seatcue.debug}
+a(){ "$ADB" -s "$SERIAL" "$@"; }
+service_up(){ a shell dumpsys activity services "$APP" 2>/dev/null | grep -q "AlarmService"; }
+
+# Fail before ringing anything if the alarm screen could not show: without this permission the ring runs with no screen to dismiss it.
+fsi=$(a shell appops get "$APP" USE_FULL_SCREEN_INTENT 2>/dev/null | tr -d '\r')
+case "$fsi" in
+  *": allow"*) ;;
+  *) echo "alarm.sh: USE_FULL_SCREEN_INTENT is not allowed for $APP (appops says: ${fsi:-nothing}). Allow it once with:" >&2
+     echo "  $ADB -s $SERIAL shell appops set $APP USE_FULL_SCREEN_INTENT allow" >&2
+     exit 1;;
+esac
+
+cleanup(){
+  local rc=$?
+  trap - EXIT
+  "$A" tapt "Dismiss · stop ringing" >/dev/null 2>&1 || true
+  sleep 1
+  # No alarm screen may have appeared (or the tap missed): stopping the app stops the service, the sound and the notification.
+  if service_up; then a shell am force-stop "$APP" >/dev/null 2>&1 || true; sleep 1; fi
+  if service_up; then echo "alarm.sh: AlarmService is STILL running; stop it with: $ADB -s $SERIAL shell am force-stop $APP" >&2; rc=1; fi
+  echo "alarm.sh: the phone screen was turned off for this flow; unlock it now." >&2
+  exit $rc
+}
+trap cleanup EXIT
+
 "$A" broadcast DEBUG_CLEAR >/dev/null; sleep 2
+a shell input keyevent KEYCODE_SLEEP; sleep 2      # idempotent, unlike KEYCODE_POWER (26)
 "$A" broadcast DEBUG_ALARM >/dev/null; sleep 5
 "$A" shot 01-alarm@alarm
 # Slide to open: drag the knob (found by its description) across the track, ending near the right screen edge.
-size=$("$ADB" -s "$SERIAL" shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${size%x*}
+size=$(a shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${size%x*}
 b=$("$A" dump | python3 -c '
 import sys,re,xml.etree.ElementTree as E
 for n in E.fromstring(sys.stdin.read()).iter("node"):
@@ -21,5 +47,10 @@ for n in E.fromstring(sys.stdin.read()).iter("node"):
 [ -n "$b" ] || { echo "alarm.sh: slide knob not found" >&2; exit 1; }
 set -- $b
 "$A" swipe "$1" "$2" $((W - 30)) "$2" 500; sleep 4
-"$A" shot 02-match@match
-"$A" back; sleep 1
+# A locked phone asks for the PIN before Match can show: only shoot Match when the app is in front.
+if a shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus' | grep -q "$APP/app.seatcue.MainActivity"; then
+  "$A" shot 02-match@match
+  "$A" back; sleep 1
+else
+  echo "alarm.sh: Match is not in front (phone still locked), so no 02-match shot. Unlock, then: run.sh-less check with adb.sh launch / the seatcue://match link." >&2
+fi

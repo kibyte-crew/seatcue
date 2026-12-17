@@ -160,6 +160,12 @@ class HomeViewModelTest {
         assertEquals(listOf(hyd), saved)
     }
 
+    @Test fun heroLineUsesTheShortVenueLabel() {
+        val v = alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 120_000)
+        val long = v.copy(state = v.state!!.copy(watchedShows = v.state!!.watchedShows.map { it.copy(show = it.show.copy(venueName = "ALLU Cinemas: Kokapet")) }))
+        assertEquals("Thu 1 Jan · 6:00 PM · ALLU Kokapet · 2D", long.heroLine())
+    }
+
     @Test fun heroLineUsesTheMatchedShow() {
         val v = alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 120_000)
         assertEquals("Thu 1 Jan · 6:00 PM · ALLU Kokapet · 2D", v.heroLine())

@@ -3,6 +3,7 @@ package app.seatcue.ui.home
 import app.seatcue.core.model.AlertStatus
 import app.seatcue.data.AlertView
 import app.seatcue.ui.create.SeatSelection
+import app.seatcue.ui.create.venueLabel
 
 /** "just now", "40s ago", "12m ago", "3h ago", "2d ago". */
 fun relativeAgo(then: Long, now: Long): String {
@@ -45,7 +46,7 @@ private val DAY = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java
 private val CLOCK = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH)
 
 private fun showLine(s: app.seatcue.core.model.Show) = listOfNotNull(
-    s.startsAt.format(DAY), s.startsAt.format(CLOCK), s.venueName.takeIf { it.isNotBlank() }, s.edition.takeIf { it.isNotBlank() },
+    s.startsAt.format(DAY), s.startsAt.format(CLOCK), venueLabel(s.venueName).takeIf { it.isNotBlank() }, s.edition.takeIf { it.isNotBlank() },
 ).joinToString(" · ")
 
 private fun AlertView.matchedShow() = state?.watchedShows?.filter { it.lastMatchAt != null }?.maxByOrNull { it.lastMatchAt!! }

@@ -1,6 +1,8 @@
 package app.seatcue.ui.match
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -51,9 +53,10 @@ class MatchScreenTest {
     private var kept = 0
 
     private var back = 0
+    private var retried = 0
     private fun show(s: MatchState = state, now: Long = 0) = compose.setContent {
         SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
-            MatchContent(7, s, null, now, onSelect = {}, onBook = { booked += it }, onKeepWatching = { kept++ }, onBack = { back++ })
+            MatchContent(7, s, null, now, onSelect = {}, onBook = { booked += it }, onKeepWatching = { kept++ }, onBack = { back++ }, onRetry = { retried++ })
         }
     }
 
@@ -97,6 +100,29 @@ class MatchScreenTest {
         assertEquals(1, back)
         compose.onNodeWithTag("hero-title").assertTextEquals("Film")
         compose.onNodeWithTag("match-details").assertTextEquals("Thu 31 Dec · 6:00 PM · ALLU Kokapet · Screen 1")
+    }
+
+    private val failed = state.copy(
+        layout = null, line = Freshness("Couldn't re-check just now. Last seen free: G10, G11 at 4:39 PM", failed = true),
+    )
+
+    @Test fun matchRecheckFailureIsFriendly() {
+        show(failed)
+        compose.onNodeWithText("Couldn't re-check just now. Last seen free: G10, G11 at 4:39 PM").assertExists()
+        compose.onAllNodesWithText("BookMyShow reported", substring = true).assertCountEquals(0)
+        compose.onNodeWithTag("seat-chips").assertExists()
+        compose.onNodeWithText("G10").assertExists(); compose.onNodeWithText("G11").assertExists()
+    }
+
+    @Test fun matchRetryRechecks() {
+        show(failed)
+        compose.onNodeWithText("Retry").performScrollTo().performClick()
+        assertEquals(1, retried)
+    }
+
+    @Test fun noRetryWhenTheCheckWorked() {
+        show()
+        compose.onNodeWithText("Retry").assertDoesNotExist()
     }
 
     @Test fun matchMapNotEditable() {

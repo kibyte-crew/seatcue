@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -82,7 +84,7 @@ fun MatchScreen(alertId: Long, onKeepWatching: () -> Unit) {
     val poster by vm.poster.collectAsState()
     val now by rememberNow(state.line.takenAt)
     MatchContent(
-        alertId, state, poster, now, onSelect = vm::select, onKeepWatching = onKeepWatching, onBack = onKeepWatching,
+        alertId, state, poster, now, onSelect = vm::select, onRetry = vm::retry, onKeepWatching = onKeepWatching, onBack = onKeepWatching,
         onBook = { url ->
             try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) { /* no browser: nothing to open */ }
         },
@@ -123,7 +125,7 @@ internal fun msUntilAgoChanges(then: Long, now: Long): Long {
 @Composable
 fun MatchContent(
     alertId: Long, state: MatchState, poster: String?, now: Long,
-    onSelect: (String) -> Unit, onBook: (String) -> Unit, onKeepWatching: () -> Unit, onBack: () -> Unit = {},
+    onSelect: (String) -> Unit, onBook: (String) -> Unit, onKeepWatching: () -> Unit, onBack: () -> Unit = {}, onRetry: () -> Unit = {},
 ) {
     val t = LocalSeatCueTokens.current
     val hazeState = remember { HazeState() }
@@ -143,10 +145,12 @@ fun MatchContent(
                         color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp,
                     )
                     if (state.shows.size > 1) Box(Modifier.padding(start = SidePad, top = 9.dp, end = SidePad)) { Switcher(state.shows, show, onSelect) }
-                    if (show != null) Freshness(state.line, now)
+                    if (show != null) Freshness(state.line, now, onRetry)
                     when {
                         // Read-only and without marks: only free, booked and matched seats show.
                         state.layout != null -> SeatMap(state.layout, emptySet(), state.matched, reveal = false, legend = false, modifier = Modifier.padding(top = 3.dp).testTag("seat-map"))
+                        // No layout after a failed re-check: the seats we know about, as chips, rather than an empty space.
+                        state.line.failed && state.seatIds.isNotEmpty() -> SeatChips(state.seatIds)
                         show != null && state.line.head.startsWith("Re-checking") -> SkeletonCard(Modifier.padding(horizontal = SidePad).testTag("map-skeleton"))
                     }
                     Spacer(Modifier.height(12.dp))
@@ -209,13 +213,35 @@ private fun Switcher(shows: List<Show>, current: Show?, onSelect: (String) -> Un
 
 /** "Re-checked just now: G10, G11 still free · H12 was taken 30s ago": the amber card, one wrapping text so two lines sit inside the border. */
 @Composable
-private fun Freshness(line: Freshness, now: Long) {
+private fun Freshness(line: Freshness, now: Long, onRetry: () -> Unit) {
     val t = LocalSeatCueTokens.current
     val colour = Contrast.ensure(t.warning, t.bg)
-    Text(
-        line.text(now), color = colour, fontSize = 13.7.sp,
-        modifier = Modifier.padding(start = SidePad, end = SidePad, bottom = 12.dp).fillMaxWidth().testTag("freshness")
+    Column(
+        Modifier.padding(start = SidePad, end = SidePad, bottom = 12.dp).fillMaxWidth().testTag("freshness")
             .background(t.warning.copy(alpha = 0.08f), RoundedCornerShape(15.dp)).border(1.dp, t.warning.copy(alpha = 0.2f), RoundedCornerShape(15.dp))
             .padding(horizontal = 13.7.dp, vertical = 9.dp),
-    )
+    ) {
+        Text(line.text(now), color = colour, fontSize = 13.7.sp)
+        if (line.failed) Text(
+            "Retry", Modifier.testTag("retry").clickable(role = Role.Button, onClick = onRetry).padding(top = 6.dp, bottom = 6.dp, end = 12.dp),
+            color = colour, fontSize = 13.7.sp, fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+/** The matched seats as chips: the stand-in for the map when no layout is known. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SeatChips(ids: List<String>) {
+    val t = LocalSeatCueTokens.current
+    FlowRow(
+        Modifier.padding(horizontal = SidePad).testTag("seat-chips"), horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        ids.forEach {
+            Text(
+                it, Modifier.clip(RoundedCornerShape(15.dp, 15.dp, 7.6.dp, 7.6.dp)).background(t.accent).padding(horizontal = 15.dp, vertical = 9.dp),
+                color = Contrast.ensure(t.bg, t.accent), fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+            )
+        }
+    }
 }

@@ -19,7 +19,9 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -85,7 +87,9 @@ class MatchViewModelTest {
 
     @Test fun recheckFailureKeepsLastKnown() {
         val s = vm(alertOf(matched)) { throw java.io.IOException("offline") }.state.value
-        assertEquals("Couldn't re-check: offline", s.freshness)
+        assertTrue(s.freshness, s.freshness.startsWith("Couldn't re-check just now. Last seen free: G10, G11, H12 at "))
+        assertFalse(s.freshness.contains("offline"))
+        assertTrue(s.line.failed)
         assertEquals(setOf("G10", "G11", "H12"), s.matched)
         assertNull(s.layout)
     }
@@ -98,8 +102,25 @@ class MatchViewModelTest {
         v.select("V1:S1")
         v.select("V1:S2")
         val s = v.state.value
-        assertEquals("Couldn't re-check: offline", s.freshness)
+        assertTrue(s.line.failed)
         assertNotNull(s.layout)
+    }
+
+    @Test fun retryChecksAgainAndRecovers() {
+        var fail = true
+        val v = vm(alertOf(matched)) { if (fail) throw java.io.IOException("offline") else layout() }
+        assertTrue(v.state.value.line.failed)
+        fail = false
+        v.retry()
+        assertEquals("Re-checked just now: G10, G11, H12 still free", v.state.value.freshness)
+        assertNotNull(v.state.value.layout)
+    }
+
+    @Test fun serverTextGoesToTheLogOnly() {
+        val logged = mutableListOf<String>()
+        val v = MatchViewModel(5, MutableStateFlow(listOf(alertOf(matched))), { throw java.io.IOException("BookMyShow reported failure (#-1500)") }, posterFor = { null }, now = { NOW }, log = { logged += it })
+        assertFalse(v.state.value.freshness.contains("#-1500"))
+        assertTrue(logged.single().contains("#-1500"))
     }
 
     @Test fun seatsAscendWithinRowsInLayoutOrder() {
