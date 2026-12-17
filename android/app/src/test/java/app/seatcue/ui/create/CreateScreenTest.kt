@@ -845,6 +845,14 @@ class CreateScreenTest {
         compose.onAllNodesWithTag("segment-category").assertCountEquals(0)
     }
 
+    @Test fun soldOutShowSaysSoAndOtherFailuresKeepTheOldText() {
+        val vm = setScreen(FakeBackend().apply { soldOutLayout = true })
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT); vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next(); compose.waitForIdle()
+        compose.onNodeWithText("BookMyShow marked this show as sold out, so the seat layout is unavailable right now.").assertExists()
+        compose.onAllNodesWithText("Couldn't load the seat map. The controls below still work.").assertCountEquals(0)
+    }
+
     @Test fun categorySegmentHiddenWhenTheLayoutFailedToLoad() {
         val vm = setScreen(FakeBackend().apply { failLayout = true })
         vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT); vm.chooseShow(show("A", "20251213", "S1"))

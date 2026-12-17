@@ -4,6 +4,7 @@ import app.seatcue.core.model.FatalBmsException
 import app.seatcue.core.model.Seat
 import app.seatcue.core.model.SeatLayout
 import app.seatcue.core.model.SeatRow
+import app.seatcue.core.model.SoldOutBmsException
 import app.seatcue.core.model.TransientBmsException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -162,7 +163,9 @@ class SeatLayoutApi(private val fetch: suspend (formBody: String) -> String) {
             ?: throw TransientBmsException("response has no BookMyShow key")
         if ((bms["blnSuccess"] as? JsonPrimitive)?.contentOrNull == "false") {
             val ex = (bms["strException"] as? JsonPrimitive)?.contentOrNull
-            throw TransientBmsException("BookMyShow reported failure: " + (if (ex.isNullOrEmpty()) root.toString() else ex))
+            val message = "BookMyShow reported failure: " + (if (ex.isNullOrEmpty()) root.toString() else ex)
+            val soldOut = (bms["intExceptionEx"] as? JsonPrimitive)?.contentOrNull == "159" || ex?.contains("sold out", ignoreCase = true) == true
+            throw if (soldOut) SoldOutBmsException(message) else TransientBmsException(message)
         }
         val data = (bms["strData"] as? JsonPrimitive)?.contentOrNull
         if (data.isNullOrEmpty()) throw TransientBmsException("response has no strData")

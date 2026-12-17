@@ -19,6 +19,7 @@ import app.seatcue.core.model.SeatRow
 import app.seatcue.core.model.Show
 import app.seatcue.core.model.TimeChips
 import app.seatcue.core.model.TimeWindow
+import app.seatcue.core.model.SoldOutBmsException
 import app.seatcue.core.model.TransientBmsException
 import app.seatcue.core.model.VenueDay
 import app.seatcue.ui.city.CityListState
@@ -104,7 +105,8 @@ internal class FakeBackend : CreateBackend {
     }
     var layout = SeatLayout(emptyMap(), emptyList())
     var failLayout = false
-    override suspend fun seatLayout(venueCode: String, sessionId: String): SeatLayout { if (failLayout) throw TransientBmsException("down"); return layout }
+    var soldOutLayout = false
+    override suspend fun seatLayout(venueCode: String, sessionId: String): SeatLayout { if (soldOutLayout) throw SoldOutBmsException("sold out"); if (failLayout) throw TransientBmsException("down"); return layout }
     /** When set, create() waits for it, so the screen stays in Saving. */
     var createGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     override suspend fun create(spec: AlertSpec): Long { createGate?.await(); created += spec; return created.size.toLong() }
@@ -969,6 +971,11 @@ class CreateViewModelTest {
         assertTrue(vm.marked.isEmpty())
         vm.toggleSeat("G10")                  // nothing to mark on without a show
         assertTrue(vm.marked.isEmpty())
+    }
+
+    @Test fun soldOutShowSetsLayoutSoldOutNotFailed() = runTest(UnconfinedTestDispatcher()) {
+        val vm = onSeats(FakeBackend().apply { soldOutLayout = true })
+        assertTrue(vm.state.value.layoutSoldOut); assertFalse(vm.state.value.layoutFailed); assertNull(vm.state.value.layout)
     }
 
     @Test fun layoutFailureLeavesTheChipsOnTheFlags() = runTest(UnconfinedTestDispatcher()) {

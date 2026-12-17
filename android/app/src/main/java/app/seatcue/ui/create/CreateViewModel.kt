@@ -28,6 +28,7 @@ import app.seatcue.core.match.ShowMatcher
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.RowRange
 import app.seatcue.core.model.SeatLayout
+import app.seatcue.core.model.SoldOutBmsException
 import app.seatcue.core.model.SeatPreference
 import app.seatcue.core.model.Show
 import app.seatcue.core.model.TimeChips
@@ -237,7 +238,7 @@ data class CreateState(
     val listedShows: List<Show> = emptyList(), val listedLoading: Boolean = false, val listedFailed: Boolean = false,
     /** Some theatres' listed-shows lookups failed but others answered with shows: the list may be incomplete. */
     val listedPartial: Boolean = false,
-    val layout: SeatLayout? = null, val layoutLoading: Boolean = false, val layoutFailed: Boolean = false,
+    val layout: SeatLayout? = null, val layoutLoading: Boolean = false, val layoutFailed: Boolean = false, val layoutSoldOut: Boolean = false,
     /** What the last "Clear" took away, for the undo pill; null once undone, dismissed, timed out, or when anything marks a seat again. */
     val cleared: ClearedMarks? = null,
     /** The chip last tapped on the map, so two chips with the same area (a category that is one row) light the one the user tapped. */
@@ -393,7 +394,7 @@ class CreateViewModel(
         if (d.fixedShow == s.draft.fixedShow) s.withDraft(d)
         else s.copy(
             draft = d.copy(pickedSeatIds = emptySet(), seatsNeeded = if (d.neededTouched) d.seatsNeeded else DEFAULT_SEATS_NEEDED),
-            layout = null, layoutLoading = false, layoutFailed = false, presetChosen = null, cleared = null,
+            layout = null, layoutLoading = false, layoutFailed = false, layoutSoldOut = false, presetChosen = null, cleared = null,
         )
     }
 
@@ -430,7 +431,7 @@ class CreateViewModel(
                 listings = null, listingsLoading = true, posters = emptyMap(), searchResults = null, editionLanguages = emptyList(), editionsFailed = false, releaseDate = null,
                 theatres = emptyList(), theatresLoading = true, theatresFromSearch = false, theatresFailed = false, theatreQuery = "",
                 formats = emptyMap(), listedShows = emptyList(), listedLoading = false, listedPartial = false, listedCoverage = null,
-                layout = null, layoutLoading = false, layoutFailed = false, presetChosen = null, review = ReviewCheck.Idle, reviewOpen = null, reviewCoverage = null,
+                layout = null, layoutLoading = false, layoutFailed = false, layoutSoldOut = false, presetChosen = null, review = ReviewCheck.Idle, reviewOpen = null, reviewCoverage = null,
             )
         }
         scope.launch { try { backend.setDefaultCity(city) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the choice still applies to this alert */ } }
@@ -633,17 +634,18 @@ class CreateViewModel(
 
     fun chooseShow(show: Show?) {
         editDraft { it.copy(fixedShow = show) }
-        _state.update { it.copy(layout = null, layoutFailed = false) }
+        _state.update { it.copy(layout = null, layoutFailed = false, layoutSoldOut = false) }
     }
 
     private fun loadLayout() {
         layoutJob?.cancel()
         val show = _state.value.draft.fixedShow
-        if (show == null) { _state.update { it.copy(layout = null, layoutLoading = false, layoutFailed = false) }; return }
-        _state.update { it.copy(layoutLoading = true, layoutFailed = false) }
+        if (show == null) { _state.update { it.copy(layout = null, layoutLoading = false, layoutFailed = false, layoutSoldOut = false) }; return }
+        _state.update { it.copy(layoutLoading = true, layoutFailed = false, layoutSoldOut = false) }
         layoutJob = scope.launch {
-            val layout = try { backend.seatLayout(show.venueCode, show.sessionId) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-            _state.update { s -> if (s.draft.fixedShow == show) s.withLayout(layout) else s }
+            var soldOut = false
+            val layout = try { backend.seatLayout(show.venueCode, show.sessionId) } catch (e: CancellationException) { throw e } catch (e: Exception) { soldOut = e is SoldOutBmsException; null }
+            _state.update { s -> if (s.draft.fixedShow == show) s.withLayout(layout, soldOut) else s }
         }
     }
 
@@ -651,8 +653,8 @@ class CreateViewModel(
      * The map arrived (or did not). Rows / Centre / category flags picked while there was no map become the marked area now: with a map
      * the chips are marks, and a flag the chips cannot show would be a hidden part of the alert.
      */
-    private fun CreateState.withLayout(layout: SeatLayout?): CreateState {
-        val s = copy(layout = layout, layoutLoading = false, layoutFailed = layout == null)
+    private fun CreateState.withLayout(layout: SeatLayout?, soldOut: Boolean): CreateState {
+        val s = copy(layout = layout, layoutLoading = false, layoutFailed = layout == null && !soldOut, layoutSoldOut = soldOut)
         val d = draft
         if (layout == null || (!d.centre && d.rows == null && d.category == null)) return s
         val area = SeatSelection.areaOfFlags(layout, d.rows, d.centre, d.category, d.includeAccessible)

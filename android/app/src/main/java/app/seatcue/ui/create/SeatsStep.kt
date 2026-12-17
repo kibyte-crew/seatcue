@@ -72,6 +72,7 @@ fun SeatsStep(state: CreateState, vm: CreateViewModel) {
             layout, marked = d.pickedSeatIds, matched = emptySet(), onSeatTap = { vm.toggleSeat(it.id) }, onRowTap = vm::toggleRow, onPaint = vm::paint,
             modifier = Modifier.padding(horizontal = MapPad).testTag("seat-map"), reveal = false, onClear = vm::clearMarks,
         )
+        state.layoutSoldOut -> Notice("BookMyShow marked this show as sold out, so the seat layout is unavailable right now.", Modifier.padding(horizontal = SidePad))
         state.layoutFailed -> Notice("Couldn't load the seat map. The controls below still work.", Modifier.padding(horizontal = SidePad))
     }
     if (d.watchSeats) {

@@ -45,5 +45,7 @@ object TimeChips {
 
 class FatalBmsException(message: String) : Exception(message)   // retrying won't help
 open class TransientBmsException(message: String, val httpStatus: Int? = null) : Exception(message)
+/** BookMyShow refuses the seat layout of a fully sold-out show (intExceptionEx 159). Still transient: the watch keeps polling it. */
+class SoldOutBmsException(message: String) : TransientBmsException(message)
 
 @Serializable enum class AlertStatus { WAITING_FOR_SHOWS, WATCHING_SEATS, MATCH_FOUND, PAUSED, FAILING, STOPPED, ENDED }

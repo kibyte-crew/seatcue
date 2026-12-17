@@ -1,6 +1,7 @@
 package app.seatcue.core.bms
 
 import app.seatcue.core.model.FatalBmsException
+import app.seatcue.core.model.SoldOutBmsException
 import app.seatcue.core.model.TransientBmsException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -64,6 +65,19 @@ class SeatLayoutApiTest {
     @Test fun blnSuccessFalseIsTransient() = runTest {
         val api = SeatLayoutApi { """{"BookMyShow":{"blnSuccess":"false","strException":"x"}}""" }
         assertThrows(TransientBmsException::class.java) { kotlinx.coroutines.runBlocking { api.layout("V", "1") } }
+    }
+
+    @Test fun soldOutResponseIsSoldOutException() = runTest {
+        val api = SeatLayoutApi {
+            """{"BookMyShow":{"blnSuccess":"false","intException":"3306","strException":"It seems seats are sold out hence we can't proceed further. Please check another show. (#159)","intExceptionEx":"159","strData":""}}"""
+        }
+        val e = assertThrows(SoldOutBmsException::class.java) { kotlinx.coroutines.runBlocking { api.layout("V", "1") } }
+        assertTrue(e is TransientBmsException)
+    }
+
+    @Test fun soldOutTextAloneIsEnough() = runTest {
+        val api = SeatLayoutApi { """{"BookMyShow":{"blnSuccess":"false","strException":"Seats are SOLD OUT"}}""" }
+        assertThrows(SoldOutBmsException::class.java) { kotlinx.coroutines.runBlocking { api.layout("V", "1") } }
     }
 
     @Test fun nonJsonIsTransient() = runTest {
