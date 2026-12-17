@@ -3,23 +3,29 @@ package app.seatcue.data
 import androidx.room.withTransaction
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.watch.AlertWatchState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import kotlin.coroutines.CoroutineContext
 
 data class AlertView(val id: Long, val spec: AlertSpec, val paused: Boolean, val endedAt: Long?, val state: AlertWatchState?)
 data class StoredAlert(val id: Long, val spec: AlertSpec, val paused: Boolean, val createdAt: Long, val endedAt: Long?)
 
 class AlertRepository(private val db: Db, private val now: () -> Long = System::currentTimeMillis,
-                      private val log: (String) -> Unit = { System.err.println(it) }) {
+                      private val log: (String) -> Unit = { System.err.println(it) },
+                      /** Where [observeAlerts] decodes its JSON; tests that must see an emission at once pass an empty context. */
+                      private val decodeOn: CoroutineContext = Dispatchers.Default) {
     private val dao = db.alertDao()
 
+    /** Every alert's spec and watch state (a lot of JSON: each watched show's seat history) is decoded on [decodeOn], not on the collector's thread, which is the main one on Home. */
     fun observeAlerts(): Flow<List<AlertView>> = dao.observeAll().map { rows ->
         rows.mapNotNull { r ->
             val spec = decodeSpec(r.alert) ?: return@mapNotNull null
             AlertView(r.alert.id, spec, r.alert.paused, r.alert.endedAt, r.state?.let(::decodeState))
         }
-    }
+    }.flowOn(decodeOn)
 
     /** [paused] and [state] (built from the new id) go in with the alert in one transaction, so no tick can see it active or without its state. */
     suspend fun create(spec: AlertSpec, paused: Boolean = false, state: ((Long) -> AlertWatchState)? = null): Long = db.withTransaction {

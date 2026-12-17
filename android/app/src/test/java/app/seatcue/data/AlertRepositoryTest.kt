@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -171,6 +173,18 @@ class AlertRepositoryTest {
         assertNull(repo.observeAlerts().first().single { it.id == badState }.state)
         assertEquals(listOf(good, badState), repo.activeAlerts().map { it.id })
         assertNull(repo.loadWatchState(badState))
+    }
+
+    @Test fun observedAlertsAreDecodedOffTheCollectingThread() = runBlocking {
+        // Home collects on the main thread, and every watch state is a lot of JSON: it is decoded on a background thread.
+        var decodedOn: String? = null
+        val observing = AlertRepository(db, log = { decodedOn = Thread.currentThread().name })
+        val id = observing.create(spec())
+        db.alertDao().upsertState(WatchStateEntity(id, "not json", 1))   // unreadable: decoding it logs, from the thread that decodes
+        observing.observeAlerts().first()
+        assertNotNull(decodedOn)
+        assertNotEquals(Thread.currentThread().name, decodedOn)
+        assertTrue(decodedOn!!, decodedOn!!.startsWith("DefaultDispatcher-worker"))
     }
 
     @Test fun decodesV1ShapedJson() = runBlocking {

@@ -8,11 +8,12 @@ import app.seatcue.testutil.TestSeatCueApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
- * The app for Robolectric tests that need the graph: an in-memory database whose queries run on the calling thread and a
- * scope that runs coroutines in place, so a receiver or service that "launches" has finished by the time `onReceive` /
- * `onStartCommand` returns and tests need not wait for anything.
+ * The app for Robolectric tests that need the graph: an in-memory database whose queries run on the calling thread, a
+ * scope that runs coroutines in place and observed alerts decoded in place, so a receiver or service that "launches" has finished
+ * by the time `onReceive` / `onStartCommand` returns and tests need not wait for anything.
  */
 class TestApp : TestSeatCueApp() {
     override fun createGraph() = AppGraph(
@@ -20,6 +21,7 @@ class TestApp : TestSeatCueApp() {
         appScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
         db = Room.inMemoryDatabaseBuilder(this, Db::class.java)
             .allowMainThreadQueries().setQueryExecutor(Runnable::run).setTransactionExecutor(Runnable::run).build(),
+        decodeOn = EmptyCoroutineContext,   // observed alerts are decoded in place, so an emission is there when the test looks
     )
 }
 

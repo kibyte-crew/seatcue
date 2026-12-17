@@ -30,6 +30,7 @@ import app.seatcue.service.EventSink
 import app.seatcue.ui.city.CityListHolder
 import app.seatcue.service.RepositoryAlertStore
 import app.seatcue.service.WatchLoop
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,10 +50,12 @@ class AppGraph(
     /** Outlives every activity and service: the watch loop and the receivers' background work run here. */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     db: Db = Db.create(context),
+    /** Where the repository decodes the alerts it observes. */
+    decodeOn: CoroutineContext = Dispatchers.Default,
 ) {
     private val app = context.applicationContext
 
-    val repository = AlertRepository(db, log = { Log.w(TAG, it) })
+    val repository = AlertRepository(db, log = { Log.w(TAG, it) }, decodeOn = decodeOn)
 
     val prefs = Prefs(
         PreferenceDataStoreFactory.create(
