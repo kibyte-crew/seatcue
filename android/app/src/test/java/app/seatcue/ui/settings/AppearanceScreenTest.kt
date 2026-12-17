@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -136,5 +137,11 @@ class AppearanceScreenTest {
         rule.onNodeWithTag("custom-hue").performScrollTo().performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * 0.2f, centerY), androidx.compose.ui.geometry.Offset(width * 0.8f, centerY)) }
         assertEquals(writes.toString(), 1, writes.size)
         assertTrue(writes.single().customSeed != null)
+    }
+
+    @Test fun iconPickerShowsTealLightDarkMono() {
+        show(Appearance())
+        for (n in listOf("Teal", "Light", "Dark", "Mono")) rule.onNodeWithTag("icon-$n").performScrollTo().assertExists()
+        rule.onNodeWithTag("icon-Teal").assertIsSelected()
     }
 }

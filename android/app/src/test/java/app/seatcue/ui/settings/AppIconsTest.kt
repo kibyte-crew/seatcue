@@ -1,11 +1,13 @@
 package app.seatcue.ui.settings
 
 import android.app.Application
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.content.ComponentName
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import app.seatcue.data.AppIcon
 import app.seatcue.data.Appearance
+import app.seatcue.data.Mode
 import app.seatcue.data.ThemeId
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -105,5 +108,49 @@ class AppIconsTest {
         }
         jobs.joinAll()
         assertEquals(listOf(AppIcons.MONO), enabled())                // the last call won, and exactly one is enabled
+    }
+
+    @Test fun iconLabelsAreTealLightDarkMono() {
+        assertEquals(listOf("Teal", "Light", "Dark", "Mono"), AppIcons.ALIASES.map(AppIcons::labelFor))
+    }
+
+    @Test fun matchThemeMapsToVariant() {
+        fun alias(theme: ThemeId, mode: Mode, systemDark: Boolean) = AppIcons.aliasFor(Appearance(theme = theme, mode = mode, appIcon = AppIcon.MATCH_THEME), systemDark)
+        assertEquals("Teal", AppIcons.labelFor(alias(ThemeId.BOREALIS, Mode.SYSTEM, false)))
+        assertEquals("Teal", AppIcons.labelFor(alias(ThemeId.BOREALIS, Mode.DARK, true)))
+        assertEquals("Light", AppIcons.labelFor(alias(ThemeId.FROST, Mode.LIGHT, true)))
+        assertEquals("Light", AppIcons.labelFor(alias(ThemeId.FROST, Mode.SYSTEM, false)))
+        assertEquals("Dark", AppIcons.labelFor(alias(ThemeId.FROST, Mode.DARK, false)))
+        assertEquals("Dark", AppIcons.labelFor(alias(ThemeId.FROST, Mode.SYSTEM, true)))
+        assertEquals("Dark", AppIcons.labelFor(alias(ThemeId.MATERIAL_YOU, Mode.LIGHT, false)))
+    }
+
+    private val res get() = app.resources
+    private fun id(type: String, name: String) = res.getIdentifier(name, type, app.packageName).also { assertTrue("$type/$name exists", it != 0) }
+    private fun xml(name: String) = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
+        .parse(File("src/main/res/drawable/$name.xml")).documentElement
+    private fun colours(name: String, attr: String) = xml(name).kids("path").map { it.attr(attr).uppercase() }.filter { it.isNotEmpty() }.toSet()
+
+    @Test fun everyIconDrawableInflates() {
+        val drawables = listOf("ic_fg_borealis", "ic_fg_frost", "ic_fg_material_you", "ic_fg_mono", "ic_bg_borealis", "ic_bg_frost",
+            "ic_bg_material_you", "ic_bg_mono", "ic_monochrome", "ic_stat_watch")
+        for (d in drawables) assertNotNull(d, app.getDrawable(id("drawable", d)))
+        for (m in listOf("borealis", "frost", "material_you", "mono")) {
+            val icon = app.getDrawable(id("mipmap", "ic_launcher_$m"))
+            assertTrue("$m adaptive", icon is AdaptiveIconDrawable)
+            icon as AdaptiveIconDrawable
+            assertNotNull(m, icon.background); assertNotNull(m, icon.foreground); assertNotNull(m, icon.monochrome)
+        }
+        // brand colours: white mark on teal, teal on white, mint on #121417; mono and status-bar icons are one colour
+        assertEquals(setOf("#FFFFFF"), colours("ic_fg_borealis", "strokeColor") + colours("ic_fg_borealis", "fillColor"))
+        assertEquals(setOf("#0E9F87"), colours("ic_fg_frost", "strokeColor") + colours("ic_fg_frost", "fillColor"))
+        assertEquals(setOf("#5FE0C4"), colours("ic_fg_material_you", "strokeColor") + colours("ic_fg_material_you", "fillColor"))
+        assertEquals("#0E9F87", xml("ic_bg_borealis").attr("color").uppercase().ifEmpty { xml("ic_bg_borealis").kids("solid").single().attr("color").uppercase() })
+        assertEquals("#121417", xml("ic_bg_material_you").kids("solid").single().attr("color").uppercase())
+        for (single in listOf("ic_monochrome", "ic_stat_watch")) {
+            assertEquals(single, 1, (colours(single, "strokeColor") + colours(single, "fillColor")).size)
+            assertTrue("$single has no glint (alpha)", xml(single).kids("path").none { it.attr("strokeAlpha").isNotEmpty() })
+        }
+        assertTrue("brand mark has the glint", xml("ic_fg_borealis").kids("path").any { it.attr("strokeAlpha") == "0.55" })
     }
 }

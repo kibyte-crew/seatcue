@@ -71,4 +71,14 @@ class SettingsScreenTest {
         rule.onNode(hasText("CC BY-SA 4.0", substring = true)).assertExists()
         rule.onNode(hasText("IMAX: https://commons.wikimedia.org", substring = true)).assertExists()
     }
+
+    @Test fun aboutShowsLucideIscNotice() {
+        rule.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AboutScreen {} } }
+        rule.onNode(hasText("armchair-filled", substring = true)).assertExists()
+        rule.onNode(hasText("applifted/lucide-extended", substring = true)).assertExists()
+        rule.onNode(hasText("ISC License", substring = true)).assertExists()
+        rule.onNode(hasText("Copyright (c) 2026 Applifted", substring = true)).assertExists()
+        rule.onNode(hasText("Permission to use, copy, modify, and/or distribute this software", substring = true)).assertExists()
+        rule.onNode(hasText("THE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES", substring = true)).assertExists()
+    }
 }

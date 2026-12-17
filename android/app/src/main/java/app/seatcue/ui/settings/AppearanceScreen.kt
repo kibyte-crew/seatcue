@@ -1,5 +1,7 @@
 package app.seatcue.ui.settings
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import app.seatcue.ui.theme.Contrast
+import app.seatcue.R
 import app.seatcue.ui.theme.Fonts
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -333,7 +338,7 @@ private fun HueSlider(a: Appearance, onChange: (Appearance) -> Unit) {
 private fun IconPicker(a: Appearance, onChange: (Appearance) -> Unit) {
     val t = LocalSeatCueTokens.current
     val matching = a.appIcon == AppIcon.MATCH_THEME
-    val current = AppIcons.aliasFor(a)
+    val current = AppIcons.aliasFor(a, isSystemInDarkTheme())
     GroupCard {
         row {
             Row(Modifier.fillMaxWidth().padding(horizontal = 15.8.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
@@ -341,11 +346,11 @@ private fun IconPicker(a: Appearance, onChange: (Appearance) -> Unit) {
                     val on = tile.alias == current
                     val shape = RoundedCornerShape(17.3.dp)
                     Box(
-                        Modifier.size(57.6.dp).testTag("icon-${tile.name}").clip(shape).drawBehind(tile.paint)
+                        Modifier.size(57.6.dp).testTag("icon-${tile.name}").clip(shape).background(tile.bg)
                             .border(if (on) 2.9.dp else if (tile.edge != null) 1.dp else 0.dp, if (on) t.accent else tile.edge ?: Color.Transparent, shape)
                             .selectable(on, role = Role.RadioButton) { onChange(a.copy(appIcon = tile.icon)) }.semantics { contentDescription = "${tile.name} icon" },
                         contentAlignment = Alignment.Center,
-                    ) { Text("S", color = tile.letter, fontFamily = Fonts.Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 21.6.sp) }
+                    ) { Image(painterResource(tile.mark), contentDescription = null, Modifier.fillMaxSize()) }
                 }
             }
         }
@@ -358,17 +363,16 @@ private fun IconPicker(a: Appearance, onChange: (Appearance) -> Unit) {
 
 private fun iconOf(alias: String) = ICONS.first { it.alias == alias }.icon
 
-private class IconTile(val alias: String, val icon: AppIcon, val name: String, val letter: Color, val edge: Color?, val paint: DrawScope.() -> Unit)
+/** The launcher artwork itself: the adaptive icon's foreground drawable over its background colour. */
+private class IconTile(val alias: String, val icon: AppIcon, val bg: Color, val edge: Color?, @DrawableRes val mark: Int) {
+    val name = AppIcons.labelFor(alias)
+}
 
 private val ICONS = listOf(
-    IconTile(AppIcons.BOREALIS, AppIcon.BOREALIS, "Borealis", Color(0xFFE6EEEB), null) {
-        drawRect(Brush.radialGradient(0f to Color(0xFF5EEAD4), 0.75f to Color(0xFF0A0F0E), center = Offset(size.width * 0.3f, size.height * 0.2f), radius = size.width * 0.8f))
-    },
-    IconTile(AppIcons.FROST, AppIcon.FROST, "Frost", Color(0xFF0F1115), null) {
-        drawRect(Brush.linearGradient(listOf(Color(0xFFDFE6EF), Color(0xFFEFE6DA)), start = Offset.Zero, end = Offset(size.width, size.height)))
-    },
-    IconTile(AppIcons.MATERIAL_YOU, AppIcon.MATERIAL_YOU, "Material You", Color(0xFFEADDFF), null) { drawRect(Color(0xFF4F378B)) },
-    IconTile(AppIcons.MONO, AppIcon.MONO, "Mono", Color(0xFFE6EEEB), Color(0xFF333333)) { drawRect(Color.Black) },
+    IconTile(AppIcons.BOREALIS, AppIcon.BOREALIS, Color(0xFF0E9F87), null, R.drawable.ic_fg_borealis),
+    IconTile(AppIcons.FROST, AppIcon.FROST, Color.White, Color(0xFFD5DBD9), R.drawable.ic_fg_frost),
+    IconTile(AppIcons.MATERIAL_YOU, AppIcon.MATERIAL_YOU, Color(0xFF121417), null, R.drawable.ic_fg_material_you),
+    IconTile(AppIcons.MONO, AppIcon.MONO, Color(0xFF101010), Color(0xFF333333), R.drawable.ic_fg_mono),
 )
 
 private val PREVIEW_LAYOUT = SeatLayout(

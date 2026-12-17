@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import app.seatcue.R
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -67,6 +68,7 @@ private val LICENCES = listOf(
     "MaterialKolor (palette maths): MIT",
     "Manrope, Inter and Instrument Serif fonts: SIL Open Font Licence 1.1",
     "Generic format icon: Material Symbols \"theaters\" (Apache-2.0)",
+    "Armchair in the app icon: Lucide Extended \"armchair-filled\" by Applifted (https://github.com/applifted/lucide-extended): ISC licence, full notice below",
 )
 
 /** Format logos from Wikimedia Commons (source file page + licence per logo). */
@@ -87,6 +89,7 @@ fun AboutScreen(onBack: () -> Unit) {
     val t = LocalSeatCueTokens.current
     val context = LocalContext.current
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
+    val iscNotice = remember { context.resources.openRawResource(R.raw.lucide_extended_isc).bufferedReader().use { it.readText().trim() } }
     SettingsScaffold("About & licences", onBack) {
         SettingsCard {
             Text("SeatCue $version", color = t.text, fontSize = 16.sp)
@@ -94,6 +97,8 @@ fun AboutScreen(onBack: () -> Unit) {
         }
         SectionLabel("Open-source libraries")
         SettingsCard { LICENCES.forEach { Text(it, color = t.muted, fontSize = 13.sp) } }
+        SectionLabel("Lucide Extended (ISC licence)")
+        SettingsCard { Text(iscNotice, color = t.muted, fontSize = 12.sp) }
         SectionLabel("Format logos")
         SettingsCard { LOGO_CREDITS.forEach { Text(it, color = t.muted, fontSize = 13.sp) } }
     }

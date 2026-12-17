@@ -3,8 +3,10 @@ package app.seatcue.ui.settings
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import app.seatcue.data.AppIcon
 import app.seatcue.data.Appearance
+import app.seatcue.data.Mode
 import app.seatcue.data.ThemeId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -22,18 +24,32 @@ object AppIcons {
     const val MONO = "app.seatcue.icon.Mono"
     val ALIASES = listOf(BOREALIS, FROST, MATERIAL_YOU, MONO)
 
-    /** The alias [a] asks for: MATCH_THEME follows the theme. */
-    fun aliasFor(a: Appearance): String = when (a.appIcon) {
-        AppIcon.MATCH_THEME -> when (a.theme) { ThemeId.BOREALIS -> BOREALIS; ThemeId.FROST -> FROST; ThemeId.MATERIAL_YOU -> MATERIAL_YOU }
+    /** Picker / launcher name of each alias (the alias names themselves never change: renaming one breaks launcher shortcuts). */
+    fun labelFor(alias: String): String = when (alias) { BOREALIS -> "Teal"; FROST -> "Light"; MATERIAL_YOU -> "Dark"; else -> "Mono" }
+
+    /**
+     * The alias [a] asks for. MATCH_THEME follows the theme: Borealis is Teal, Frost is Light (or Dark when the app is dark,
+     * where [systemDark] decides for Mode.SYSTEM), Material You is Dark.
+     */
+    fun aliasFor(a: Appearance, systemDark: Boolean = false): String = when (a.appIcon) {
+        AppIcon.MATCH_THEME -> when (a.theme) {
+            ThemeId.BOREALIS -> BOREALIS
+            ThemeId.FROST -> if (a.mode == Mode.DARK || (a.mode == Mode.SYSTEM && systemDark)) MATERIAL_YOU else FROST
+            ThemeId.MATERIAL_YOU -> MATERIAL_YOU
+        }
         AppIcon.BOREALIS -> BOREALIS
         AppIcon.FROST -> FROST
         AppIcon.MATERIAL_YOU -> MATERIAL_YOU
         AppIcon.MONO -> MONO
     }
 
+    /** Whether the system is in dark mode, which decides the icon for Frost + "Mode: System". */
+    fun systemDark(context: Context) =
+        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
     fun apply(context: Context, a: Appearance) {
         val pm = context.packageManager
-        val target = aliasFor(a)
+        val target = aliasFor(a, systemDark(context))
         fun set(alias: String, state: Int) = pm.setComponentEnabledSetting(ComponentName(context, alias), state, PackageManager.DONT_KILL_APP)
         set(target, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
         ALIASES.filter { it != target }.forEach { set(it, PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
@@ -62,7 +78,7 @@ object AppIcons {
     ): Boolean = lock.withLock {
         withContext(Dispatchers.IO) {
             val pm = context.packageManager
-            val target = aliasFor(a)
+            val target = aliasFor(a, systemDark(context))
             if (ALIASES.filter { isEnabled(pm, context, it) } == listOf(target)) return@withContext false
             setState(ComponentName(context, target), PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
             ALIASES.filter { it != target }.forEach { setState(ComponentName(context, it), PackageManager.COMPONENT_ENABLED_STATE_DISABLED) }
