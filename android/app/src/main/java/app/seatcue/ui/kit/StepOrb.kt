@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.seatcue.ui.motion.MotionSpec
 import app.seatcue.ui.motion.rememberSlideMotion
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
@@ -55,13 +56,13 @@ private val RingWidth = 4.dp
 
 /**
  * The Create step button (owner pick C): a 56 dp round arrow with the theme's primary fill and a static glow, ringed by step [progress]
- * (0..1). The ring fill animates over 300 ms with the step slide, or snaps when slide motion is off. Disabled = a dark disc, no glow.
+ * (0..1). The ring fill animates over the slide's duration with the step slide, or snaps when slide motion is off. Disabled = a dark disc, no glow.
  * [busy] swaps the icon for a spinner. [label] is the accessible name; the caller adds the test tag through [modifier].
  */
 @Composable
 fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val t = LocalSeatCueTokens.current
-    val shown = animateFloatAsState(progress, if (rememberSlideMotion()) tween(300) else snap(), label = "orb-ring")
+    val shown = animateFloatAsState(progress, if (rememberSlideMotion()) tween(MotionSpec.TRANSITION) else snap(), label = "orb-ring")
     val ringColor = Contrast.ensure(t.primaryStops.last(), t.bg, 3.0)
     val track = t.accent.copy(alpha = 0.18f)
     val disc = if (enabled) null else lerp(t.bg, t.text, 0.12f)

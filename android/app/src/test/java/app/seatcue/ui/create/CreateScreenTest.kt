@@ -34,6 +34,7 @@ import app.seatcue.data.Appearance
 import app.seatcue.data.Intervals
 import app.seatcue.data.Motion
 import app.seatcue.testutil.NoAnimationsRule
+import app.seatcue.ui.motion.MotionSpec
 import app.seatcue.ui.theme.SeatCueTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -373,10 +374,10 @@ class CreateScreenTest {
 
     @Test fun ringAnimatesBetweenSteps() {
         toNextWithMovie(Motion.FULL)
-        compose.mainClock.advanceTimeBy(150)
+        compose.mainClock.advanceTimeBy(MotionSpec.TRANSITION / 2L)
         val mid = progressOf
         assertTrue("mid-slide ring was $mid", mid > 0.25f && mid < 0.5f)
-        compose.mainClock.advanceTimeBy(300)
+        compose.mainClock.advanceTimeBy(MotionSpec.TRANSITION / 2L + 100)
         assertEquals(0.5f, progressOf, 0.001f)
     }
 
@@ -388,7 +389,7 @@ class CreateScreenTest {
 
     @Test fun ringSnapsUnderReducedMotion() {
         toNextWithMovie(Motion.REDUCED)
-        // A few frames for the click to reach the state and recompose; far less than the 300 ms a tween would need.
+        // A few frames for the click to reach the state and recompose; far less than the slide-length tween.
         compose.mainClock.advanceTimeBy(48)
         assertEquals(0.5f, progressOf, 0.001f)
     }
