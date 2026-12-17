@@ -25,8 +25,10 @@ import app.seatcue.core.model.SeatPreference
 import app.seatcue.core.model.Show
 import app.seatcue.core.model.TimeChips
 import app.seatcue.core.model.TimeWindow
+import app.seatcue.core.model.TransientBmsException
 import app.seatcue.core.model.VenueDay
 import app.seatcue.service.ServiceController
+import app.seatcue.ui.city.CityListState
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -146,9 +148,13 @@ data class CreateState(
     val review: ReviewCheck = ReviewCheck.Idle,
     /** Set when the 12-request cap cut the review check / the listed-shows probe short. */
     val reviewCoverage: Coverage? = null, val listedCoverage: Coverage? = null,
-    val cityError: String? = null, val cityChanging: Boolean = false,
+    /** The city sheet's list: fetched when the sheet opens, so it can still be loading or have failed. */
+    val cities: CityListState = CityListState.Loading,
     val saving: Boolean = false, val saved: Boolean = false, val saveFailed: Boolean = false,
 ) {
+    /** The first ten now-showing movies: what the search box offers on focus. */
+    val topMovies: List<Movie> get() = listings?.nowShowing.orEmpty().take(10)
+
     fun logoFor(venueCode: String): String = venueLogos[venueCode] ?: DEFAULT_VENUE_LOGO
 
     /** Format chips from the selected theatres whose formats are known (spec 5.7). Each chip's count is "N of [draft.theatres].size". */
@@ -187,7 +193,6 @@ interface CreateBackend {
     suspend fun cities(): List<City>
     suspend fun venueLogos(city: City, eventCode: String): Map<String, String>
     suspend fun theatres(city: City): TheatreList
-    suspend fun resolveCity(name: String): City
     suspend fun setDefaultCity(city: City)
     suspend fun theatreFormats(theatre: Theatre): Set<String>
     suspend fun venueDay(venueCode: String, date: String): VenueDay
@@ -206,7 +211,6 @@ class GraphBackend(private val graph: AppGraph, private val context: Context) : 
     override suspend fun cities() = graph.lookupApi.cities()
     override suspend fun venueLogos(city: City, eventCode: String) = graph.lookupApi.venueLogos(city, eventCode)
     override suspend fun theatres(city: City) = graph.lookupApi.theatres(city)
-    override suspend fun resolveCity(name: String) = graph.lookupApi.resolveCity(name)
     override suspend fun setDefaultCity(city: City) = graph.prefs.setDefaultCity(city)
     override suspend fun theatreFormats(theatre: Theatre) = graph.lookupApi.theatreFormats(theatre)
     override suspend fun venueDay(venueCode: String, date: String) = graph.uiVenueShowsApi.day(venueCode, date)
@@ -277,33 +281,46 @@ class CreateViewModel(
 
     // ---- City ----
 
-    /** Looks [name] up, makes it the default city and drops every choice that depended on the old one (movie text is kept). Errors show inline. */
-    fun changeCity(name: String) {
-        val q = name.trim()
-        if (q.isEmpty()) { _state.update { it.copy(cityError = "Type a city name") }; return }
-        _state.update { it.copy(cityChanging = true, cityError = null) }
+    /** Loads the city list for the sheet; a list that is already there is kept. */
+    fun loadCities() { if (_state.value.cities !is CityListState.Ready) retryCities() }
+
+    fun retryCities() {
+        _state.update { it.copy(cities = CityListState.Loading) }
         scope.launch {
-            val city = try {
-                backend.resolveCity(q).also { backend.setDefaultCity(it) }
-            } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                _state.update { it.copy(cityChanging = false, cityError = e.message?.takeIf { m -> m.isNotBlank() } ?: "Couldn't change the city right now") }
-                return@launch
+            val result = try {
+                CityListState.Ready(backend.cities())
+            } catch (e: CancellationException) { throw e } catch (e: TransientBmsException) {
+                CityListState.Failed("Couldn't load cities. Check your connection and try again.")
+            } catch (e: Exception) {
+                CityListState.Failed("Couldn't load cities. Try again.")
             }
-            probeJob?.cancel(); reviewJob?.cancel(); layoutJob?.cancel()
-            posterRequested.clear()
-            _state.update {
-                it.copy(
-                    draft = Draft(city = city, movie = null, movieQuery = it.draft.movieQuery.takeIf { _ -> it.draft.movie == null } ?: ""),
-                    listings = null, listingsLoading = true, posters = emptyMap(), searchResults = null, editionLanguages = emptyList(), releaseDate = null,
-                    theatres = emptyList(), theatresLoading = true, theatresFromSearch = false, theatresFailed = false, theatreQuery = "",
-                    formats = emptyMap(), listedShows = emptyList(), listedLoading = false, listedCoverage = null,
-                    layout = null, layoutLoading = false, layoutFailed = false, review = ReviewCheck.Idle, reviewCoverage = null,
-                    cityChanging = false, cityError = null,
-                )
-            }
-            launch { loadListings(city) }
-            launch { loadTheatres(city) }
+            _state.update { it.copy(cities = result) }
         }
+    }
+
+    /** Makes [city] the default and drops every choice that depended on the old one (movie text is kept). */
+    fun changeCity(city: City) {
+        probeJob?.cancel(); reviewJob?.cancel(); layoutJob?.cancel()
+        posterRequested.clear()
+        _state.update {
+            it.copy(
+                draft = Draft(city = city, movie = null, movieQuery = it.draft.movieQuery.takeIf { _ -> it.draft.movie == null } ?: ""),
+                listings = null, listingsLoading = true, posters = emptyMap(), searchResults = null, editionLanguages = emptyList(), releaseDate = null,
+                theatres = emptyList(), theatresLoading = true, theatresFromSearch = false, theatresFailed = false, theatreQuery = "",
+                formats = emptyMap(), listedShows = emptyList(), listedLoading = false, listedCoverage = null,
+                layout = null, layoutLoading = false, layoutFailed = false, review = ReviewCheck.Idle, reviewCoverage = null,
+            )
+        }
+        scope.launch { try { backend.setDefaultCity(city) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the choice still applies to this alert */ } }
+        scope.launch { loadListings(city) }
+        scope.launch { loadTheatres(city) }
+    }
+
+    /** Reloads the movie lists after a failure. */
+    fun retryListings() {
+        val city = _state.value.draft.city ?: return
+        _state.update { it.copy(listingsLoading = true) }
+        scope.launch { loadListings(city) }
     }
 
     // ---- Step 1: movie ----

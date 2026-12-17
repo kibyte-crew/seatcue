@@ -1,6 +1,18 @@
 package app.seatcue.ui.create
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import app.seatcue.core.bms.Movie
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -33,7 +45,89 @@ class CreateScreenTest {
     @get:Rule val rules: RuleChain = RuleChain.outerRule(NoAnimationsRule()).around(compose)
 
     private fun click(tag: String) { compose.onNodeWithTag(tag).performClick(); compose.waitForIdle() }
-    private fun clickText(text: String) { compose.onNodeWithText(text).performScrollTo().performClick(); compose.waitForIdle() }
+    // The pinned Next button may sit over a chip scrolled to the bottom edge, so click through semantics rather than at a point.
+    private fun clickText(text: String) { compose.onNodeWithText(text).performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle() }
+
+    private fun setScreen(backend: FakeBackend): CreateViewModel {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = CreateViewModel(backend, scope, { TODAY }, probeDebounceMs = 0)
+        compose.setContent {
+            SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                CreateContent(vm, Intervals(), null, onDone = {}, onExit = {}, today = TODAY)
+            }
+        }
+        compose.waitForIdle()
+        return vm
+    }
+
+    private fun focusSearch() { compose.onNode(hasSetTextAction()).performClick(); compose.waitForIdle() }
+    private fun movies(n: Int) = (1..n).map { Movie("ET$it", "G$it", "Movie $it", null) }
+    private val thumbRows = hasTestTag("movie-row") and hasAnyDescendant(hasTestTag("movie-thumb"))
+
+    @Test fun focusShowsTopTen() {
+        setScreen(FakeBackend().apply { nowShowing = movies(12) })
+        compose.onAllNodesWithTag("movie-row").assertCountEquals(0)
+        focusSearch()
+        compose.onAllNodesWithTag("movie-row").assertCountEquals(10)
+    }
+
+    @Test fun typingShowsResultsWithPosters() {
+        setScreen(FakeBackend())
+        focusSearch()
+        compose.onNode(hasSetTextAction()).performTextInput("mon")
+        compose.mainClock.advanceTimeBy(600); compose.waitForIdle()
+        compose.onAllNodes(thumbRows, useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodesWithTag("movie-row").assertCountEquals(1)
+        compose.onNodeWithTag("typed-row").assertTextContains("Use \"mon\" as typed")
+    }
+
+    @Test fun choosingClosesDropdownAndSelectsTile() {
+        val vm = setScreen(FakeBackend())
+        focusSearch()
+        compose.onAllNodesWithTag("movie-row")[0].performClick(); compose.waitForIdle()
+        compose.onAllNodesWithTag("movie-row").assertCountEquals(0)
+        compose.onNodeWithTag("poster-ET00100").assertIsSelected()
+        compose.onNodeWithText("Chosen:", substring = true).assertDoesNotExist()
+        assertEquals(MOVIE, vm.state.value.draft.movie)
+    }
+
+    @Test fun longTeluguTitleOneLine() {
+        val title = "ఇదుపు కాయితం — a very long subtitle for testing"
+        setScreen(FakeBackend().apply { nowShowing = listOf(Movie("ET9", "G9", title, null)) })
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag("poster-title-ET9", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        assertEquals(1, results.single().lineCount)
+        assertTrue(results.single().hasVisualOverflow)   // ellipsised, not spilling out of the tile
+    }
+
+    @Test fun stepHeaderShowsStep1of4() {
+        setScreen(FakeBackend())
+        compose.onNodeWithTag("step-title").assertTextEquals("Pick a movie")
+        compose.onNodeWithText("Step 1 of 4").assertExists()
+        compose.onAllNodesWithTag("seg-on").assertCountEquals(1)
+        compose.onAllNodesWithTag("seg-off").assertCountEquals(3)
+    }
+
+    @Test fun topMoviesFailureShowsRetry() {
+        val b = FakeBackend().apply { failListings = true }
+        setScreen(b)
+        compose.onNodeWithText("Couldn't load movies").assertExists()
+        b.failListings = false
+        click("movies-retry")
+        compose.onNodeWithTag("poster-ET00100").assertExists()
+        compose.onNodeWithText("Couldn't load movies").assertDoesNotExist()
+    }
+
+    @Test fun cityChipOpensTheSheetAndPickingChangesCity() {
+        val b = FakeBackend()
+        val vm = setScreen(b)
+        click("city-chip")
+        compose.onNodeWithTag("city-sheet").assertExists()
+        compose.onNodeWithText("Mumbai").performClick(); compose.waitForIdle()
+        assertEquals("Mumbai", vm.state.value.draft.city!!.name)
+        assertEquals("Mumbai", b.savedCity!!.name)
+        compose.onNodeWithTag("city-chip").assertTextContains("Mumbai", substring = true)
+    }
 
     @Test fun walksTheStepsAndSaves() {
         val backend = FakeBackend()
@@ -46,7 +140,7 @@ class CreateScreenTest {
             }
         }
         compose.onNodeWithTag("step-title").assertTextEquals("Pick a movie")
-        compose.onNodeWithText("Monsoon Static").performClick(); compose.waitForIdle()
+        click("poster-ET00100")
         click("next")
         compose.onNodeWithTag("step-title").assertTextEquals("Theatres, format & dates")
         clickText("ALLU Cinemas: Kokapet")

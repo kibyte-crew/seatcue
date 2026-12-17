@@ -1,26 +1,34 @@
 package app.seatcue.ui.create
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,125 +36,212 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.LinearGradientShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.core.bms.Movie
-import app.seatcue.ui.motion.SkeletonCard
+import app.seatcue.ui.kit.HairlineCard
+import app.seatcue.ui.kit.MockChip
+import app.seatcue.ui.kit.SearchField
+import app.seatcue.ui.kit.SectionLabel
+import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
-/** Step 1: city, search, the now-showing and coming-soon rows, and language chips. */
+private val SidePad = 21.dp
+private val TileWidth = 119.dp
+private val NowShowingHeight = 171.dp
+private val ComingSoonHeight = 107.dp
+private val TileShape = RoundedCornerShape(18.dp)
+
+/** Mock spec "Placeholder artwork": 165deg, 3 stops. A tile without a poster (or whose poster fails) gets one of these by event code. */
+private val Placeholders = listOf(
+    listOf(Color(0xFFC98B6B), Color(0xFF6E2A3A), Color(0xFF1A0C12)),
+    listOf(Color(0xFF8FB5C9), Color(0xFF2F4A66), Color(0xFF0D1520)),
+    listOf(Color(0xFFA9C4A0), Color(0xFF3A5A48), Color(0xFF0E1813)),
+    listOf(Color(0xFFD6B3FF), Color(0xFF5B3F9B), Color(0xFF150D28)),
+)
+
+/** CSS `linear-gradient(165deg, c0, c1 55%, c2)`: the gradient line runs through the centre and spans |w sin a| + |h cos a|. */
+private class CssAngleGradient(private val degrees: Float, private val colors: List<Color>) : ShaderBrush() {
+    override fun createShader(size: Size): android.graphics.Shader {
+        val a = Math.toRadians(degrees.toDouble())
+        val dx = sin(a).toFloat(); val dy = -cos(a).toFloat()
+        val half = (abs(size.width * dx) + abs(size.height * dy)) / 2f
+        val c = Offset(size.width / 2f, size.height / 2f)
+        return LinearGradientShader(
+            c - Offset(dx * half, dy * half), c + Offset(dx * half, dy * half), colors, listOf(0f, 0.55f, 1f),
+        )
+    }
+}
+
+/** Placeholder gradient with the poster (when there is one and it loads) on top. */
+@Composable
+private fun PosterArt(eventCode: String, url: String?, modifier: Modifier = Modifier) {
+    var failed by remember(url) { mutableStateOf(false) }
+    Box(modifier.background(CssAngleGradient(165f, Placeholders[Math.floorMod(eventCode.hashCode(), Placeholders.size)]))) {
+        if (url != null && !failed) AsyncImage(url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { failed = true })
+    }
+}
+
+/** Step 1 content: search with its dropdown, the now-showing and coming-soon rows, and the language chips. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MovieStep(state: CreateState, vm: CreateViewModel) {
-    val t = LocalSeatCueTokens.current
     var query by rememberSaveable { mutableStateOf("") }
-    var pickingCity by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(query) { delay(400); vm.search(query) }
-    val city = state.draft.city
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            city?.let { "${it.name} ▾" } ?: "Choose city ▾",
-            Modifier.clip(RoundedCornerShape(50)).background(t.pillSecondaryBg).clickable { pickingCity = !pickingCity }.padding(horizontal = 12.dp, vertical = 8.dp).testTag("city-chip"),
-            color = t.pillSecondaryText, fontSize = 12.sp,
-        )
-        if (pickingCity) CityPicker(state, vm) { pickingCity = false }
-        if (city == null && !state.listingsLoading && !pickingCity) Notice("Choose your city first.")
-        OutlinedTextField(
-            query, { query = it }, Modifier.fillMaxWidth().padding(top = 12.dp).testTag("movie-search"), singleLine = true,
-            label = { Text("Search for a movie") }, isError = state.queryError != null, supportingText = state.queryError?.let { e -> { Text(e) } },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { vm.search(query) }),
-        )
-        val results = state.searchResults
-        if (results != null) {
-            if (state.searching) SkeletonCard(Modifier.padding(top = 8.dp))
-            results.forEach { m -> MovieRow(m.title, state.draft.movie?.eventCode == m.eventCode) { vm.selectMovie(m) } }
-            if (!state.searching && isValidMovieQuery(query)) MovieRow("Use \"${query.trim()}\" as typed", state.draft.movie == null && state.draft.movieQuery == query.trim()) { vm.useTypedQuery(query) }
+    var focused by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val chosen = state.draft.movie?.title
+    // The field shows the chosen title; that is not a new search.
+    LaunchedEffect(query) { if (query != chosen) { delay(400); vm.search(query) } }
+
+    val showDropdown = focused && query != chosen
+    val searching = query.isNotBlank()
+    SearchField(query, "Search movies", { query = it }, { focused = it }, Modifier.testTag("movie-search"))
+    AnimatedVisibility(
+        showDropdown && (if (searching) true else state.topMovies.isNotEmpty()),
+        enter = fadeIn(tween(150)), exit = fadeOut(tween(100)),
+    ) {
+        Dropdown(state, vm, query) { m ->
+            query = m?.title ?: query
+            focus.clearFocus()
+            if (m != null) vm.selectMovie(m) else vm.useTypedQuery(query)
         }
-        if (state.draft.hasMovie) Text("Chosen: ${state.draft.title}", Modifier.padding(top = 10.dp), color = t.accent, fontWeight = FontWeight.Bold)
-        if (state.listingsLoading) {
-            SectionLabel("Now showing"); SkeletonCard(Modifier.testTag("skeleton")); SkeletonCard(Modifier.padding(top = 8.dp).testTag("skeleton"))
-        } else if (state.listings == null) {
-            Notice("Couldn't load the movie lists. Search by name instead.")
-        } else {
-            PosterRow("Now showing", state.listings.nowShowing, state, vm)
-            PosterRow("Coming soon", state.listings.comingSoon, state, vm)
+    }
+
+    if (state.listingsLoading) {
+        SectionLabel("Now showing")
+        Row(Modifier.padding(horizontal = SidePad), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            repeat(3) { Box(Modifier.size(TileWidth, NowShowingHeight).clip(TileShape).background(LocalSeatCueTokens.current.card).testTag("skeleton")) }
         }
-        if (state.draft.hasMovie) {
-            SectionLabel("Language")
-            ChipFlow {
-                SelectChip("Any", state.draft.languages.isEmpty(), vm::anyLanguage)
-                state.editionLanguages.forEach { l -> SelectChip(l, l in state.draft.languages, { vm.toggleLanguage(l) }) }
+    } else if (state.listings == null) {
+        MoviesFailed(vm::retryListings)
+    } else {
+        PosterRow("Now showing", state.listings.nowShowing, NowShowingHeight, state, vm)
+        PosterRow("Coming soon", state.listings.comingSoon, ComingSoonHeight, state, vm)
+    }
+
+    if (state.draft.hasMovie) {
+        SectionLabel("Language")
+        FlowRow(
+            Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 15.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            MockChip("Any", state.draft.languages.isEmpty(), vm::anyLanguage)
+            state.editionLanguages.forEach { l -> MockChip(l, l in state.draft.languages, { vm.toggleLanguage(l) }) }
+        }
+    }
+}
+
+/** Top ten on focus; search results (each with a thumbnail) while typing; "Use ... as typed" last and smaller. [onPick] gets null for the typed row. */
+@Composable
+private fun Dropdown(state: CreateState, vm: CreateViewModel, query: String, onPick: (Movie?) -> Unit) {
+    val t = LocalSeatCueTokens.current
+    val typing = query.isNotBlank()
+    val movies = if (typing) state.searchResults.orEmpty() else state.topMovies
+    Box(Modifier.padding(bottom = 15.dp)) {
+        HairlineCard {
+            Column(Modifier.heightIn(max = 336.dp).verticalScroll(rememberScrollState()).testTag("movie-dropdown")) {
+                movies.forEach { m -> key(m.eventCode) { MovieRow(m, state, vm, state.draft.movie?.eventCode == m.eventCode) { onPick(m) } } }
+                if (typing && state.searching && movies.isEmpty()) Text("Searching…", Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.sp)
+                state.queryError?.let { Text(it, Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = t.warning, fontSize = 14.sp) }
+                if (typing && isValidMovieQuery(query) && !state.searching) {
+                    Text(
+                        "Use \"${query.trim()}\" as typed", Modifier.fillMaxWidth().testTag("typed-row").clickable { onPick(null) }.padding(horizontal = 15.dp, vertical = 13.dp),
+                        color = Contrast.ensure(t.muted, t.card), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MovieRow(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun MovieRow(m: Movie, state: CreateState, vm: CreateViewModel, selected: Boolean, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
-    Text(
-        label, Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 14.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        color = if (selected) t.accent else t.text, fontSize = 16.sp,
-    )
+    LaunchedEffect(m.eventCode) { if (m.posterUrl == null) vm.requestPoster(m.eventCode) }
+    Row(
+        Modifier.fillMaxWidth().testTag("movie-row").clickable(role = Role.Button, onClick = onClick).padding(horizontal = 15.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        PosterArt(m.eventCode, m.posterUrl ?: state.posters[m.eventCode], Modifier.size(34.dp, 48.dp).clip(RoundedCornerShape(8.dp)).testTag("movie-thumb"))
+        Text(
+            m.title, Modifier.weight(1f), color = if (selected) Contrast.ensure(t.accent, t.card.compositeOver(t.bg)) else t.text,
+            fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable
-private fun PosterRow(title: String, movies: List<Movie>, state: CreateState, vm: CreateViewModel) {
+private fun MoviesFailed(onRetry: () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    Column(Modifier.padding(horizontal = SidePad)) {
+        Text("Couldn't load movies", color = t.warning, fontSize = 16.sp)
+        Text(
+            "Retry", Modifier.testTag("movies-retry").clickable(role = Role.Button, onClick = onRetry).padding(top = 9.dp, bottom = 12.dp, end = 24.dp),
+            color = Contrast.ensure(t.accent, t.bg), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun PosterRow(title: String, movies: List<Movie>, height: Dp, state: CreateState, vm: CreateViewModel) {
     if (movies.isEmpty()) return
     SectionLabel(title)
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    // 3 dp above and 12 dp below leave room for the selected ring and glow, which the row would otherwise clip.
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(start = SidePad, end = SidePad, top = 3.dp, bottom = 12.dp)) {
         items(movies, key = { it.eventCode }) { m ->
-            val url = m.posterUrl ?: state.posters[m.eventCode]
             LaunchedEffect(m.eventCode) { if (m.posterUrl == null) vm.requestPoster(m.eventCode) }
-            MovieTile(m.title, url, state.draft.movie?.eventCode == m.eventCode) { vm.selectMovie(m) }
+            MovieTile(m, m.posterUrl ?: state.posters[m.eventCode], height, state.draft.movie?.eventCode == m.eventCode) { vm.selectMovie(m) }
         }
     }
 }
 
-/** A poster (or the generated title card when there is none or it fails to load) that selects the movie. */
+/** Mock tile: art, a scrim over the lower half, the title (one line, ellipsis) over the scrim; selected = accent ring and glow. */
 @Composable
-private fun MovieTile(title: String, posterUrl: String?, selected: Boolean, onClick: () -> Unit) {
+private fun MovieTile(m: Movie, url: String?, height: Dp, selected: Boolean, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
-    var failed by remember(posterUrl) { mutableStateOf(false) }
-    val shape = RoundedCornerShape(t.cornerCard)
     Box(
-        Modifier.size(width = 110.dp, height = 165.dp).clip(shape).background(t.card.compositeOver(t.bg))
-            .border(if (selected) 2.dp else 1.dp, if (selected) t.accent else t.hairline, shape).clickable(onClick = onClick),
+        Modifier.size(TileWidth, height).testTag("poster-${m.eventCode}")
+            .then(if (selected) Modifier.shadow(14.dp, TileShape, clip = false, ambientColor = t.accent.copy(alpha = 0.4f), spotColor = t.accent.copy(alpha = 0.4f)) else Modifier)
+            .drawBehind {
+                if (selected) {
+                    val w = 3.dp.toPx()
+                    drawRoundRect(t.accent, Offset(-w / 2, -w / 2), Size(size.width + w, size.height + w), CornerRadius(18.dp.toPx() + w / 2), style = Stroke(w))
+                }
+            }
+            .clip(TileShape).background(t.card)
+            .border(1.5.dp, t.accent.copy(alpha = 0.12f), TileShape)
+            .clickable(role = Role.Button, onClick = onClick).semantics { this.selected = selected },
     ) {
-        if (posterUrl == null || failed) {
-            val tint = (t.glow.firstOrNull()?.color ?: t.accent).copy(alpha = 0.45f)
-            Box(
-                Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.compositeOver(t.bg), t.accent.copy(alpha = 0.18f).compositeOver(t.bg), t.bg))).padding(8.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(title, color = t.text, textAlign = TextAlign.Center, maxLines = 5, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall) }
-        } else {
-            AsyncImage(posterUrl, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.size(width = 110.dp, height = 165.dp), onError = { failed = true })
-        }
-    }
-}
-
-/** Type a city, look it up, make it the default. Changing it clears the theatre, format, date, show and seat choices. */
-@Composable
-private fun CityPicker(state: CreateState, vm: CreateViewModel, onClose: () -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    // Closes itself once the lookup succeeded: the chip then shows the new city name.
-    val before = remember { state.draft.city }
-    LaunchedEffect(state.draft.city) { if (state.draft.city != before) onClose() }
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        OutlinedTextField(
-            text, { text = it }, Modifier.fillMaxWidth().testTag("city-input"), singleLine = true, label = { Text("City") },
-            isError = state.cityError != null, supportingText = state.cityError?.let { e -> { Text(e) } },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { vm.changeCity(text) }),
+        PosterArt(m.eventCode, url, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xE60A0F0E))))
+        Text(
+            m.title, Modifier.align(Alignment.BottomStart).padding(start = 9.dp, end = 9.dp, bottom = 7.6.dp).testTag("poster-title-${m.eventCode}"),
+            color = Color(0xFFE6EEEB), fontFamily = t.titleFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        PrimaryButton(if (state.cityChanging) "Looking up…" else "Use this city", { vm.changeCity(text) }, Modifier.padding(top = 8.dp).testTag("city-apply"), enabled = !state.cityChanging && text.isNotBlank())
     }
 }

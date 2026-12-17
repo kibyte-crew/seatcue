@@ -6,29 +6,34 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
+import app.seatcue.core.bms.City
+import app.seatcue.ui.city.CityListState
+import app.seatcue.ui.city.CityPickerSheet
+import app.seatcue.ui.kit.StepScaffold
+import app.seatcue.ui.theme.Contrast
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -38,7 +43,6 @@ import app.seatcue.appGraph
 import app.seatcue.data.Intervals
 import app.seatcue.ui.components.LightSweep
 import app.seatcue.ui.motion.AuroraBackground
-import app.seatcue.ui.motion.GradientProgress
 import app.seatcue.ui.motion.MotionSpec
 import app.seatcue.ui.motion.rememberMotionEnabled
 import app.seatcue.ui.theme.LocalAppearance
@@ -71,50 +75,69 @@ fun CreateContent(
     val appearance = LocalAppearance.current
     val state by vm.state.collectAsState()
     val motion = rememberMotionEnabled()
+    val picking = remember { mutableStateOf(false) }
     BackHandler { if (!vm.back()) onExit() }
     // The save plays a light sweep over the screen, then hands over to Home (where the new card springs in).
     LaunchedEffect(state.saved) { if (state.saved) { if (motion) delay(900); onDone() } }
 
     Box(Modifier.fillMaxSize()) {
-        AuroraBackground(t.glow, emptyList(), appearance.posterAmbience, appearance.movingBackground)
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text(STEP_TITLES.getValue(state.step), color = t.text, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.testTag("step-title"))
-                GradientProgress((state.step.ordinal + 1) / Step.entries.size.toFloat(), Modifier.padding(vertical = 10.dp))
-                if (state.step != Step.MOVIE) SummaryStrip(summaryChips(state.draft))
-            }
-            AnimatedContent(
-                state.step, Modifier.weight(1f),
-                transitionSpec = {
-                    if (!motion) EnterTransition.None togetherWith ExitTransition.None
-                    else {
-                        val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                        (slideInHorizontally(tween(MotionSpec.TRANSITION)) { it / 4 * dir } + fadeIn(tween(MotionSpec.TRANSITION))) togetherWith
-                            (slideOutHorizontally(tween(MotionSpec.TRANSITION)) { -it / 4 * dir } + fadeOut(tween(MotionSpec.MICRO)))
-                    }
-                },
-                label = "create-step",
-            ) { step ->
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).testTag("step-${step.name.lowercase()}")) {
-                    when (step) {
-                        Step.MOVIE -> MovieStep(state, vm)
-                        Step.THEATRES -> TheatresStep(state, vm, today)
-                        Step.SHOW -> ShowStep(state, vm)
-                        Step.SEATS -> SeatsStep(state, vm)
-                        Step.REVIEW -> ReviewStep(state, intervals, ntfyTopic)
+        AnimatedContent(
+            state.step, Modifier.fillMaxSize(),
+            transitionSpec = {
+                // Plain horizontal slide, the pages opaque so nothing shows through while they pass.
+                if (!motion) EnterTransition.None togetherWith ExitTransition.None
+                else {
+                    val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                    slideInHorizontally(tween(MotionSpec.TRANSITION)) { it * dir } togetherWith slideOutHorizontally(tween(MotionSpec.TRANSITION)) { -it * dir }
+                }
+            },
+            label = "create-step",
+        ) { step ->
+            Box(Modifier.fillMaxSize().background(t.bg)) {
+                AuroraBackground(t.glow, emptyList(), appearance.posterAmbience, appearance.movingBackground)
+                val review = step == Step.REVIEW
+                StepScaffold(
+                    step = minOf(step.ordinal + 1, 4), title = STEP_TITLES.getValue(step),
+                    subtitle = if (review) "Read it back once" else "Step ${step.ordinal + 1} of 4",
+                    backLabel = if (step == Step.MOVIE) "✕" else "‹ Back", onBack = { if (!vm.back()) onExit() },
+                    crumbs = if (step == Step.MOVIE) emptyList() else summaryChips(state.draft),
+                    ctaText = if (review) (if (state.saving) "Saving…" else "Start watching") else "Next",
+                    ctaEnabled = if (review) !state.saving && !state.saved && state.draft.toSpec() != null else vm.canAdvance,
+                    onCta = { if (review) vm.save() else vm.next() }, ctaTag = if (review) "start-watching" else "next",
+                    topEnd = if (step == Step.MOVIE) ({ CityChip(state.draft.city?.name) { picking.value = true; vm.loadCities() } }) else null,
+                ) {
+                    Column(Modifier.testTag("step-${step.name.lowercase()}").then(if (step == Step.MOVIE) Modifier else Modifier.padding(horizontal = 16.dp))) {
+                        when (step) {
+                            Step.MOVIE -> MovieStep(state, vm)
+                            Step.THEATRES -> TheatresStep(state, vm, today)
+                            Step.SHOW -> ShowStep(state, vm)
+                            Step.SEATS -> SeatsStep(state, vm)
+                            Step.REVIEW -> ReviewStep(state, intervals, ntfyTopic)
+                        }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (state.step == Step.MOVIE) "Cancel" else "Back", Modifier.clickable { if (!vm.back()) onExit() }.padding(12.dp).testTag("back"),
-                    color = t.muted, style = MaterialTheme.typography.labelLarge,
-                )
-                Box(Modifier.weight(1f))
-                if (state.step == Step.REVIEW) PrimaryButton(if (state.saving) "Saving…" else "Start watching", vm::save, Modifier.testTag("start-watching"), enabled = !state.saving && !state.saved && state.draft.toSpec() != null)
-                else PrimaryButton("Next", { vm.next() }, Modifier.testTag("next"), enabled = vm.canAdvance)
-            }
         }
+        CitySheetHost(picking, state.draft.city, { state.cities }, vm::retryCities) { picking.value = false; vm.changeCity(it) }
         LightSweep(state.saved, Modifier.fillMaxSize())
     }
+}
+
+/** "Hyderabad ▾": plain muted text (no pill), 48 dp hit area. */
+@Composable
+private fun CityChip(name: String?, onClick: () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).testTag("city-chip").padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Text("${name ?: "Choose city"} ▾", color = Contrast.ensure(t.muted, t.bg), fontSize = 16.8.sp, maxLines = 1)
+    }
+}
+
+/** The city sheet, composed shortly after the screen first appears and kept (hidden) afterwards, so opening it is only a slide. */
+@Composable
+private fun CitySheetHost(picking: MutableState<Boolean>, current: City?, cities: () -> CityListState, onRetry: () -> Unit, onPick: (City) -> Unit) {
+    var warm by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { withFrameNanos { }; withFrameNanos { }; warm = true }
+    if (warm || picking.value) CityPickerSheet(
+        current = current, state = cities(), onRetry = onRetry, onPick = onPick, onDismiss = { picking.value = false }, visible = picking.value,
+    )
 }

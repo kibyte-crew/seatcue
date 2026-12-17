@@ -14,6 +14,7 @@ import app.seatcue.core.model.TimeChips
 import app.seatcue.core.model.TimeWindow
 import app.seatcue.core.model.TransientBmsException
 import app.seatcue.core.model.VenueDay
+import app.seatcue.ui.city.CityListState
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -51,18 +52,19 @@ internal class FakeBackend : CreateBackend {
     var syncs = 0
     val dayCalls = mutableListOf<Pair<String, String>>()
     var savedCity: City? = null
-    var cityError: String? = null
+    var nowShowing: List<Movie> = listOf(MOVIE)
+    var failListings = false
+    var failCities = false
     var searches = 0
 
     override suspend fun defaultCity() = city
-    override suspend fun listings(city: City) = Listings(listOf(MOVIE), emptyList())
+    override suspend fun listings(city: City): Listings { if (failListings) throw TransientBmsException("down"); return Listings(nowShowing, emptyList()) }
     override suspend fun searchMovies(city: City, text: String): List<Movie> { searches++; return listOf(MOVIE) }
     override suspend fun movieDetails(city: City, eventCode: String) = MovieDetails(null, LocalDate.of(2025, 12, 12))
     override suspend fun editions(city: City, eventCode: String) = listOf(Edition("ET00100", "2D", "Telugu"), Edition("ET00101", "2D", "Hindi"))
-    override suspend fun cities() = listOf(CITY)
+    override suspend fun cities(): List<City> { if (failCities) throw TransientBmsException("down"); return listOf(CITY, City("Mumbai", "mumbai", "MUMBAI")) }
     override suspend fun venueLogos(city: City, eventCode: String) = mapOf("A" to "https://logos/a.png")
     override suspend fun theatres(city: City) = TheatreList(theatres, false)
-    override suspend fun resolveCity(name: String): City { cityError?.let { throw IllegalArgumentException(it) }; return City(name, name.lowercase(), "X") }
     override suspend fun setDefaultCity(city: City) { savedCity = city }
     override suspend fun theatreFormats(theatre: Theatre): Set<String> {
         if (theatre.code in failFormatsFor) throw TransientBmsException("down")
@@ -321,19 +323,40 @@ class CreateViewModelTest {
         val vm = vm(b)
         vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT); vm.selectFormat("LASER")
         vm.chooseShow(show("A", "20251213", "S1")); vm.togglePicked("G10")
-        b.cityError = "Unknown city \"Zzz\""
-        vm.changeCity("Zzz")
-        assertEquals("Unknown city \"Zzz\"", vm.state.value.cityError)
-        assertEquals(CITY, vm.draft.city); assertNull(b.savedCity)
-        b.cityError = null
-        vm.changeCity("Mumbai")
+        vm.changeCity(City("Mumbai", "mumbai", "MUMBAI"))
         val d = vm.draft
         assertEquals("Mumbai", d.city!!.name); assertEquals("Mumbai", b.savedCity!!.name)
         assertNull(d.movie); assertTrue(d.theatres.isEmpty()); assertTrue(d.dates.isEmpty())
         assertNull(d.format); assertNull(d.fixedShow); assertTrue(d.pickedSeatIds.isEmpty())
         assertTrue(vm.state.value.formats.isEmpty()); assertTrue(vm.state.value.listedShows.isEmpty())
-        assertNull(vm.state.value.cityError)
         assertFalse(vm.state.value.theatresLoading)   // the new city's theatres were fetched
+    }
+
+    @Test fun topMoviesIsTheFirstTenNowShowing() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { nowShowing = (1..12).map { Movie("ET$it", "G$it", "Movie $it", null) } }
+        val vm = vm(b)
+        assertEquals((1..10).map { "ET$it" }, vm.state.value.topMovies.map { it.eventCode })
+        assertTrue(CreateState().topMovies.isEmpty())
+    }
+
+    @Test fun retryListingsReloadsAfterFailure() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { failListings = true }
+        val vm = vm(b)
+        assertNull(vm.state.value.listings); assertFalse(vm.state.value.listingsLoading)
+        b.failListings = false
+        vm.retryListings()
+        assertEquals(listOf(MOVIE), vm.state.value.topMovies)
+    }
+
+    @Test fun cityListLoadsOnOpenAndRetriesAfterFailure() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { failCities = true }
+        val vm = vm(b)
+        assertEquals(CityListState.Loading, vm.state.value.cities)   // nothing is fetched until the sheet opens
+        vm.loadCities()
+        assertTrue(vm.state.value.cities is CityListState.Failed)
+        b.failCities = false
+        vm.retryCities()
+        assertEquals(2, (vm.state.value.cities as CityListState.Ready).cities.size)
     }
 
     @Test fun probesAreDateMajorAndCached() = runTest(UnconfinedTestDispatcher()) {

@@ -27,7 +27,7 @@ are reached with the debug broadcasts only.
 
 ## adb helper
 
-`adb.sh shot NAME | tree | tap X Y | tapt TEXT | type TEXT | back | swipe X1 Y1 X2 Y2 [MS] | launch | broadcast ACTION`.
+`adb.sh shot NAME | tree | tap X Y | tapt TEXT | tapid TEST_TAG | type TEXT | back | swipe X1 Y1 X2 Y2 [MS] | launch | broadcast ACTION`.
 `broadcast DEBUG_SEED --es spec "'<AlertSpec json>'"`, `broadcast DEBUG_ALARM`, `broadcast DEBUG_CLEAR` go to the debug receiver of
 `$APP` (default `app.seatcue.debug`). Seed with a past show date so the watcher can never find seats and ring.
 

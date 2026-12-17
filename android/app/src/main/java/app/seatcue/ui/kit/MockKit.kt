@@ -229,7 +229,7 @@ fun SecondaryCta(text: String, onClick: () -> Unit) {
 @Composable
 fun StepScaffold(
     step: Int?, title: String, subtitle: String, backLabel: String, onBack: () -> Unit, crumbs: List<String>,
-    ctaText: String, ctaEnabled: Boolean, onCta: () -> Unit, topEnd: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+    ctaText: String, ctaEnabled: Boolean, onCta: () -> Unit, ctaTag: String = "next", topEnd: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     val t = LocalSeatCueTokens.current
     Box(Modifier.fillMaxSize()) {
@@ -237,7 +237,7 @@ fun StepScaffold(
             Row(Modifier.fillMaxWidth().padding(start = 9.2.dp, end = SidePad, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     backLabel, color = Contrast.ensure(t.muted, t.bg), fontSize = 16.8.sp, maxLines = 1,
-                    modifier = Modifier.clickable(role = Role.Button, onClick = onBack).padding(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.testTag("back").clickable(role = Role.Button, onClick = onBack).padding(horizontal = 12.dp, vertical = 12.dp),
                 )
                 Spacer(Modifier.weight(1f))
                 topEnd?.invoke()
@@ -253,7 +253,7 @@ fun StepScaffold(
             }
             Text(
                 title, color = t.text, fontFamily = t.titleFamily, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp,
-                modifier = Modifier.padding(start = SidePad, end = SidePad, top = if (step == null) 21.dp else 6.dp),
+                modifier = Modifier.testTag("step-title").padding(start = SidePad, end = SidePad, top = if (step == null) 21.dp else 6.dp),
             )
             Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp, modifier = Modifier.padding(start = SidePad, end = SidePad, top = 3.dp, bottom = 12.dp))
             CrumbStrip(crumbs)
@@ -263,7 +263,7 @@ fun StepScaffold(
             }
         }
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = SidePad, end = SidePad, bottom = 21.dp)) {
-            PrimaryCta(ctaText, ctaEnabled, onCta)
+            Box(Modifier.testTag(ctaTag)) { PrimaryCta(ctaText, ctaEnabled, onCta) }
         }
     }
 }

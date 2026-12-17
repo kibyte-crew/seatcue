@@ -1,0 +1,20 @@
+#!/bin/bash
+# Create flow through screen 1 (Tasks 6-8 extend it). Stops long before Review's "Start watching"; never saves an alert.
+# Run via: android/e2e/run.sh create
+set -e
+H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
+"$A" launch; sleep 5
+"$A" tapid create-pill; sleep 3
+"$A" shot 01-movie@create1-movie
+"$A" tapt "Dune"; sleep 2
+"$A" shot 01b-tile-selected@create1-movie
+"$A" tapid movie-search; sleep 1.5
+"$A" shot 02-dropdown-top10
+"$A" back; sleep 0.5     # closes the keyboard
+"$A" type "moon"; sleep 3
+"$A" shot 03-search-results
+"$A" tapid movie-row; sleep 2
+"$A" shot 04-chosen@create1-movie
+"$A" tapid city-chip; sleep 2.5
+"$A" shot 05-city-sheet
+"$A" back; sleep 1
