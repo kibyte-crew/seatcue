@@ -5,7 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,12 +90,16 @@ fun MockChip(text: String, selected: Boolean, onClick: () -> Unit, leading: (@Co
     }
 }
 
-/** Read-only summary pills of the earlier choices, scrolling sideways. */
+/** Read-only summary pills of the earlier choices; they wrap onto further lines (as the mock) instead of scrolling off the edge. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CrumbStrip(items: List<String>) {
     if (items.isEmpty()) return
     val t = LocalSeatCueTokens.current
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = SidePad, end = SidePad, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.6.dp)) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.6.dp), verticalArrangement = Arrangement.spacedBy(7.6.dp),
+    ) {
         items.forEach {
             Box(Modifier.height(24.4.dp).background(t.accentLine(0.10f), CircleShape).padding(horizontal = 10.7.dp), contentAlignment = Alignment.Center) {
                 Text(it, color = Contrast.ensure(t.accent, t.accentLine(0.10f).compositeOver(t.bg)), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -184,7 +189,12 @@ fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -
             .padding(15.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(if (selected) "◉" else "○", color = if (selected) t.accent else Contrast.ensure(t.muted, t.bg), fontSize = 16.sp)
+        val ringColor = if (selected) t.accent else Contrast.ensure(t.muted, t.bg)
+        // Drawn, not the "◉"/"○" glyphs: the system font renders the dot of ◉ tiny. A ring, plus a dot inside it when selected.
+        Canvas(Modifier.padding(top = 3.dp).size(18.dp).testTag(if (selected) "radio-on" else "radio-off")) {
+            drawCircle(ringColor, radius = size.minDimension / 2 - 1.dp.toPx(), style = Stroke(1.8.dp.toPx()))
+            if (selected) drawCircle(ringColor, radius = size.minDimension * 0.22f)
+        }
         Column(Modifier.weight(1f)) {
             Text(title, color = t.text, fontSize = 16.sp, maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))

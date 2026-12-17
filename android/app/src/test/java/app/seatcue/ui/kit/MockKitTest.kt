@@ -60,6 +60,25 @@ class MockKitTest {
         assertEquals(1, results.single().lineCount)
     }
 
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun crumbsWrapInsteadOfScrollingOff() {
+        // The test font is narrow, so each crumb is made long enough that only two fit a 360 dp line.
+        val items = listOf("A", "B", "C", "D").map { it.repeat(95) }
+        rule.setContent { SeatCueTheme(Appearance()) { CrumbStrip(items) } }
+        val bounds = items.map { rule.onNodeWithText(it).getUnclippedBoundsInRoot() }
+        bounds.forEach { assertTrue("crumb inside 360 dp: $it", it.right <= 360.dp && it.left >= 0.dp) }
+        assertTrue("the last crumb is on a second line: $bounds", bounds.last().top > bounds.first().bottom)
+        assertEquals("the first ones share a line", bounds[0].top, bounds[1].top)
+    }
+
+    @Test fun radioCardDrawsRingAndDotWhenSelected() {
+        rule.setContent { SeatCueTheme(Appearance()) { RadioCard("On", null, true, {}); RadioCard("Off", null, false, {}) } }
+        rule.onAllNodesWithTag("radio-on", useUnmergedTree = true).assertCountEquals(1)
+        rule.onAllNodesWithTag("radio-off", useUnmergedTree = true).assertCountEquals(1)
+        val b = rule.onNodeWithTag("radio-on", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("a visible ring, not a glyph dot: $b", b.right - b.left >= 16.dp)
+    }
+
     @Test fun stepScaffoldShowsSegments() {
         rule.setContent {
             SeatCueTheme(Appearance()) {

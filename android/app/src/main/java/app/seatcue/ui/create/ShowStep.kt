@@ -29,6 +29,28 @@ private val WHEN = DateTimeFormatter.ofPattern("EEE d · h:mm a", Locale.ENGLISH
 /** The help line under "Any matching show"; the cap is the real one the watcher applies. */
 internal fun showAnyHelp() = "Wait for shows, then watch seats in the earliest ${WatchEngine.MAX_WATCHED}. Works even before booking opens."
 
+/** Short venue for a show card: the part before ":" without the generic words, then the first word after it ("ALLU Cinemas: Kokapet" -> "ALLU Kokapet"). */
+internal fun venueLabel(name: String): String {
+    if (!name.contains(':')) return name
+    val head = name.substringBefore(':').split(WHITESPACE).filter { it.isNotEmpty() && it.lowercase() !in GENERIC_VENUE_WORDS }.joinToString(" ")
+    val place = name.substringAfter(':').trim().split(WHITESPACE).firstOrNull().orEmpty().trimEnd(',', ';', '.', '-')
+    return listOf(head, place).filter { it.isNotEmpty() }.joinToString(" ")
+}
+
+private val WHITESPACE = Regex("\\s+")
+private val GENERIC_VENUE_WORDS = setOf("cinemas", "cinema", "cineplex", "multiplex", "theatre", "theatres")
+private val LEADING_NUMBER = Regex("^\\s*\\d+\\s*:\\s*")
+
+/** A screen name for display: no leading "<digits>:", all-caps words in title case, known acronyms (IMAX, 4DX) as they are ("3:CHANDRAKALA" -> "Chandrakala"). */
+internal fun screenLabel(name: String): String =
+    name.replace(LEADING_NUMBER, "").trim().split(WHITESPACE).joinToString(" ") { w ->
+        when {
+            FormatLogos.forFormat(w) != null -> FormatLogos.displayName(w)
+            w.length > 1 && w.all { it.isLetter() && it.isUpperCase() } -> w.lowercase().replaceFirstChar { it.uppercase() }
+            else -> w
+        }
+    }
+
 /** Step 3 (mock "Which show?"): watch every matching show, or one show that is already listed. One radio group across the cards. */
 @Composable
 fun ShowStep(state: CreateState, vm: CreateViewModel) {
@@ -55,7 +77,7 @@ fun ShowStep(state: CreateState, vm: CreateViewModel) {
         )
         else -> state.matchingListed.forEach { s ->
             RadioCard(
-                "${s.startsAt.format(WHEN)} · ${s.venueName}", listOf(s.screen, FormatLogos.displayName(s.attributes)).filter { it.isNotBlank() }.joinToString(" · "),
+                "${s.startsAt.format(WHEN)} · ${venueLabel(s.venueName)}", listOf(screenLabel(s.screen), FormatLogos.displayName(s.attributes)).filter { it.isNotBlank() }.joinToString(" · "),
                 fixed?.sessionId == s.sessionId && fixed.venueCode == s.venueCode, { Haptics.tick(view); vm.chooseShow(s) }, titleMaxLines = 1,
             )
         }

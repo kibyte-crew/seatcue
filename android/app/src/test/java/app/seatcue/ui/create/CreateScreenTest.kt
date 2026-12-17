@@ -44,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -501,6 +502,26 @@ class CreateScreenTest {
         assertTrue(r.single().getLineEnd(0, visibleEnd = true) >= "Sat 13 · 12:35 PM".length)
     }
 
+    @Test fun venueLabelIsShort() {
+        assertEquals("ALLU Kokapet", venueLabel("ALLU Cinemas: Kokapet"))
+        assertEquals("PVR Nexus", venueLabel("PVR: Nexus Mall Kukatpally"))
+        assertEquals("AMB Gachibowli", venueLabel("AMB Cinemas: Gachibowli"))
+        assertEquals("Prasads Hyderabad", venueLabel("Prasads Multiplex: Hyderabad"))
+        assertEquals("Asian Lakshmikala Cinepride Moosapet", venueLabel("Asian Lakshmikala Cinepride: Moosapet"))
+        assertEquals("Venue A", venueLabel("Venue A"))
+        assertEquals("Cineplexus Mall", venueLabel("Cineplexus Mall: "))   // only whole words go, and nothing after the colon keeps the head
+        assertEquals("Miraj Cinetown", venueLabel("Miraj Cinemas THEATRES: Cinetown, Miyapur"))
+    }
+
+    @Test fun screenLabelReadsLikeTheMock() {
+        assertEquals("Screen 1", screenLabel("SCREEN 1"))
+        assertEquals("Audi 4", screenLabel("AUDI 4"))
+        assertEquals("Chandrakala", screenLabel("3:CHANDRAKALA"))
+        assertEquals("IMAX 2", screenLabel("IMAX 2"))
+        assertEquals("4DX", screenLabel("4DX"))
+        assertEquals("Screen 1", screenLabel("Screen 1"))
+    }
+
     @Test fun anyHelpUsesTheRealWatchCap() {
         toShowStep(at(19, 30))
         assertTrue(showAnyHelp().contains("earliest ${app.seatcue.core.watch.WatchEngine.MAX_WATCHED}."))
@@ -565,6 +586,20 @@ class CreateScreenTest {
         compose.onAllNodes(hasText("hasn't listed", substring = true)).assertCountEquals(0)
     }
 
+    private fun layout(inTag: String, text: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag(inTag)), useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        return results.single()
+    }
+    private val density get() = compose.density.density
+
+    @Test fun reviewLiveValueDoesNotRepeatRightNow() {
+        assertEquals("8 shows live", reviewLiveValue(8, null))
+        assertEquals("1 show live", reviewLiveValue(1, null))
+        assertEquals("2 shows live (3 of 4 theatre-dates checked)", reviewLiveValue(2, Coverage(3, 4)))
+    }
+
     private fun centreY(text: String): Float =
         compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag("step-review")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center.y
 
@@ -577,11 +612,16 @@ class CreateScreenTest {
             "Seat alert" to "Alarm, rings until dismissed",
             "Format alert" to "Notification",
         )
+        // Both columns may wrap (the mock wraps "Then watching / seats" and "every 60 s · up to 5 / shows"), but no value is ever cut with an ellipsis.
         rows.forEach { (k, v) ->
-            assertEquals(k, 1, lineCount("step-review", k))
-            assertEquals(v, 1, lineCount("step-review", v))
-            assertEquals("$k beside $v", centreY(k), centreY(v), 1f)
+            val value = layout("step-review", v)
+            assertFalse("$v is ellipsized", value.hasVisualOverflow)
+            assertEquals("$v is shown in full", v, value.layoutInput.text.text)
+            assertFalse("$k is ellipsized", layout("step-review", k).hasVisualOverflow)
         }
+        val short = compose.onNode(hasText("every 5 min") and hasAnyAncestor(hasTestTag("step-review")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val rowRight = compose.onNodeWithTag("step-review").fetchSemanticsNode().boundsInRoot.right
+        assertEquals("every 5 min sits at the end of the row", rowRight - 21f * density, short.right, 2f)
         assertEquals(reviewWatchingValue(Intervals()), rows[1].second)
         compose.onAllNodesWithTag("seg-on").assertCountEquals(0)   // the mock's Review has no progress bar
     }
