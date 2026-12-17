@@ -1297,4 +1297,68 @@ class WatchEngineTest {
         }
         assertTrue("the random runs cover both outcomes: $rings alarms, $silent quiet checks", rings > 100 && silent > 100)
     }
+
+    @Test fun pauseResumeDoesNotAlarmAgain() = runTest {
+        val h = Harness()
+        val s = spec(fixedShow = show("100", at(18)), seats = marked("G10", "G11"))
+        h.bms.layout("V1", "100", rowG('x', 'o'))
+        h.tick(s)
+        h.bms.layout("V1", "100", rowG('o', 'o'))
+        h.advance(MIN)
+        assertTrue(h.tick(s).eventsOf<WatchEvent.SeatsFound>().single().firstForShow)   // the alarm rings once, G10 was released
+
+        // Pausing clears the dedupe (AlertRepository.setPaused); the seats are still free when the alert resumes.
+        h.state = h.state!!.copy(dedupe = emptyMap())
+        h.advance(10 * MIN)
+        val resumed = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
+        assertFalse("a follow-up notification, never the alarm again", resumed.firstForShow)
+        assertEquals(listOf("G10", "G11"), resumed.seats.map { it.id })
+
+        // Seats that were open all along (never seen booked) stay quiet through a pause and resume.
+        val quiet = Harness()
+        quiet.bms.layout("V1", "100", rowG('o', 'o'))
+        quiet.tick(s)
+        quiet.state = quiet.state!!.copy(dedupe = emptyMap())
+        quiet.advance(10 * MIN)
+        assertTrue(quiet.tick(s).events.isEmpty())
+    }
+
+    @Test fun lateEntering6thShowBaselinesAtEntry() = runTest {
+        val h = Harness()
+        val s = spec(seats = marked("G10", "G11"))
+        h.bms.day("V1", "20261216", *(1..6).map { show("$it", at(10 + it)) }.toTypedArray())   // 11:00 .. 16:00, listed at creation
+        (1..6).forEach { h.bms.layout("V1", "$it", rowG('o', 'o')) }
+        val first = h.tick(s)
+        assertEquals(listOf("1", "2", "3", "4", "5"), first.watchedSessions())   // the 6th is known but not watched yet
+        assertTrue(first.eventsOf<WatchEvent.SeatsFound>().isEmpty())
+
+        h.moveTo(at(11, 5))   // show 1 started: show 6 takes its slot, its seats were open all along
+        val entered = h.tick(s)
+        assertEquals(listOf("2", "3", "4", "5", "6"), entered.watchedSessions())
+        assertEquals(1, h.bms.layoutCallsFor("6"))
+        assertTrue("its first seat check is the baseline", entered.eventsOf<WatchEvent.SeatsFound>().isEmpty())
+
+        h.bms.layout("V1", "6", rowG('x', 'o'))
+        h.advance(MIN); h.tick(s)
+        h.bms.layout("V1", "6", rowG('o', 'o'))
+        h.advance(MIN)
+        assertEquals(listOf("6"), h.tick(s).eventsOf<WatchEvent.SeatsFound>().map { it.show.sessionId })
+    }
+
+    @Test fun lateEnteringShowListedAfterCreationRingsAtEntry() = runTest {
+        val h = Harness()
+        val s = spec(seats = marked("G10", "G11"))
+        h.bms.day("V1", "20261216", *(1..5).map { show("$it", at(10 + it)) }.toTypedArray())
+        (1..6).forEach { h.bms.layout("V1", "$it", rowG('o', 'o')) }
+        h.tick(s)
+
+        h.bms.day("V1", "20261216", *(1..6).map { show("$it", at(10 + it)) }.toTypedArray())   // the 6th is listed later, beyond the earliest 5
+        h.advance(5 * MIN)
+        assertEquals(0, h.bms.layoutCallsFor("6"))
+        assertTrue(h.tick(s).eventsOf<WatchEvent.SeatsFound>().isEmpty())
+
+        h.moveTo(at(11, 10))   // show 1 started: show 6 is seat-watched for the first time, and it is new
+        val entered = h.tick(s)
+        assertEquals(listOf("6"), entered.eventsOf<WatchEvent.SeatsFound>().map { it.show.sessionId })
+    }
 }

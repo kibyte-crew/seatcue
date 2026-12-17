@@ -686,6 +686,36 @@ class CreateScreenTest {
         compose.onNodeWithTag("review-check").assertTextEquals("1 show live")
     }
 
+    @Test fun reviewWarnsAlreadyOpenForLiveShows() {
+        val b = FakeBackend().apply { days["A" to "20251213"] = listOf(show("A", "20251213", "S1"), show("A", "20251213", "S2")) }
+        val vm = setScreen(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        vm.next(); vm.next(); vm.next()
+        compose.waitForIdle()
+        click("next")
+        compose.onNodeWithTag("step-title").assertTextEquals("Review")
+        compose.onNodeWithTag("review-check").assertTextEquals("2 shows live")
+        compose.onNodeWithTag("review-already-open").assertTextEquals("Seats already open in these shows won't ring. Book them now if they suit you.")
+        compose.onAllNodesWithTag("review-open").assertCountEquals(0)
+
+        vm.setWatchSeats(false); compose.waitForIdle()   // a format alert has no seats to warn about
+        compose.onAllNodesWithTag("review-already-open").assertCountEquals(0)
+        vm.setWatchSeats(true); compose.waitForIdle()
+        compose.onNodeWithTag("review-already-open").assertExists()
+    }
+
+    @Test fun reviewHasNoAlreadyOpenWarningWithoutLiveShows() {
+        toReviewWithFormat(null)   // nothing is listed yet
+        compose.onNodeWithTag("review-check").assertTextEquals("No shows yet, we'll keep checking")
+        compose.onAllNodesWithTag("review-already-open").assertCountEquals(0)
+    }
+
+    @Test fun reviewHasNoAlreadyOpenWarningForAFixedShow() {
+        reviewWithMarks(setOf("G10", "G11"), "G10", "G11")   // a fixed show has its own line
+        compose.onNodeWithTag("review-open").assertExists()
+        compose.onAllNodesWithTag("review-already-open").assertCountEquals(0)
+    }
+
     @Test fun reviewWithoutSeatWatchingHidesTheSeatRows() {
         val vm = toReviewWithFormat(null)
         vm.setWatchSeats(false); compose.waitForIdle()

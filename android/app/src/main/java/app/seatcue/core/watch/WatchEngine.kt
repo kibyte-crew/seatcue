@@ -101,7 +101,7 @@ class WatchEngine(
         val known = LinkedHashMap(prev.knownShows)
         val listed = LinkedHashSet(prev.listedSessionIds)
         val alarmed = LinkedHashSet(prev.alarmedShowKeys)
-        val knownKeys = LinkedHashSet(prev.knownShowKeys)
+        val baselineKeys = LinkedHashSet(prev.knownShowKeys)
         val absent = LinkedHashMap(prev.absentPolls)
         val dedupe = SeatDedupe(prev.dedupe)
         var watched: List<WatchedShowState> = prev.watchedShows
@@ -114,7 +114,7 @@ class WatchEngine(
 
         suspend fun run(): TickResult {
             val fixed = spec.fixedShow
-            if (fixed != null) knownKeys += showKey(fixed)   // the fixed show is known at creation
+            if (fixed != null) baselineKeys += showKey(fixed)   // the fixed show is known at creation
             if (fixed == null) pollStage1()
             do {   // a show that stops for good frees its slot, and the show that takes it is polled in this same tick
                 val stoppedBefore = stoppedSeatWatches()
@@ -147,7 +147,7 @@ class WatchEngine(
                 subWatches = subs, watchedShows = watched, listedSessionIds = listed,
                 dedupe = dedupe.snapshot().filterKeys { it in watchedKeys }, nextDueAtMs = nextDue, status = status,
                 lastCheckedAt = now, knownShows = known, alarmedShowKeys = alarmed, absentPolls = absent,
-                stage1BatchAt = stage1BatchAt, stage2BatchAt = stage2BatchAt, knownShowKeys = knownKeys,
+                stage1BatchAt = stage1BatchAt, stage2BatchAt = stage2BatchAt, knownShowKeys = baselineKeys,
             )
             return TickResult(state, events, status, nextDue)
         }
@@ -203,7 +203,7 @@ class WatchEngine(
                 val listing = day.shows.filter { ShowMatcher.matches(it, spec) }
                 refreshKnown(key, listing)
                 if (!subs.getValue(key).baselined) {   // the first successful poll of a sub-watch lists what was there at creation
-                    knownKeys += listing.map(::showKey)
+                    baselineKeys += listing.map(::showKey)
                     subs[key] = subs.getValue(key).copy(baselined = true)
                 }
             }
@@ -285,7 +285,7 @@ class WatchEngine(
             val show = ws.show
             val layout = seatApi.layout(show.venueCode, show.sessionId)
             val candidates = SeatMatcher.candidates(layout, spec.seats)
-            val newlyListed = ws.everBooked == null && showKey(show) !in knownKeys
+            val newlyListed = ws.everBooked == null && showKey(show) !in baselineKeys
             val booked = ws.everBooked.orEmpty()
             val opened = candidates.map { it.id }.filterTo(HashSet()) { newlyListed || it in booked }
             return SeatPoll(
@@ -303,7 +303,7 @@ class WatchEngine(
             // A match rings only when it contains a seat that opened (was booked before) and that the dedupe has not reported yet.
             val ringing = poll.opened.filterTo(HashSet()) { it in freshIds }
             val chosen = if (ringing.isEmpty()) null else SeatMatcher.match(poll.layout, spec.seats, ringing)
-            knownKeys += key   // from its first check on, a show is no longer "listed after creation"
+            baselineKeys += key   // from its first check on, a show is no longer "listed after creation"
             val updated = ws.copy(
                 everBooked = ws.everBooked.orEmpty() + (poll.eligibleIds - poll.availableIds) + poll.opened,
                 matchedSeatIds = (chosen ?: poll.matched)?.map { it.id }.orEmpty(),

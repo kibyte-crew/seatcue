@@ -912,12 +912,14 @@ class CreateViewModelTest {
 
     // ---- Review: seats that are open right now (design 5.4.1, "ring only on newly opened seats") ----
 
-    private fun kotlinx.coroutines.test.TestScope.atReview(b: FakeBackend, vararg marks: String): CreateViewModel {
+    private fun kotlinx.coroutines.test.TestScope.atReview(b: FakeBackend, vararg marks: String, needed: Int? = null, together: Boolean = false): CreateViewModel {
         val vm = vm(b)
         vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
         vm.chooseShow(show("A", "20251213", "S1"))
         vm.next(); vm.next(); vm.next()
         marks.forEach { vm.toggleSeat(it) }
+        needed?.let { vm.setSeatsNeeded(it) }
+        if (together) vm.toggleTogether()
         assertTrue(vm.next())
         assertEquals(Step.REVIEW, vm.state.value.step)
         return vm
@@ -932,8 +934,26 @@ class CreateViewModelTest {
 
     @Test fun reviewNamesOnlyTheMarkedSeatsThatAreFreeInReadingOrder() = runTest(UnconfinedTestDispatcher()) {
         val b = FakeBackend().apply { layout = rowG(setOf("G10", "G2", "G12")) }
-        val vm = atReview(b, "G12", "G10", "G11", "G2")   // G11 is booked
+        val vm = atReview(b, "G12", "G10", "G11", "G2", needed = 2)   // G11 is booked; any 2 of the 4 marked seats
         assertEquals(OpenNow.Marked(listOf("G2", "G10", "G12")), vm.state.value.reviewOpen)
+    }
+
+    @Test fun reviewOpenLineOnlyWhenOpenSeatsSatisfyMatch() = runTest(UnconfinedTestDispatcher()) {
+        // N = 2 Together: G10 is free but G11 is held, so booking G10 alone is not what the alert is for.
+        assertNull(atReview(FakeBackend().apply { layout = rowG(setOf("G10")) }, "G10", "G11", together = true).state.value.reviewOpen)
+        // Both free and adjacent: that is the match, so Review says so.
+        assertEquals(
+            OpenNow.Marked(listOf("G10", "G11")),
+            atReview(FakeBackend().apply { layout = rowG(setOf("G10", "G11")) }, "G10", "G11", together = true).state.value.reviewOpen,
+        )
+        // Free but not adjacent (G11 is between them) does not satisfy Together; without Together the same two seats do.
+        assertNull(atReview(FakeBackend().apply { layout = rowG(setOf("G10", "G12")) }, "G10", "G11", "G12", needed = 2, together = true).state.value.reviewOpen)
+        assertEquals(
+            OpenNow.Marked(listOf("G10", "G12")),
+            atReview(FakeBackend().apply { layout = rowG(setOf("G10", "G12")) }, "G10", "G11", "G12", needed = 2).state.value.reviewOpen,
+        )
+        // One free seat of the three marked is not enough for N = 2.
+        assertNull(atReview(FakeBackend().apply { layout = rowG(setOf("G10")) }, "G10", "G11", "G12", needed = 2).state.value.reviewOpen)
     }
 
     @Test fun reviewSaysNothingWhenTheMarkedSeatsAreHeld() = runTest(UnconfinedTestDispatcher()) {

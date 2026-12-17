@@ -194,13 +194,14 @@ sealed interface OpenNow {
 }
 
 /**
- * The seats of [pref] that are free in [layout] right now, as the Review step reports them; null when none are. With seats marked it is the
- * marked seats that are free; with nothing marked ("Any seat") it is a match: as many free seats as Seats needed (adjacent when Together).
+ * What the Review step says is open right now in [layout] for [pref]: null unless the free seats of the alert satisfy the match by themselves
+ * (as many as Seats needed, adjacent when Together; the engine's own [SeatMatcher] rules), because seats that cannot make a match would only
+ * invite booking one seat the owner does not want alone. With seats marked it names the free marked seats; with nothing marked ("Any seat") it only says so.
  */
 internal fun openNow(layout: SeatLayout, pref: SeatPreference): OpenNow? {
-    if (pref.pickedSeatIds.isNullOrEmpty()) return OpenNow.AnySeat.takeIf { SeatMatcher.match(layout, pref) != null }
-    val free = SeatMatcher.candidates(layout, pref).map { it.id }
-    return OpenNow.Marked(SeatSelection.sortedIds(free)).takeIf { free.isNotEmpty() }
+    if (SeatMatcher.match(layout, pref) == null) return null
+    if (pref.pickedSeatIds.isNullOrEmpty()) return OpenNow.AnySeat
+    return OpenNow.Marked(SeatSelection.sortedIds(SeatMatcher.candidates(layout, pref).map { it.id }))
 }
 
 /** What the current step still needs before Next works; null when nothing is missing or the step has no gate. */

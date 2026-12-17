@@ -45,6 +45,9 @@ internal fun reviewOpenValue(open: OpenNow): String = when (open) {
     }
 }
 
+/** The muted line under "Right now" for an "Any matching show" alert whose shows are already listed: their open seats are the baseline and do not ring. */
+internal const val REVIEW_ALREADY_OPEN = "Seats already open in these shows won't ring. Book them now if they suit you."
+
 private fun every(ms: Long) = if (ms % 60_000 == 0L && ms >= 120_000) "every ${ms / 60_000} min" else "every ${ms / 1000} s"
 
 /** Value of the "Then watching seats" row; the cap is the real one the watcher applies. */
@@ -93,6 +96,11 @@ fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
         state.reviewOpen?.let {
             Text(
                 reviewOpenValue(it), Modifier.padding(start = SidePad, end = SidePad, top = 9.dp, bottom = 3.dp).testTag("review-open"), color = muted, fontSize = 14.5.sp,
+            )
+        }
+        if (state.review is ReviewCheck.Live && d.fixedShow == null && d.watchSeats) {
+            Text(
+                REVIEW_ALREADY_OPEN, Modifier.padding(start = SidePad, end = SidePad, top = 9.dp, bottom = 3.dp).testTag("review-already-open"), color = muted, fontSize = 14.5.sp,
             )
         }
         KvRow("Waiting for shows", every(intervals.stage1Ms))
