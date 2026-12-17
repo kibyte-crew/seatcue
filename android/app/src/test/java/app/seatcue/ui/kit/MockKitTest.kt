@@ -5,9 +5,18 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.text.TextLayoutResult
 import app.seatcue.data.Appearance
 import app.seatcue.data.Motion
@@ -60,7 +69,27 @@ class MockKitTest {
         rule.onAllNodesWithTag("seg-on").assertCountEquals(2)
         rule.onAllNodesWithTag("seg-off").assertCountEquals(2)
         rule.onNodeWithText("Step 2 of 4").assertExists()
-        rule.onNodeWithText("Next").assertExists()
+        rule.onNodeWithContentDescription("Next").assertExists()
+    }
+
+    @Test fun busyOrbSaysSaving() {
+        rule.setContent { SeatCueTheme(Appearance()) { StepOrb(1f, false, true, StepCtaIcon.Check, "Saving…", {}) } }
+        rule.onNodeWithContentDescription("Saving…").assertExists()
+    }
+
+    @Test fun lastContentScrollsClearOfCta() {
+        rule.setContent {
+            SeatCueTheme(Appearance()) {
+                StepScaffold(2, "T", "S", "Back", {}, emptyList(), "Next", true, {}) {
+                    androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(1500.dp))
+                    Text("last", modifier = androidx.compose.ui.Modifier.testTag("last"))
+                }
+            }
+        }
+        rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))[0]
+            .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100000f) }
+        rule.waitForIdle()
+        assertTrue(rule.onNodeWithTag("last").getUnclippedBoundsInRoot().bottom < rule.onNodeWithTag("next").getUnclippedBoundsInRoot().top)
     }
 
     @Test fun stepScaffoldWithoutStepHasNoBar() {

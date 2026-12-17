@@ -127,6 +127,17 @@ class CreateViewModelTest {
 
     private val CHAIN_ICONS = "https://assets-in.bmscdn.com/moviesmaster/movies-showtimes/v4/cinema-icon/"
 
+    @Test fun missingHintPerStep() {
+        val th = Theatre("A", "ALLU Cinemas: Kokapet", "Kokapet")
+        fun at(step: Step, d: Draft = Draft()) = CreateState(step = step, draft = d).missingHint()
+        assertEquals("Pick a movie", at(Step.MOVIE))
+        assertEquals("Pick a theatre and a date", at(Step.THEATRES))
+        assertEquals("Pick a date", at(Step.THEATRES, Draft(theatres = listOf(th))))
+        assertEquals("Pick a theatre", at(Step.THEATRES, Draft(dates = setOf(SAT))))
+        assertNull(at(Step.THEATRES, Draft(theatres = listOf(th), dates = setOf(SAT))))
+        assertNull(at(Step.SHOW)); assertNull(at(Step.SEATS)); assertNull(at(Step.REVIEW))
+    }
+
     @Test fun chainKeyFromNames() {
         assertEquals("pvr", chainKey("PVR: Nexus Mall"))
         assertEquals("pvr", chainKey("PVR:Nexus"))

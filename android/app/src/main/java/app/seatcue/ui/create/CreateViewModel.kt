@@ -151,6 +151,18 @@ sealed interface ReviewCheck {
     data object Failed : ReviewCheck
 }
 
+/** What the current step still needs before Next works; null when nothing is missing or the step has no gate. */
+fun CreateState.missingHint(): String? = when (step) {
+    Step.MOVIE -> "Pick a movie".takeIf { !draft.hasMovie }
+    Step.THEATRES -> when {
+        draft.theatres.isEmpty() && draft.dates.isEmpty() -> "Pick a theatre and a date"
+        draft.theatres.isEmpty() -> "Pick a theatre"
+        draft.dates.isEmpty() -> "Pick a date"
+        else -> null
+    }
+    else -> null
+}
+
 data class CreateState(
     val step: Step = Step.MOVIE,
     val draft: Draft = Draft(),

@@ -1,0 +1,89 @@
+package app.seatcue.ui.kit
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.seatcue.ui.motion.rememberSlideMotion
+import app.seatcue.ui.theme.Contrast
+import app.seatcue.ui.theme.LocalSeatCueTokens
+
+enum class StepCtaIcon { Arrow, Check }
+
+private val OrbSize = 56.dp
+private val RingWidth = 4.dp
+
+/**
+ * The Create step button (owner pick C): a 56 dp round arrow with the theme's primary fill and a static glow, ringed by step [progress]
+ * (0..1). The ring fill animates over 300 ms with the step slide, or snaps when slide motion is off. Disabled = a dark disc, no glow.
+ * [busy] swaps the icon for a spinner. [label] is the accessible name; the caller adds the test tag through [modifier].
+ */
+@Composable
+fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val t = LocalSeatCueTokens.current
+    val shown by animateFloatAsState(progress, if (rememberSlideMotion()) tween(300) else snap(), label = "orb-ring")
+    val ringColor = Contrast.ensure(t.primaryStops.last(), t.bg, 3.0)
+    val track = t.accent.copy(alpha = 0.18f)
+    val disc = if (enabled) null else lerp(t.bg, t.text, 0.12f)
+    val iconColor = if (enabled) chipTextColor(t, true) else Contrast.ensure(t.muted, disc!!, 3.0)
+    Box(
+        modifier.size(OrbSize)
+            .then(if (enabled) Modifier.shadow(14.dp, CircleShape, ambientColor = t.accent.copy(alpha = 0.6f), spotColor = t.accent.copy(alpha = 0.6f)) else Modifier)
+            .clip(CircleShape).background(t.bg)
+            .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(shown.coerceIn(0f, 1f), 0f..1f) }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(OrbSize)) {
+            val w = RingWidth.toPx()
+            val arc = Size(size.width - w, size.height - w)
+            drawArc(track, 0f, 360f, false, Offset(w / 2, w / 2), arc, style = Stroke(w))
+            drawArc(if (enabled) ringColor else ringColor.copy(alpha = 0.5f), -90f, 360f * shown.coerceIn(0f, 1f), false, Offset(w / 2, w / 2), arc, style = Stroke(w, cap = StrokeCap.Round))
+        }
+        Box(
+            Modifier.padding(RingWidth + 1.dp).size(OrbSize - (RingWidth + 1.dp) * 2).clip(CircleShape)
+                .then(if (disc != null) Modifier.background(disc) else Modifier.background(t.primaryBrush)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = iconColor, strokeWidth = 2.5.dp)
+            else Canvas(Modifier.size(20.dp)) {
+                val s = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val p = androidx.compose.ui.graphics.Path()
+                if (icon == StepCtaIcon.Check) {
+                    p.moveTo(size.width * 0.12f, size.height * 0.54f); p.lineTo(size.width * 0.40f, size.height * 0.80f); p.lineTo(size.width * 0.88f, size.height * 0.22f)
+                } else {
+                    p.moveTo(size.width * 0.10f, size.height * 0.5f); p.lineTo(size.width * 0.90f, size.height * 0.5f)
+                    p.moveTo(size.width * 0.55f, size.height * 0.15f); p.lineTo(size.width * 0.90f, size.height * 0.5f); p.lineTo(size.width * 0.55f, size.height * 0.85f)
+                }
+                drawPath(p, iconColor, style = s)
+            }
+        }
+    }
+}

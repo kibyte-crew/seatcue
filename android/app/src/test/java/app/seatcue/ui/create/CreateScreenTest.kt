@@ -14,6 +14,10 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import app.seatcue.core.bms.Theatre
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -315,6 +319,43 @@ class CreateScreenTest {
         click("next")
         assertEquals(14, dateChipCount())
         compose.onAllNodesWithTag("dates-more").assertCountEquals(0)
+    }
+
+    // ---- Create step button (owner pick C): round arrow with a step ring ----
+
+    private val progressOf get() = compose.onNodeWithTag("next").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo].current
+
+    @Test fun ctaIsRoundAtBottomEnd() {
+        toStep2(FakeBackend())
+        compose.onNodeWithTag("next").assertWidthIsEqualTo(56.dp).assertHeightIsEqualTo(56.dp).assertContentDescriptionContains("Next")
+        val orb = compose.onNodeWithTag("next").getUnclippedBoundsInRoot()
+        val root = compose.onRoot().getUnclippedBoundsInRoot()
+        assertEquals(root.right.value - 21f, orb.right.value, 0.5f)
+    }
+
+    @Test fun ctaRingShowsStepProgress() {
+        val vm = toStep2(FakeBackend())
+        assertEquals(0.5f, progressOf, 0.001f)
+        vm.toggleTheatre("A"); vm.toggleDate(SAT); compose.waitForIdle()
+        click("next"); click("next"); click("next")
+        compose.onNodeWithTag("step-title").assertTextEquals("Review")
+        assertEquals(1f, compose.onNodeWithTag("start-watching").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo].current, 0.001f)
+    }
+
+    @Test fun disabledCtaShowsHint() {
+        val vm = toStep2(FakeBackend())
+        compose.onNodeWithTag("cta-hint").assertTextEquals("Pick a theatre and a date")
+        compose.onNodeWithTag("next").assertIsNotEnabled()
+        vm.toggleTheatre("A"); vm.toggleDate(SAT); compose.waitForIdle()
+        compose.onAllNodesWithTag("cta-hint").assertCountEquals(0)
+        compose.onNodeWithTag("next").assertIsEnabled()
+    }
+
+    @Test fun reviewCtaIsStartWatching() {
+        val vm = toStep2(FakeBackend())
+        vm.toggleTheatre("A"); vm.toggleDate(SAT); compose.waitForIdle()
+        click("next"); click("next"); click("next")
+        compose.onNodeWithTag("start-watching").assertContentDescriptionContains("Start watching")
     }
 
     @Test fun logoOnlyChipHasFullName() {

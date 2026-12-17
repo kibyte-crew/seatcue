@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -233,12 +234,12 @@ fun SecondaryCta(text: String, onClick: () -> Unit) {
 
 /**
  * The shared wizard frame: back/close control and optional [topEnd] slot, 4-segment progress ([step] filled; null = no bar), title,
- * [subtitle] (the caller writes "Step N of 4"), crumbs, scrolling content and a pinned gradient CTA.
+ * [subtitle] (the caller writes "Step N of 4"), crumbs, scrolling content and the pinned round [StepOrb] button with its step ring.
  */
 @Composable
 fun StepScaffold(
     step: Int?, title: String, subtitle: String, backLabel: String, onBack: () -> Unit, crumbs: List<String>,
-    ctaText: String, ctaEnabled: Boolean, onCta: () -> Unit, ctaTag: String = "next", topEnd: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+    ctaText: String, ctaEnabled: Boolean, onCta: () -> Unit, ctaTag: String = "next", ctaHint: String? = null, ctaIcon: StepCtaIcon = StepCtaIcon.Arrow, ctaBusy: Boolean = false, topEnd: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     val t = LocalSeatCueTokens.current
     Box(Modifier.fillMaxSize()) {
@@ -277,11 +278,18 @@ fun StepScaffold(
                     .verticalScroll(scroll),
             ) {
                 content()
-                Spacer(Modifier.height(55.dp + 21.dp + 21.dp).navigationBarsPadding())
+                Spacer(Modifier.height(56.dp + SidePad + SidePad).navigationBarsPadding())
             }
         }
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = SidePad, end = SidePad, bottom = 21.dp)) {
-            Box(Modifier.testTag(ctaTag)) { PrimaryCta(ctaText, ctaEnabled, onCta) }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = SidePad, end = SidePad, bottom = SidePad)) {
+            if (!ctaEnabled && ctaHint != null) {
+                Text(
+                    ctaHint, color = Contrast.ensure(t.muted, t.bg), fontSize = 12.sp, lineHeight = 15.sp,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 8.dp).testTag("cta-hint").widthIn(max = 180.dp)
+                        .background(t.bg, RoundedCornerShape(12.dp)).border(1.dp, t.accentLine(0.12f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+            StepOrb(if (step == null) 1f else step / 4f, ctaEnabled, ctaBusy, ctaIcon, ctaText, onCta, Modifier.align(Alignment.BottomEnd).testTag(ctaTag))
         }
     }
 }

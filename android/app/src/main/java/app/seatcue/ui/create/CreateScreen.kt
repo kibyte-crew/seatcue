@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import app.seatcue.core.bms.City
 import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
+import app.seatcue.ui.kit.StepCtaIcon
 import app.seatcue.ui.kit.StepScaffold
 import app.seatcue.ui.theme.Contrast
 import androidx.compose.ui.Modifier
@@ -111,6 +112,7 @@ fun CreateContent(
                     ctaText = if (review) (if (state.saving) "Saving…" else "Start watching") else "Next",
                     ctaEnabled = if (review) !state.saving && !state.saved && state.draft.toSpec() != null else vm.canAdvance,
                     onCta = { if (review) vm.save() else vm.next() }, ctaTag = if (review) "start-watching" else "next",
+                    ctaHint = state.missingHint(), ctaIcon = if (review) StepCtaIcon.Check else StepCtaIcon.Arrow, ctaBusy = review && state.saving,
                     topEnd = if (step == Step.MOVIE) ({ CityChip(state.draft.city?.name) { picking.value = true; vm.loadCities() } }) else null,
                 ) {
                     Column(Modifier.testTag("step-${step.name.lowercase()}").then(if (step == Step.MOVIE || step == Step.THEATRES) Modifier else Modifier.padding(horizontal = 16.dp))) {
