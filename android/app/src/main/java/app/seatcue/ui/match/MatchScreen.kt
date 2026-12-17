@@ -53,11 +53,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.seatcue.core.model.Show
-import app.seatcue.ui.components.FormatLogos
-import app.seatcue.ui.components.LocalHazeState
 import app.seatcue.ui.components.SeatMap
-import app.seatcue.ui.create.screenLabel
-import app.seatcue.ui.create.venueLabel
+import app.seatcue.ui.components.ShowTicket
+import app.seatcue.ui.components.THEATRE_ZONE
+import app.seatcue.ui.components.msUntilNextMinute
+import app.seatcue.ui.components.LocalHazeState
 import app.seatcue.ui.kit.MockGlow
 import app.seatcue.ui.kit.PrimaryCta
 import app.seatcue.ui.kit.SecondaryCta
@@ -69,6 +69,7 @@ import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeState
+import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -91,7 +92,7 @@ fun MatchScreen(alertId: Long, onKeepWatching: () -> Unit) {
     )
 }
 
-/** Wall-clock time, refreshed only when the "taken … ago" text changes (see [msUntilAgoChanges]) while the screen is visible. */
+/** Wall-clock time, refreshed only when the "taken … ago" text changes (see [msUntilAgoChanges]) or a minute passes while the screen is visible. */
 @Composable
 private fun rememberNow(takenAt: Long?): State<Long> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -99,8 +100,9 @@ private fun rememberNow(takenAt: Long?): State<Long> {
     LaunchedEffect(lifecycle, takenAt) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             now.value = System.currentTimeMillis()
-            if (takenAt != null) while (true) {
-                delay(msUntilAgoChanges(takenAt, now.value))
+            // Also wake at each whole minute: the ticket's "in N" tag changes there.
+            while (true) {
+                delay(minOf(takenAt?.let { msUntilAgoChanges(it, now.value) } ?: Long.MAX_VALUE, msUntilNextMinute(now.value)))
                 now.value = System.currentTimeMillis()
             }
         }
@@ -140,9 +142,11 @@ fun MatchContent(
                 val show = state.show
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("match-scroll")) {
                     Hero(alertId, state.title, poster)
-                    Text(
-                        show?.let(::detailsLine) ?: "No open seats to show", Modifier.padding(horizontal = SidePad).testTag("match-details"),
-                        color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp,
+                    if (show != null) ShowTicket(
+                        show.startsAt.atZone(THEATRE_ZONE).toInstant(), show.venueName, show.screen, show.attributes, { Instant.ofEpochMilli(now) },
+                        Modifier.padding(horizontal = SidePad),
+                    ) else Text(
+                        "No open seats to show", Modifier.padding(horizontal = SidePad).testTag("match-details"), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp,
                     )
                     if (state.shows.size > 1) Box(Modifier.padding(start = SidePad, top = 9.dp, end = SidePad)) { Switcher(state.shows, show, onSelect) }
                     if (show != null) Freshness(state.line, now, onRetry)
@@ -166,12 +170,6 @@ fun MatchContent(
         }
     }
 }
-
-private val DETAIL_WHEN = DateTimeFormatter.ofPattern("EEE d MMM · h:mm a", Locale.ENGLISH)
-
-/** "Sat 13 Dec · 7:30 PM · ALLU Kokapet · Screen 1 · Dolby". */
-private fun detailsLine(s: Show) = listOf(DETAIL_WHEN.format(s.startsAt), venueLabel(s.venueName), screenLabel(s.screen), FormatLogos.displayName(s.attributes))
-    .filter { it.isNotBlank() }.joinToString(" · ")
 
 private val Placeholder = listOf(Color(0xFFC98B6B), Color(0xFF6E2A3A), Color(0xFF1A0C12))
 

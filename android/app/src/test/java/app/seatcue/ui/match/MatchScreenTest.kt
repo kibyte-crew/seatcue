@@ -99,7 +99,30 @@ class MatchScreenTest {
         compose.onNodeWithText("‹ My Alerts").performClick()
         assertEquals(1, back)
         compose.onNodeWithTag("hero-title").assertTextEquals("Film")
-        compose.onNodeWithTag("match-details").assertTextEquals("Thu 31 Dec · 6:00 PM · ALLU Kokapet · Screen 1")
+        compose.onNodeWithTag("match-details").assertDoesNotExist()
+    }
+
+    @Test fun matchUsesTicket() {
+        show()
+        compose.onNodeWithTag("ticket").assertExists()
+        compose.onNodeWithTag("ticket-time", useUnmergedTree = true).assertTextEquals("6:00 PM")
+        compose.onNodeWithTag("ticket-date", useUnmergedTree = true).assertTextEquals("Thu 31 Dec")
+        compose.onNodeWithTag("ticket-venue", useUnmergedTree = true).assertTextEquals("ALLU Kokapet")
+        compose.onNodeWithTag("ticket-screen", useUnmergedTree = true).assertTextEquals("Screen 1")
+        compose.onNodeWithTag("ticket-tag", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun matchTicketTagFollowsNow() {
+        // 2099-12-31 18:00 IST is 12:30 UTC; an hour and a half before that.
+        val now = java.time.LocalDateTime.of(2099, 12, 31, 16, 30).atZone(java.time.ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli()
+        show(now = now)
+        compose.onNodeWithTag("ticket-tag", useUnmergedTree = true).assertTextEquals("in 1 h")
+    }
+
+    @Test fun noOpenSeatsHasNoTicket() {
+        show(state.copy(show = null))
+        compose.onNodeWithTag("ticket").assertDoesNotExist()
+        compose.onNodeWithText("No open seats to show").assertExists()
     }
 
     private val failed = state.copy(

@@ -2,6 +2,9 @@ package app.seatcue.alert
 
 import android.app.KeyguardManager
 import android.content.Intent
+import java.time.Instant
+import app.seatcue.ui.components.ShowTicket
+import app.seatcue.ui.components.rememberMinuteClock
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -119,7 +122,7 @@ private fun SeatCueTokens.forAlarm(style: AlarmStyle): SeatCueTokens = when (sty
 /** Mock "Screen 6 - Alarm": the glow is two static radials (the pulse is parked), the ring a drawn halo. */
 @OptIn(ExperimentalLayoutApi::class)
 @androidx.compose.runtime.Composable
-internal fun AlarmScreen(c: AlarmContent, style: AlarmStyle, onOpen: () -> Unit, onDismiss: () -> Unit) {
+internal fun AlarmScreen(c: AlarmContent, style: AlarmStyle, onOpen: () -> Unit, onDismiss: () -> Unit, now: () -> Instant = rememberMinuteClock()) {
     val t = LocalSeatCueTokens.current.forAlarm(style)
     val chipText = Contrast.ensure(t.bg, t.accent)
     val themed = style == AlarmStyle.THEME
@@ -141,7 +144,7 @@ internal fun AlarmScreen(c: AlarmContent, style: AlarmStyle, onOpen: () -> Unit,
             Text(AlarmText.title(c.count), color = t.text, fontSize = 33.6.sp, letterSpacing = (-0.8).sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(9.dp))
             Text(c.movieLine, color = soft, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
-            Text(c.whenLine, color = soft, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+            if (c.startsAtMs > 0) ShowTicket(Instant.ofEpochMilli(c.startsAtMs), c.venueName, c.screen, c.format, now, Modifier.padding(top = 12.dp))
             FlowRow(
                 Modifier.padding(vertical = 21.dp), horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(9.dp),

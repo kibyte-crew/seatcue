@@ -28,8 +28,13 @@ class AlarmContentTest {
         return AlarmContent.of(event, StoredAlert(1, spec, paused = false, createdAt = 0, endedAt = null), Messages.of(event, StoredAlert(1, spec, paused = false, createdAt = 0, endedAt = null))!!)
     }
 
-    @Test fun theatreIsTheShortVenueLabel() {
-        assertEquals("Sun 13 Dec · 7:30 PM · ALLU Kokapet", content(null).whenLine)
+    @Test fun carriesTheShowForTheTicket() {
+        val c = content(null)
+        assertEquals("Monsoon Static", c.movieLine)
+        assertEquals(LocalDateTime.of(2099, 12, 13, 19, 30).atZone(java.time.ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli(), c.startsAtMs)
+        assertEquals("ALLU Cinemas: Kokapet", c.venueName)
+        assertEquals("SCREEN 1", c.screen)
+        assertEquals("Dolby Cinema", c.format)
     }
 
     @Test fun areaAlertSaysAnyNOfMMarked() {

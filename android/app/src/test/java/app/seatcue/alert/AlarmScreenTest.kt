@@ -28,11 +28,12 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class AlarmScreenTest {
     @get:Rule val rule = createComposeRule()
-    private val content = AlarmContent(7, "t", "b", "Monsoon Static · Dolby Cinema", "Sat 13 Dec · 7:30 PM · ALLU Kokapet", listOf("G10", "G11"), "u")
+    private val start = java.time.LocalDateTime.of(2099, 12, 13, 19, 30).atZone(java.time.ZoneId.of("Asia/Kolkata")).toInstant()
+    private val content = AlarmContent(7, "t", "b", "Monsoon Static", start.toEpochMilli(), "ALLU Cinemas: Kokapet", "SCREEN 1", "DOLBY CINEMA", listOf("G10", "G11"), "u")
 
     private fun show(style: AlarmStyle, motion: Motion, onOpen: () -> Unit = {}, c: AlarmContent = content, onDismiss: () -> Unit = {}) {
         rule.mainClock.autoAdvance = false
-        rule.setContent { SeatCueTheme(Appearance(animations = motion, alarmStyle = style).forAlarm()) { AlarmScreen(c, style, onOpen, onDismiss) } }
+        rule.setContent { SeatCueTheme(Appearance(animations = motion, alarmStyle = style).forAlarm()) { AlarmScreen(c, style, onOpen, onDismiss, now = { start.minusSeconds(2 * 3600 + 600) }) } }
         rule.mainClock.advanceTimeBy(1500)
     }
 
@@ -56,9 +57,22 @@ class AlarmScreenTest {
     @Test fun alarmShowsMockTexts() {
         show(AlarmStyle.THEME, Motion.FULL)
         rule.onNodeWithTag("alarm-count").assertTextEquals("2")
-        for (t in listOf("Seats are open", "Monsoon Static · Dolby Cinema", "Sat 13 Dec · 7:30 PM · ALLU Kokapet", "Slide to open", "Dismiss · stop ringing", "G10", "G11"))
+        for (t in listOf("Seats are open", "Monsoon Static", "Slide to open", "Dismiss · stop ringing", "G10", "G11"))
             rule.onNodeWithText(t).assertExists()
         rule.onNodeWithText("›").assertExists()
+    }
+
+    @Test fun alarmUsesTicketAndMovieOnlyLine() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        rule.onNodeWithText("Monsoon Static").assertExists()
+        rule.onNodeWithText("Monsoon Static · Dolby Cinema").assertDoesNotExist()
+        rule.onNodeWithTag("ticket").assertExists()
+        rule.onNodeWithTag("ticket-time", useUnmergedTree = true).assertTextEquals("7:30 PM")
+        rule.onNodeWithTag("ticket-date", useUnmergedTree = true).assertTextEquals("Sun 13 Dec")
+        rule.onNodeWithTag("ticket-tag", useUnmergedTree = true).assertTextEquals("in 2 h")
+        rule.onNodeWithTag("ticket-venue", useUnmergedTree = true).assertTextEquals("ALLU Kokapet")
+        rule.onNodeWithTag("ticket-screen", useUnmergedTree = true).assertTextEquals("Screen 1")
+        rule.onNodeWithTag("ticket-format", useUnmergedTree = true).assertExists()
     }
 
     @Test fun alarmSeatChipsReadingOrder() {

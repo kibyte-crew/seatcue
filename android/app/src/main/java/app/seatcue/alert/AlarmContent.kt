@@ -4,13 +4,13 @@ import android.content.Intent
 import app.seatcue.core.watch.WatchEvent
 import app.seatcue.data.StoredAlert
 import app.seatcue.ui.create.SeatSelection
-import app.seatcue.ui.create.venueLabel
-import java.time.format.DateTimeFormatter
-import java.util.Locale
+import app.seatcue.ui.components.THEATRE_ZONE
 
 /** Everything the alarm screen and the alarm notification show, carried between them as intent extras. */
 data class AlarmContent(
-    val alertId: Long, val title: String, val body: String, val movieLine: String, val whenLine: String,
+    val alertId: Long, val title: String, val body: String, val movieLine: String,
+    /** The show for the ticket: start (epoch ms), raw venue and screen names, and the format. */
+    val startsAtMs: Long, val venueName: String, val screen: String, val format: String,
     val seatIds: List<String>, val bookingUrl: String,
     /** "any 2 of 14 marked" for an alert about a marked area, else empty. */
     val areaLine: String = "",
@@ -19,20 +19,17 @@ data class AlarmContent(
 
     fun putInto(intent: Intent): Intent = intent
         .putExtra(ALERT_ID, alertId).putExtra(TITLE, title).putExtra(BODY, body).putExtra(MOVIE, movieLine)
-        .putExtra(WHEN, whenLine).putExtra(AREA, areaLine).putStringArrayListExtra(SEATS, ArrayList(seatIds)).putExtra(URL, bookingUrl)
+        .putExtra(STARTS, startsAtMs).putExtra(VENUE, venueName).putExtra(SCREEN, screen).putExtra(FORMAT, format).putExtra(AREA, areaLine).putStringArrayListExtra(SEATS, ArrayList(seatIds)).putExtra(URL, bookingUrl)
 
     companion object {
         private const val ALERT_ID = "alertId"; private const val TITLE = "title"; private const val BODY = "body"
-        private const val MOVIE = "movie"; private const val WHEN = "when"; private const val SEATS = "seats"; private const val URL = "url"; private const val AREA = "area"
-        private val DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)
-        private val TIME = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+        private const val MOVIE = "movie"; private const val STARTS = "startsAt"; private const val VENUE = "venue"; private const val SCREEN = "screen"; private const val FORMAT = "format"; private const val SEATS = "seats"; private const val URL = "url"; private const val AREA = "area"
 
         fun of(event: WatchEvent.SeatsFound, alert: StoredAlert, message: Message): AlarmContent {
             val show = event.show
             return AlarmContent(
                 alert.id, message.title, message.body,
-                listOf(show.title, show.edition).filter { it.isNotBlank() }.joinToString(" · "),
-                "${DAY.format(show.startsAt)} · ${TIME.format(show.startsAt)} · ${venueLabel(show.venueName)}",
+                show.title, show.startsAt.atZone(THEATRE_ZONE).toInstant().toEpochMilli(), show.venueName, show.screen, show.attributes.ifBlank { show.edition },
                 event.seats.inReadingOrder().map { it.id }, message.url ?: bookingUrl(alert.spec.city, show), areaLine(alert),
             )
         }
@@ -48,7 +45,8 @@ data class AlarmContent(
             return AlarmContent(
                 intent.getLongExtra(ALERT_ID, -1).takeIf { it >= 0 } ?: return null,
                 intent.getStringExtra(TITLE) ?: return null, intent.getStringExtra(BODY) ?: return null,
-                intent.getStringExtra(MOVIE) ?: "", intent.getStringExtra(WHEN) ?: "",
+                intent.getStringExtra(MOVIE) ?: "", intent.getLongExtra(STARTS, 0L), intent.getStringExtra(VENUE) ?: "",
+                intent.getStringExtra(SCREEN) ?: "", intent.getStringExtra(FORMAT) ?: "",
                 intent.getStringArrayListExtra(SEATS) ?: emptyList(), intent.getStringExtra(URL) ?: return null, intent.getStringExtra(AREA) ?: "",
             )
         }

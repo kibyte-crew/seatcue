@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = TestApp::class)
 class AlarmServiceTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
-    private val content = AlarmContent(7, "Seats are open", "2 seats", "Monsoon Static · 2D", "Sun 13 Dec · 7:30 PM · ALLU", listOf("G10", "G11"), "https://x")
+    private val content = AlarmContent(7, "Seats are open", "2 seats", "Monsoon Static", 0L, "ALLU", "Screen 1", "2D", listOf("G10", "G11"), "https://x")
 
     @Test fun serviceRingsOnStartAndStopsOnStopAction() {
         val controller = Robolectric.buildService(AlarmService::class.java, content.putInto(Intent(app, AlarmService::class.java))).create().startCommand(0, 1)

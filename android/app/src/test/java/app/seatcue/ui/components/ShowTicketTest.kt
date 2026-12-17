@@ -1,0 +1,108 @@
+package app.seatcue.ui.components
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import app.seatcue.data.Appearance
+import app.seatcue.data.Motion
+import app.seatcue.testutil.NoAnimationsRule
+import app.seatcue.testutil.SeatCueTestRunner
+import app.seatcue.ui.theme.SeatCueTheme
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(SeatCueTestRunner::class)
+@Config(sdk = [34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ShowTicketTest {
+    private val compose = createComposeRule()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(NoAnimationsRule()).around(compose)
+
+    // Saturday 13 Dec 2025, 7:30 PM in the theatre's zone (IST).
+    private val start = LocalDateTime.of(2025, 12, 13, 19, 30).atZone(ZoneId.of("Asia/Kolkata")).toInstant()
+    private fun at(before: Duration) = start.minus(before)
+
+    @Test fun startsInLabelRules() {
+        assertEquals("in 30 min", startsInLabel(start, at(Duration.ofMinutes(30))))
+        assertEquals("in 59 min", startsInLabel(start, at(Duration.ofMinutes(59))))
+        assertEquals("in 2 h", startsInLabel(start, at(Duration.ofMinutes(170))))
+        assertEquals("in 23 h", startsInLabel(start, at(Duration.ofHours(23).plusMinutes(59))))
+        assertNull(startsInLabel(start, at(Duration.ofHours(24))))
+        assertNull(startsInLabel(start, start.plus(Duration.ofMinutes(5))))
+    }
+
+    private fun show(now: Instant = at(Duration.ofMinutes(170)), format: String? = "DOLBY CINEMA", fontScale: Float = 1f, width: Int? = null) = compose.setContent {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                ShowTicket(start, "ALLU Kokapet", "Screen 1", format, { now }, if (width != null) Modifier.width(width.dp) else Modifier)
+            }
+        }
+    }
+
+    private fun text(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
+
+    @Test fun ticketShowsTimeDateVenueScreenFormat() {
+        show()
+        text("ticket-time").assertTextEquals("7:30 PM")
+        text("ticket-date").assertTextEquals("Sat 13 Dec")
+        text("ticket-tag").assertTextEquals("in 2 h")
+        text("ticket-venue").assertTextEquals("ALLU Kokapet")
+        text("ticket-screen").assertTextEquals("Screen 1")
+        text("ticket-format").assertExists()
+    }
+
+    @Test fun unknownFormatIsATextBadgeAndNoFormatIsNoBadge() {
+        show(format = "Laser 4K")
+        text("ticket-format").assertTextEquals("Laser 4K")
+    }
+
+    @Test fun noFormatNoBadge() {
+        show(format = null)
+        text("ticket-format").assertDoesNotExist()
+    }
+
+    @Test fun noTagWhenFarOrStarted() {
+        show(now = at(Duration.ofHours(30)))
+        text("ticket-tag").assertDoesNotExist()
+    }
+
+    @Test fun ticketVenueHasPinIcon() {
+        show()
+        text("ticket-pin").assertExists()
+    }
+
+    @Test fun ticketTimeNeverWraps() {
+        show(fontScale = 1.5f, width = 360)
+        val b = text("ticket-time").getUnclippedBoundsInRoot()
+        // One line: the height of a single 1.5x line is well under two lines of the same text.
+        assertTrue("time wrapped: ${b.height}", b.height < (26 * 1.5f * 1.6f).dp)
+        text("ticket-time").assertTextEquals("7:30 PM")
+    }
+
+    @Test fun ticketOneTalkBackDescription() {
+        show()
+        val d = compose.onNodeWithTag("ticket").fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)
+        assertEquals(listOf("7:30 PM, Saturday 13 December, in 2 hours, ALLU Kokapet, Screen 1, Dolby Cinema"), d)
+    }
+}
