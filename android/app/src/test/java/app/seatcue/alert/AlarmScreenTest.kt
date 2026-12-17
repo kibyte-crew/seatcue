@@ -1,9 +1,16 @@
 package app.seatcue.alert
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import app.seatcue.ui.create.SeatSelection
 import androidx.compose.ui.geometry.Offset
 import app.seatcue.data.AlarmStyle
 import app.seatcue.data.Appearance
@@ -21,11 +28,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class AlarmScreenTest {
     @get:Rule val rule = createComposeRule()
-    private val content = AlarmContent(7, "t", "b", "Monsoon Static", "Sun 13 Dec", listOf("G10", "G11"), "u")
+    private val content = AlarmContent(7, "t", "b", "Monsoon Static · Dolby Cinema", "Sat 13 Dec · 7:30 PM · ALLU Kokapet", listOf("G10", "G11"), "u")
 
-    private fun show(style: AlarmStyle, motion: Motion, onOpen: () -> Unit = {}) {
+    private fun show(style: AlarmStyle, motion: Motion, onOpen: () -> Unit = {}, c: AlarmContent = content, onDismiss: () -> Unit = {}) {
         rule.mainClock.autoAdvance = false
-        rule.setContent { SeatCueTheme(Appearance(animations = motion, alarmStyle = style).forAlarm()) { AlarmScreen(content, style, onOpen) {} } }
+        rule.setContent { SeatCueTheme(Appearance(animations = motion, alarmStyle = style).forAlarm()) { AlarmScreen(c, style, onOpen, onDismiss) } }
         rule.mainClock.advanceTimeBy(1500)
     }
 
@@ -41,8 +48,46 @@ class AlarmScreenTest {
 
     @Test fun slideToOpenStillOpensTheMatch() {
         var opened = 0
-        show(AlarmStyle.THEME, Motion.FULL) { opened++ }
+        show(AlarmStyle.THEME, Motion.FULL, onOpen = { opened++ })
         rule.onNodeWithContentDescription("Slide to open").performTouchInput { down(center); moveBy(Offset(2000f, 0f)); up() }
         assertEquals(1, opened)
+    }
+
+    @Test fun alarmShowsMockTexts() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        rule.onNodeWithTag("alarm-count").assertTextEquals("2")
+        for (t in listOf("Seats are open", "Monsoon Static · Dolby Cinema", "Sat 13 Dec · 7:30 PM · ALLU Kokapet", "Slide to open", "Dismiss · stop ringing", "G10", "G11"))
+            rule.onNodeWithText(t).assertExists()
+        rule.onNodeWithText("›").assertExists()
+    }
+
+    @Test fun alarmSeatChipsReadingOrder() {
+        show(AlarmStyle.THEME, Motion.FULL, c = content.copy(seatIds = listOf("G10", "G2", "F11")))
+        val chips = rule.onAllNodesWithTag("seat-chip")
+        listOf("F11", "G2", "G10").forEachIndexed { i, id -> chips[i].assertTextEquals(id) }
+    }
+
+    @Test fun alarmAreaAlertWording() {
+        show(AlarmStyle.THEME, Motion.FULL, c = content.copy(areaLine = SeatSelection.areaPhrase(2, 14)))
+        rule.onNodeWithText("any 2 of 14 marked").assertExists()
+    }
+
+    @Test fun exactSeatAlertHasNoAreaLine() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        rule.onNodeWithTag("alarm-area").assertDoesNotExist()
+    }
+
+    @Test fun slideHasATalkBackAlternative() {
+        var opened = 0
+        show(AlarmStyle.THEME, Motion.FULL, onOpen = { opened++ })
+        rule.onNodeWithContentDescription("Slide to open").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, opened)
+    }
+
+    @Test fun dismissStopsTheRing() {
+        var dismissed = 0
+        show(AlarmStyle.THEME, Motion.FULL, onDismiss = { dismissed++ })
+        rule.onNodeWithText("Dismiss · stop ringing").performClick()
+        assertEquals(1, dismissed)
     }
 }

@@ -1,6 +1,11 @@
 package app.seatcue.ui.match
 
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -45,43 +50,61 @@ class MatchScreenTest {
     private val booked = mutableListOf<String>()
     private var kept = 0
 
+    private var back = 0
     private fun show(s: MatchState = state, now: Long = 0) = compose.setContent {
         SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
-            MatchContent(7, s, null, now, onSelect = {}, onBook = { booked += it }, onKeepWatching = { kept++ })
+            MatchContent(7, s, null, now, onSelect = {}, onBook = { booked += it }, onKeepWatching = { kept++ }, onBack = { back++ })
         }
     }
 
     @Test fun bookOpensTheBookingLink() {
         show()
-        compose.onNodeWithTag("book").performScrollTo().performClick()
+        compose.onNodeWithText("Book on BookMyShow").performClick()
         assertEquals(listOf("https://example.test/book"), booked)
     }
 
     @Test fun keepWatchingGoesBack() {
         show()
-        compose.onNodeWithText("Keep watching other shows").performScrollTo().performClick()
+        compose.onNodeWithText("Keep watching other shows").performClick()
         assertEquals(1, kept)
     }
 
     @Test fun buttonsSitBelowThePoster() {
         show()
         val poster = compose.onNodeWithTag("poster").getUnclippedBoundsInRoot()
-        for (tag in listOf("book", "keep-watching")) {
-            val b = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
-            assertTrue("$tag (${b.top}) must start below the poster bottom (${poster.bottom})", b.top >= poster.bottom)
+        for (text in listOf("Book on BookMyShow", "Keep watching other shows")) {
+            val b = compose.onNodeWithText(text).getUnclippedBoundsInRoot()
+            assertTrue("$text (${b.top}) must start below the poster bottom (${poster.bottom})", b.top >= poster.bottom)
         }
     }
 
     @Test fun showsSeatsAndFreshnessLine() {
         show()
-        compose.onNodeWithText("G10").assertIsDisplayed()
+        compose.onNodeWithContentDescription("G10 matched").assertExists()
         compose.onNodeWithTag("freshness").performScrollTo()
         compose.onNodeWithText("Re-checked just now: G10, G11 still free · H12 was taken 30s ago").assertExists()
     }
 
-    @Test fun manySeatsAreAllReachable() {
-        val ids = (1..12).map { "G$it" }
-        show(state.copy(seatIds = ids))
-        for (id in ids) compose.onNodeWithText(id).assertExists()
+    @Test fun matchShowsBothActions() {
+        show()
+        compose.onNodeWithText("Book on BookMyShow").assertIsDisplayed()
+        compose.onNodeWithText("Keep watching other shows").assertIsDisplayed()
+    }
+
+    @Test fun matchShowsTheMockTexts() {
+        show()
+        compose.onNodeWithText("‹ My Alerts").performClick()
+        assertEquals(1, back)
+        compose.onNodeWithTag("hero-title").assertTextEquals("Film")
+        compose.onNodeWithTag("match-details").assertTextEquals("Thu 31 Dec · 6:00 PM · ALLU Kokapet · Screen 1")
+    }
+
+    @Test fun matchMapNotEditable() {
+        show(state.copy(wanted = setOf("G5")))
+        compose.onNodeWithContentDescription("G10 matched").assertExists().assertHasNoClickAction()
+        compose.onNodeWithContentDescription("G5 free").assertExists().assertHasNoClickAction()
+        compose.onNodeWithTag("seat-map").performTouchInput { click(center) }
+        compose.onNodeWithContentDescription("G5 free").assertExists()
+        compose.onNodeWithContentDescription("G5 wanted").assertDoesNotExist()
     }
 }

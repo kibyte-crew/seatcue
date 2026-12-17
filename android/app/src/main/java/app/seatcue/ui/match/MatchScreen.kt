@@ -5,16 +5,34 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import app.seatcue.ui.components.FormatLogos
+import app.seatcue.ui.create.screenLabel
+import app.seatcue.ui.create.venueLabel
+import app.seatcue.ui.kit.MockGlow
+import app.seatcue.ui.kit.PrimaryCta
+import app.seatcue.ui.kit.SecondaryCta
+import app.seatcue.ui.kit.SidePad
+import app.seatcue.ui.theme.Contrast
+import coil3.compose.AsyncImage
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -22,15 +40,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,18 +59,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import app.seatcue.core.model.AlertStatus
 import app.seatcue.core.model.Show
 import app.seatcue.ui.components.LocalHazeState
-import app.seatcue.ui.components.PosterTile
 import app.seatcue.ui.components.SeatMap
-import app.seatcue.ui.motion.AuroraBackground
-import app.seatcue.ui.motion.RollingNumber
 import app.seatcue.ui.motion.SkeletonCard
 import app.seatcue.ui.motion.sharedPoster
-import app.seatcue.ui.motion.sharedSeats
 import app.seatcue.ui.motion.sharedTitle
-import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
@@ -74,7 +83,7 @@ fun MatchScreen(alertId: Long, onKeepWatching: () -> Unit) {
     val poster by vm.poster.collectAsState()
     val now by rememberNow()
     MatchContent(
-        alertId, state, poster, now, onSelect = vm::select, onKeepWatching = onKeepWatching,
+        alertId, state, poster, now, onSelect = vm::select, onKeepWatching = onKeepWatching, onBack = onKeepWatching,
         onBook = { url ->
             try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) { /* no browser: nothing to open */ }
         },
@@ -94,38 +103,75 @@ private fun rememberNow(): State<Long> {
     return now
 }
 
+/** Mock "Screen 7 - Match detail": back link, hero, details, amber freshness card, a read-only seat map; the two actions stay pinned below. */
 @Composable
 fun MatchContent(
     alertId: Long, state: MatchState, poster: String?, now: Long,
-    onSelect: (String) -> Unit, onBook: (String) -> Unit, onKeepWatching: () -> Unit,
+    onSelect: (String) -> Unit, onBook: (String) -> Unit, onKeepWatching: () -> Unit, onBack: () -> Unit = {},
 ) {
     val t = LocalSeatCueTokens.current
-    val appearance = LocalAppearance.current
     val hazeState = remember { HazeState() }
     CompositionLocalProvider(LocalHazeState provides hazeState) {
         Box(Modifier.fillMaxSize()) {
-            AuroraBackground(t.glow, emptyList(), appearance.posterAmbience, appearance.movingBackground)
-            Column(
-                Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).testTag("match-scroll"),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Spacer(Modifier.height(8.dp))
-                val show = state.show
-                PosterTile(
-                    state.title, poster, AlertStatus.MATCH_FOUND, show?.let { "${it.venueName}\n${DAY_TIME.format(it.startsAt)}" } ?: "No open seats to show",
-                    Modifier.sharedPoster(alertId).testTag("poster"), hero = true, titleModifier = Modifier.sharedTitle(alertId),
+            MockGlow()
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Text(
+                    "‹ My Alerts", color = Contrast.ensure(t.muted, t.bg), fontSize = 16.8.sp, maxLines = 1,
+                    modifier = Modifier.padding(start = 9.2.dp, top = 6.dp).testTag("back").clickable(role = Role.Button, onClick = onBack).padding(horizontal = 12.dp, vertical = 12.dp),
                 )
-                if (state.shows.size > 1) Switcher(state.shows, show, onSelect)
-                if (state.seatIds.isNotEmpty()) SeatChips(alertId, state.seatIds)
-                when {
-                    state.layout != null -> SeatMap(state.layout, state.wanted, state.matched, reveal = true, rippleFrom = state.matched, legend = false, modifier = Modifier.testTag("seat-map"))
-                    show != null && state.line.head.startsWith("Re-checking") -> SkeletonCard(Modifier.testTag("map-skeleton"))
+                val show = state.show
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("match-scroll")) {
+                    Hero(alertId, state.title, poster)
+                    Text(
+                        show?.let(::detailsLine) ?: "No open seats to show", Modifier.padding(horizontal = SidePad).testTag("match-details"),
+                        color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp,
+                    )
+                    if (state.shows.size > 1) Box(Modifier.padding(start = SidePad, top = 9.dp, end = SidePad)) { Switcher(state.shows, show, onSelect) }
+                    if (show != null) Freshness(state.line, now)
+                    when {
+                        // Read-only and without marks: only free, booked and matched seats show.
+                        state.layout != null -> SeatMap(state.layout, emptySet(), state.matched, reveal = false, legend = false, modifier = Modifier.padding(top = 3.dp).testTag("seat-map"))
+                        show != null && state.line.head.startsWith("Re-checking") -> SkeletonCard(Modifier.padding(horizontal = SidePad).testTag("map-skeleton"))
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
-                if (show != null) FreshnessText(state.line, now)
-                Actions(state.bookingUrl, onBook, onKeepWatching)
-                Spacer(Modifier.navigationBarsPadding().height(16.dp))
+                Column(Modifier.padding(start = SidePad, end = SidePad, top = 6.dp, bottom = 21.dp).navigationBarsPadding()) {
+                    SecondaryCta("Keep watching other shows", onKeepWatching)
+                    if (state.bookingUrl != null) {
+                        Spacer(Modifier.height(9.dp))
+                        PrimaryCta("Book on BookMyShow", true) { onBook(state.bookingUrl) }
+                    }
+                }
             }
         }
+    }
+}
+
+private val DETAIL_WHEN = DateTimeFormatter.ofPattern("EEE d MMM · h:mm a", Locale.ENGLISH)
+
+/** "Sat 13 Dec · 7:30 PM · ALLU Kokapet · Screen 1 · Dolby". */
+private fun detailsLine(s: Show) = listOf(DETAIL_WHEN.format(s.startsAt), venueLabel(s.venueName), screenLabel(s.screen), FormatLogos.displayName(s.attributes))
+    .filter { it.isNotBlank() }.joinToString(" · ")
+
+private val Placeholder = listOf(Color(0xFFC98B6B), Color(0xFF6E2A3A), Color(0xFF1A0C12))
+
+/** Poster art (or the mock's placeholder gradient) 183 dp tall with the title bottom-left over a scrim into the background. */
+@Composable
+private fun Hero(alertId: Long, title: String, poster: String?) {
+    val t = LocalSeatCueTokens.current
+    var failed by remember(poster) { mutableStateOf(false) }
+    Box(
+        Modifier.padding(start = SidePad, top = 3.dp, end = SidePad, bottom = 15.dp).fillMaxWidth().height(183.dp).sharedPoster(alertId)
+            .clip(RoundedCornerShape(30.5.dp)).testTag("poster"),
+    ) {
+        if (poster == null || failed) Box(Modifier.fillMaxSize().drawBehind {
+            drawRect(Brush.linearGradient(0f to Placeholder[0], 0.55f to Placeholder[1], 1f to Placeholder[2], start = Offset(size.width * 0.63f, 0f), end = Offset(size.width * 0.37f, size.height)))
+        }) else AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(), onError = { failed = true })
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 0.95f to t.bg)))
+        Text(
+            title, Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 18.dp, bottom = 13.7.dp).sharedTitle(alertId).testTag("hero-title"),
+            color = t.text, fontFamily = t.titleFamily, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -145,50 +191,15 @@ private fun Switcher(shows: List<Show>, current: Show?, onSelect: (String) -> Un
     }
 }
 
-/** The matched seats, in reading order: rows as the layout has them, numbers ascending. The row flies in from the alarm. */
-@OptIn(ExperimentalLayoutApi::class)
+/** "Re-checked just now: G10, G11 still free · H12 was taken 30s ago": the amber card, one wrapping text so two lines sit inside the border. */
 @Composable
-private fun SeatChips(alertId: Long, ids: List<String>) {
+private fun Freshness(line: Freshness, now: Long) {
     val t = LocalSeatCueTokens.current
-    FlowRow(Modifier.sharedSeats(alertId).testTag("seat-chips"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ids.forEach {
-            Text(
-                it, Modifier.clip(RoundedCornerShape(10.dp, 10.dp, 5.dp, 5.dp)).background(t.accent).padding(horizontal = 10.dp, vertical = 6.dp),
-                color = t.onPrimary, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold,
-            )
-        }
-    }
-}
-
-/** "Re-checked just now: G10, G11 still free · H12 was taken 30s ago", the seconds rolling while under a minute. */
-@Composable
-private fun FreshnessText(line: Freshness, now: Long) {
-    val t = LocalSeatCueTokens.current
-    val style = MaterialTheme.typography.bodyMedium
-    val at = line.takenAt
-    val secs = at?.let { ((now - it) / 1000).toInt() }
-    Row(Modifier.fillMaxWidth().testTag("freshness")) {
-        if (line.takenSeats.isEmpty() || secs == null || secs !in 5 until 60) Text(line.text(now), color = t.muted, style = style)
-        else {
-            Text("${line.head} · ${line.takenPart()} ", color = t.muted, style = style)
-            RollingNumber(secs, style, color = t.muted)
-            Text("s ago", color = t.muted, style = style)
-        }
-    }
-}
-
-/** Each action in its own row below the poster: nothing sits on the title or artwork. */
-@Composable
-private fun Actions(url: String?, onBook: (String) -> Unit, onKeepWatching: () -> Unit) {
-    val t = LocalSeatCueTokens.current
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (url != null) Box(
-            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).background(t.primaryBrush).clickable { onBook(url) }.testTag("book"),
-            contentAlignment = Alignment.Center,
-        ) { Text("Book on BookMyShow", color = t.onPrimary, fontWeight = FontWeight.Bold) }
-        Box(
-            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(50)).background(t.pillSecondaryBg).clickable(onClick = onKeepWatching).testTag("keep-watching"),
-            contentAlignment = Alignment.Center,
-        ) { Text("Keep watching other shows", color = t.pillSecondaryText, fontWeight = FontWeight.SemiBold) }
-    }
+    val colour = Contrast.ensure(t.warning, t.bg)
+    Text(
+        line.text(now), color = colour, fontSize = 13.7.sp,
+        modifier = Modifier.padding(start = SidePad, end = SidePad, bottom = 12.dp).fillMaxWidth().testTag("freshness")
+            .background(t.warning.copy(alpha = 0.08f), RoundedCornerShape(15.dp)).border(1.dp, t.warning.copy(alpha = 0.2f), RoundedCornerShape(15.dp))
+            .padding(horizontal = 13.7.dp, vertical = 9.dp),
+    )
 }

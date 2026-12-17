@@ -32,9 +32,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -49,27 +52,31 @@ import kotlinx.coroutines.launch
 fun GlowTrailKnob(
     onComplete: () -> Unit, accent: Color, text: Color, muted: Color, knobBrush: Brush, onKnob: Color,
     modifier: Modifier = Modifier, glow: Boolean = true, label: String = "Slide to open",
+    knob: Dp = 46.dp, trackHeight: Dp = 54.dp, labelSize: TextUnit = 14.sp, glyphSize: TextUnit = 22.sp, labelStartGap: Dp? = null,
 ) {
-    val knob = 46.dp
     val motion = rememberMotionEnabled()
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(27.dp)).background(text.copy(alpha = 0.07f))
+        modifier.fillMaxWidth().height(trackHeight).clip(RoundedCornerShape(27.dp)).background(text.copy(alpha = 0.07f))
             .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(27.dp)).padding(4.dp),
     ) {
         val travel = with(LocalDensity.current) { (maxWidth - knob).toPx() }
         var dragged by remember { mutableFloatStateOf(0f) }
         val spring = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
         var armed by remember { mutableFloatStateOf(0f) }                     // 1 once past the commit point (for the single tick)
-        Text(label, color = muted, fontSize = 14.sp, modifier = Modifier.align(Alignment.Center))
+        // The mock puts the label after the knob (labelStartGap from the knob); the default centres it on the track.
+        Text(
+            label, color = muted, fontSize = labelSize,
+            modifier = if (labelStartGap != null) Modifier.align(Alignment.CenterStart).padding(start = knob + labelStartGap) else Modifier.align(Alignment.Center),
+        )
         // Trail and halo are drawn once into fixed brushes (drawWithCache, rebuilt only on size/colour change) and moved with a
         // graphicsLayer translation, so dragging allocates nothing per frame.
         val tail = if (glow) accent else text
         val knobPx = with(LocalDensity.current) { knob.toPx() }
-        val haloPx = with(LocalDensity.current) { 76.dp.toPx() }
+        val haloPx = with(LocalDensity.current) { (knob + 30.dp).toPx() }
         Box(
-            Modifier.fillMaxWidth().height(46.dp)
+            Modifier.fillMaxWidth().height(knob).align(Alignment.CenterStart)
                 .graphicsLayer { translationX = dragged + knobPx / 2f - size.width; alpha = if (dragged > 0f) 1f else 0f }
                 .drawWithCache {
                     val brush = Brush.horizontalGradient(listOf(Color.Transparent, tail.copy(alpha = if (glow) 0.45f else 0.35f)), 0f, size.width)
@@ -77,7 +84,7 @@ fun GlowTrailKnob(
                 },
         )
         if (glow) Box(
-            Modifier.size(76.dp).align(Alignment.CenterStart)
+            Modifier.size(knob + 30.dp).align(Alignment.CenterStart)
                 .graphicsLayer { translationX = dragged + knobPx / 2f - haloPx / 2f; alpha = if (dragged > 0f) 1f else 0f }
                 .drawWithCache {
                     val c = Offset(size.width / 2f, size.height / 2f)
@@ -86,8 +93,9 @@ fun GlowTrailKnob(
                 },
         )
         Box(
-            Modifier.offset { IntOffset(dragged.roundToInt(), 0) }.size(knob).clip(CircleShape).background(knobBrush)
-                .semantics { contentDescription = label }
+            Modifier.align(Alignment.CenterStart).offset { IntOffset(dragged.roundToInt(), 0) }.size(knob).clip(CircleShape).background(knobBrush)
+                // TalkBack cannot drag: double-tap on the knob does what the full slide does.
+                .semantics { contentDescription = label; onClick(label = label) { onComplete(); true } }
                 .pointerInput(travel, motion) {
                     detectHorizontalDragGestures(
                         onDragStart = { spring[0]?.cancel() },
@@ -104,7 +112,7 @@ fun GlowTrailKnob(
                     }
                 },
             contentAlignment = Alignment.Center,
-        ) { Text("›", color = onKnob, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold) }
+        ) { Text("›", color = onKnob, fontSize = glyphSize, fontWeight = FontWeight.ExtraBold) }
     }
 }
 
