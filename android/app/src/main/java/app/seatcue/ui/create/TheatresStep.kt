@@ -1,111 +1,200 @@
 package app.seatcue.ui.create
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.core.bms.Theatre
 import app.seatcue.core.model.TimeWindow
-import app.seatcue.ui.motion.Haptics
-import app.seatcue.ui.motion.RollingNumber
-import app.seatcue.ui.motion.SkeletonCard
+import app.seatcue.ui.components.FormatLogos
+import app.seatcue.ui.components.FormatMark
+import app.seatcue.ui.kit.CheckRow
+import app.seatcue.ui.kit.HairlineCard
+import app.seatcue.ui.kit.MockChip
+import app.seatcue.ui.kit.SearchField
+import app.seatcue.ui.kit.SectionLabel
+import app.seatcue.ui.kit.chipTextColor
+import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
+import coil3.compose.AsyncImage
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val SHOWN_WITHOUT_SEARCH = 30
-private val DATE_FORMAT = DateTimeFormatter.ofPattern("EEE d", Locale.ENGLISH)
+private val SidePad = 21.dp
 private val CLOCK = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
 
-/** Step 2: theatres, the format chips they offer, dates and times of day. */
+/**
+ * Step 2 content: the theatre search with its dropdown of every theatre in the city (a lazy list, composed only while the field is
+ * focused), the chosen theatres as check rows, then the format, date and time-window chips.
+ */
 @Composable
 fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
-    val t = LocalSeatCueTokens.current
     val d = state.draft
-    Column(Modifier.fillMaxWidth()) {
-        if (state.theatresFromSearch) Notice("BookMyShow's cinema list couldn't be read, so these theatres come from search. Type a theatre's name to find it.")
-        OutlinedTextField(
-            state.theatreQuery, vm::setTheatreQuery, Modifier.fillMaxWidth().testTag("theatre-search"), singleLine = true,
-            label = { Text("Search theatres") }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    var focused by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val fieldBottom = remember { mutableIntStateOf(0) }
+    SearchField(
+        state.theatreQuery, "Search theatres (e.g. \"allu\", \"pvr\")", vm::setTheatreQuery, { focused = it },
+        Modifier.testTag("theatre-search").onGloballyPositioned { fieldBottom.intValue = (it.positionInWindow().y + it.size.height).toInt() },
+    )
+    if (state.theatresFailed) TheatresFailed(vm::retryTheatres)
+    CompositionLocalProvider(LocalDropdownTop provides fieldBottom) {
+        AnimatedVisibility(focused && !state.theatresFailed, enter = fadeIn(tween(150)), exit = fadeOut(tween(100))) {
+            TheatreDropdown(state) { th ->
+                vm.toggleTheatre(th.code)
+                vm.setTheatreQuery("")
+                focus.clearFocus()
+            }
+        }
+    }
+
+    d.theatres.forEach { th ->
+        CheckRow(
+            th.name, formatsLine(state.formats[th.code]), true, { vm.toggleTheatre(th.code) },
+            leading = { TheatreLogo(state.logoFor(th.code)) }, modifier = Modifier.testTag("theatre-row"),
         )
-        when {
-            state.theatresLoading -> { SkeletonCard(Modifier.padding(top = 8.dp).testTag("skeleton")); SkeletonCard(Modifier.padding(top = 8.dp).testTag("skeleton")) }
-            state.theatresFailed -> Notice("Couldn't load the theatres. Go back and try again in a moment.")
-            else -> {
-                val selected = d.theatres
-                val rest = state.filteredTheatres.filter { c -> selected.none { it.code == c.code } }
-                    .let { if (state.theatreQuery.isBlank()) it.take(SHOWN_WITHOUT_SEARCH) else it }
-                val shown = if (state.theatreQuery.isBlank()) selected + rest else state.filteredTheatres
-                shown.forEach { th -> TheatreRow(th, th.code in selected.map { it.code }, state.formats[th.code], vm) }
-                if (state.theatreQuery.isBlank() && state.theatres.size > shown.size) Text("Search to narrow ${state.theatres.size} theatres", color = t.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-            }
-        }
-        if (d.theatres.isNotEmpty()) {
-            SectionLabel("Format")
-            ChipFlow {
-                SelectChip("Any", d.format == null, { vm.selectFormat(null) })
-                state.formatChips.forEach { chip ->
-                    FormatChipView(chip.label, chip.venueCodes.size, d.theatres.size, d.format == chip.label, state.isListed(chip.label), state.listedCoverage) { vm.selectFormat(chip.label) }
-                }
-            }
-            state.listedCoverage?.let { Text("Listings checked for ${it.checked} of ${it.total} theatre-dates, so some formats may be listed that we haven't seen.", color = t.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
-            if (state.draft.theatres.any { state.formats[it.code] is TheatreFormats.Loading }) SkeletonCard(Modifier.padding(top = 8.dp).testTag("skeleton"))
-        }
-        SectionLabel("Dates")
-        ChipFlow {
-            dateOptions(today).forEach { date ->
-                SelectChip(date.format(DATE_FORMAT), date in d.dates, { vm.toggleDate(date) }, sub = dateLabel(date, state.releaseDate))
-            }
-        }
-        SectionLabel("Time of day")
-        ChipFlow {
-            SelectChip("Any", d.timeChips.isEmpty(), { vm.toggleTimeChip(TimeChip.ANY) })
-            listOf(TimeChip.MORNING to "Morning", TimeChip.AFTERNOON to "Afternoon", TimeChip.EVENING to "Evening", TimeChip.NIGHT to "Night", TimeChip.CUSTOM to "Custom").forEach { (chip, label) ->
-                SelectChip(label, chip in d.timeChips, { vm.toggleTimeChip(chip) })
-            }
-        }
-        val custom = d.custom
-        if (TimeChip.CUSTOM in d.timeChips && custom != null) CustomWindow(custom, vm::setCustomWindow)
     }
+
+    if (d.theatres.isNotEmpty()) {
+        SectionLabel("Format")
+        ChipGroup {
+            MockChip("Any", d.format == null, { vm.selectFormat(null) })
+            state.formatChips.forEach { chip ->
+                val selected = d.format == chip.label
+                MockChip(chip.label, selected, { vm.selectFormat(chip.label) }, leading = { FormatMark(chip.label, chipTextColor(LocalSeatCueTokens.current, selected), markHeight(chip.label)) })
+            }
+        }
+    }
+
+    SectionLabel("Dates")
+    ChipGroup {
+        dateOptions(today).forEach { date -> MockChip(dateChipLabel(date, state.releaseDate), date in d.dates, { vm.toggleDate(date) }) }
+    }
+
+    SectionLabel("Time window")
+    ChipGroup {
+        MockChip("Any", d.timeChips.isEmpty(), { vm.toggleTimeChip(TimeChip.ANY) })
+        listOf(TimeChip.MORNING to "Morning", TimeChip.AFTERNOON to "Afternoon", TimeChip.EVENING to "Evening", TimeChip.NIGHT to "Night", TimeChip.CUSTOM to "Custom").forEach { (chip, label) ->
+            MockChip(label, chip in d.timeChips, { vm.toggleTimeChip(chip) })
+        }
+    }
+    val custom = d.custom
+    if (TimeChip.CUSTOM in d.timeChips && custom != null) CustomWindow(custom, vm::setCustomWindow)
 }
 
+/** The theatre's formats, " · " separated, for the check row's sub-line; nothing while the lookup failed or found none. */
+private fun formatsLine(f: TheatreFormats?): String? = when (f) {
+    is TheatreFormats.Ready -> f.formats.sorted().joinToString(" · ").ifEmpty { null }
+    TheatreFormats.Unavailable -> null
+    else -> "Looking up formats…"
+}
+
+/** The two-line Dolby marks need more height than the one-line brands to stay legible. */
+private fun markHeight(format: String): Dp = if (FormatLogos.forFormat(format)?.brand in setOf("Dolby Cinema", "Dolby Vision")) 26.dp else 16.dp
+
 @Composable
-private fun TheatreRow(theatre: Theatre, selected: Boolean, formats: TheatreFormats?, vm: CreateViewModel) {
+private fun TheatreLogo(url: String) {
+    AsyncImage(url, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(24.dp).clip(RoundedCornerShape(5.dp)).testTag("theatre-logo"))
+}
+
+/** Every theatre of the city that is not chosen yet, filtered by the typed text; a lazy list, so the length of the city does not matter. */
+@Composable
+private fun TheatreDropdown(state: CreateState, onPick: (Theatre) -> Unit) {
     val t = LocalSeatCueTokens.current
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-        SelectChip(theatre.name, selected, { vm.toggleTheatre(theatre.code) }, Modifier.fillMaxWidth(), sub = theatre.address.takeIf { it.isNotBlank() })
-        if (selected) when (formats) {
-            is TheatreFormats.Ready -> Text(
-                if (formats.formats.isEmpty()) "No special formats listed" else formats.formats.sorted().joinToString(" · "),
-                Modifier.padding(start = 14.dp, bottom = 4.dp), color = t.muted, fontSize = 12.sp,
-            )
-            TheatreFormats.Unavailable -> Text("Formats unavailable", Modifier.padding(start = 14.dp, bottom = 4.dp), color = t.warning, fontSize = 12.sp)
-            else -> Text("Looking up formats…", Modifier.padding(start = 14.dp, bottom = 4.dp), color = t.muted, fontSize = 12.sp)
+    val chosen = state.draft.theatres.map { it.code }.toSet()
+    val options = remember(state.theatres, state.theatreQuery, chosen) { state.filteredTheatres.filter { it.code !in chosen } }
+    val maxList = rememberDropdownMaxHeight(reserve = 0.dp)
+    val muted = Contrast.ensure(t.muted, t.card)
+    Column(Modifier.padding(bottom = 15.dp)) {
+        HairlineCard {
+            LazyColumn(Modifier.heightIn(max = maxList).testTag("theatre-dropdown")) {
+                if (state.theatresFromSearch) item(key = "fallback") {
+                    Text("BookMyShow's cinema list couldn't be read, so these come from search. Type a theatre's name to find it.", Modifier.padding(horizontal = 15.dp, vertical = 10.dp), color = t.warning, fontSize = 13.sp)
+                }
+                if (state.theatresLoading) item(key = "loading") { Text("Loading theatres…", Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = muted, fontSize = 14.sp) }
+                else if (options.isEmpty()) item(key = "none") { Text("No theatres match", Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = muted, fontSize = 14.sp) }
+                items(options, key = { it.code }) { th -> TheatreOption(th, state.logoFor(th.code)) { onPick(th) } }
+            }
         }
     }
 }
 
 @Composable
-private fun FormatChipView(label: String, n: Int, m: Int, selected: Boolean, listed: Boolean, coverage: Coverage?, onClick: () -> Unit) =
-    SelectChip(label, selected, onClick, badge = if (listed) "Listed for this movie" + (coverage?.let { " (checked ${it.checked} of ${it.total})" } ?: "") else null, sub = "$n of $m ${if (m == 1) "theatre" else "theatres"}")
+private fun TheatreOption(th: Theatre, logo: String, onClick: () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    Row(
+        Modifier.fillMaxWidth().testTag("theatre-option").clickable(role = Role.Button, onClick = onClick).padding(horizontal = 15.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        TheatreLogo(logo)
+        Column(Modifier.weight(1f)) {
+            Text(th.name, color = t.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (th.address.isNotBlank()) Text(th.address, color = Contrast.ensure(t.muted, t.card), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun TheatresFailed(onRetry: () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    Column(Modifier.padding(horizontal = SidePad)) {
+        Text("Couldn't load theatres", color = t.warning, fontSize = 16.sp)
+        Text(
+            "Retry", Modifier.testTag("theatres-retry").clickable(role = Role.Button, onClick = onRetry).padding(top = 9.dp, bottom = 12.dp, end = 24.dp),
+            color = Contrast.ensure(t.accent, t.bg), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChipGroup(content: @Composable () -> Unit) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 15.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp), verticalArrangement = Arrangement.spacedBy(9.dp),
+    ) { content() }
+}
 
 @Composable
 private fun CustomWindow(w: TimeWindow, onChange: (TimeWindow) -> Unit) {
-    Column(Modifier.padding(top = 4.dp)) {
+    Column(Modifier.padding(start = SidePad, end = SidePad, bottom = 15.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         StepperRow("From", w.from ?: LocalTime.of(18, 0)) { onChange(TimeWindow(it, w.to)) }
         StepperRow("To", w.to ?: LocalTime.of(21, 0)) { onChange(TimeWindow(w.from, it)) }
     }
@@ -114,11 +203,10 @@ private fun CustomWindow(w: TimeWindow, onChange: (TimeWindow) -> Unit) {
 @Composable
 private fun StepperRow(label: String, time: LocalTime, onChange: (LocalTime) -> Unit) {
     val t = LocalSeatCueTokens.current
-    val view = LocalView.current
-    Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, color = t.muted, modifier = Modifier.padding(end = 4.dp))
-        SelectChip("−", false, { onChange(time.minusMinutes(30)) })
-        Text(time.format(CLOCK), color = t.text, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-        SelectChip("+", false, { onChange(time.plusMinutes(30)) })
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text(label, color = Contrast.ensure(t.muted, t.bg), fontSize = 16.sp, modifier = Modifier.padding(end = 4.dp))
+        MockChip("−", false, { onChange(time.minusMinutes(30)) })
+        Text(time.format(CLOCK), color = t.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        MockChip("+", false, { onChange(time.plusMinutes(30)) })
     }
 }

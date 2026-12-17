@@ -143,10 +143,10 @@ fun HairlineCard(content: @Composable ColumnScope.() -> Unit) {
 
 /** Multi-select list row: checkbox, one-line title, optional one-line subtitle. */
 @Composable
-fun CheckRow(title: String, subtitle: String?, checked: Boolean, onToggle: () -> Unit, leading: (@Composable () -> Unit)? = null) {
+fun CheckRow(title: String, subtitle: String?, checked: Boolean, onToggle: () -> Unit, leading: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier) {
     val t = LocalSeatCueTokens.current
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = SidePad).padding(bottom = 9.dp)
+        modifier.fillMaxWidth().padding(horizontal = SidePad).padding(bottom = 9.dp)
             .background(t.card, RowShape).border(1.dp, t.accentLine(0.10f), RowShape).clip(RowShape)
             .clickable(role = Role.Checkbox, onClick = onToggle).semantics { this.selected = checked }
             .padding(horizontal = 15.3.dp, vertical = 13.7.dp),

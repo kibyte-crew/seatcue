@@ -39,7 +39,7 @@ internal fun show(venue: String, date: String, session: String, attrs: String = 
 
 internal class FakeBackend : CreateBackend {
     var city: City? = CITY
-    val theatres = listOf(
+    var theatres = listOf(
         Theatre("A", "ALLU Cinemas: Kokapet", "Kokapet", editionFormats = setOf("DOLBY CINEMA 2D", "2D")),
         Theatre("B", "PVR Nexus Mall", "Kukatpally"),
         Theatre("C", "Cinepolis", "Gachibowli"),
@@ -55,6 +55,9 @@ internal class FakeBackend : CreateBackend {
     var nowShowing: List<Movie> = listOf(MOVIE)
     var failListings = false
     var failCities = false
+    var failTheatres = false
+    var theatresFromSearch = false
+    var logos: Map<String, String> = mapOf("A" to "https://logos/a.png")
     var found: List<Movie> = listOf(MOVIE)
     var searches = 0
 
@@ -64,8 +67,8 @@ internal class FakeBackend : CreateBackend {
     override suspend fun movieDetails(city: City, eventCode: String) = MovieDetails(null, LocalDate.of(2025, 12, 12))
     override suspend fun editions(city: City, eventCode: String) = listOf(Edition("ET00100", "2D", "Telugu"), Edition("ET00101", "2D", "Hindi"))
     override suspend fun cities(): List<City> { if (failCities) throw TransientBmsException("down"); return listOf(CITY, City("Mumbai", "mumbai", "MUMBAI")) }
-    override suspend fun venueLogos(city: City, eventCode: String) = mapOf("A" to "https://logos/a.png")
-    override suspend fun theatres(city: City) = TheatreList(theatres, false)
+    override suspend fun venueLogos(city: City, eventCode: String) = logos
+    override suspend fun theatres(city: City): TheatreList { if (failTheatres) throw TransientBmsException("down"); return TheatreList(theatres, theatresFromSearch) }
     override suspend fun setDefaultCity(city: City) { savedCity = city }
     override suspend fun theatreFormats(theatre: Theatre): Set<String> {
         if (theatre.code in failFormatsFor) throw TransientBmsException("down")
@@ -241,6 +244,36 @@ class CreateViewModelTest {
         assertEquals(setOf("A", "B"), dolby.venueCodes)
         assertEquals(3, s.draft.theatres.size)
         assertEquals(setOf("DOLBY CINEMA", "LASER"), s.formatChips.map { it.label }.toSet())
+    }
+
+    @Test fun formatGoneFallsBackToAny() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend()
+        val vm = vm(b)
+        vm.toggleTheatre("A"); vm.toggleTheatre("C")
+        vm.selectFormat("IMAX")
+        assertEquals("IMAX", vm.draft.format)
+        vm.toggleTheatre("C")   // the only theatre offering IMAX is gone
+        assertNull(vm.draft.format)
+        assertEquals(setOf("DOLBY CINEMA", "LASER"), vm.state.value.formatChips.map { it.label }.toSet())
+    }
+
+    @Test fun retryTheatresReloadsAfterAFailure() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { failTheatres = true }
+        val vm = vm(b)
+        assertTrue(vm.state.value.theatresFailed)
+        b.failTheatres = false
+        vm.retryTheatres()
+        assertFalse(vm.state.value.theatresFailed)
+        assertEquals(3, vm.state.value.theatres.size)
+    }
+
+    @Test fun dateChipLabelIsOneLine() {
+        val release = LocalDate.of(2025, 12, 12)
+        assertEquals("Sat 13 · Weekend", dateChipLabel(SAT, release))
+        assertEquals("Fri 12 · Opening day", dateChipLabel(TODAY, release))
+        assertEquals("Thu 11 · Premiere", dateChipLabel(LocalDate.of(2025, 12, 11), release))
+        assertEquals("Mon 15", dateChipLabel(LocalDate.of(2025, 12, 15), release))
+        assertEquals("Sat 13", dateChipLabel(SAT, null))
     }
 
     @Test fun listedBadgeFromSelectedDates() = runTest(UnconfinedTestDispatcher()) {

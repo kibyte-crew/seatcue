@@ -75,6 +75,12 @@ fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modif
     ) { Text(label, color = t.onPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
 }
 
+/** Step 2's crumbs: the movie and its languages only (design 5.7). */
+internal fun movieCrumbs(d: Draft): List<String> = buildList {
+    if (d.hasMovie) add(d.title)
+    if (d.languages.isNotEmpty()) add(d.languages.sorted().joinToString("/"))
+}
+
 /** What the user has chosen so far, as short labels for the strip under the progress bar. */
 internal fun summaryChips(d: Draft): List<String> = buildList {
     if (d.hasMovie) add(d.title)

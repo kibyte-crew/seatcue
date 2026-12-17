@@ -1,5 +1,5 @@
 #!/bin/bash
-# Create flow through screen 1 (Tasks 6-8 extend it). Stops long before Review's "Start watching"; never saves an alert.
+# Create flow through screen 2 (Tasks 7-8 extend it). Stops long before Review's "Start watching"; never saves an alert.
 # Run via: android/e2e/run.sh create
 set -e
 H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
@@ -17,3 +17,17 @@ H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
 "$A" tapid city-chip; sleep 2.5
 "$A" shot 05-city-sheet
 "$A" back; sleep 1
+# Screen 2: theatres & dates
+"$A" tapid next; sleep 2.5
+"$A" shot 06-theatres-empty@create2-theatres
+"$A" tapid theatre-search; sleep 1.5
+"$A" shot 07-theatre-dropdown
+"$A" type "allu"; sleep 1.5
+"$A" shot 08-theatre-filtered
+"$A" tapid theatre-option; sleep 2.5
+"$A" shot 09-theatre-chosen
+"$A" tapt "Dolby Cinema"; sleep 1
+"$A" tapt "Weekend"; sleep 1
+"$A" swipe 700 2000 700 1000 400; sleep 1
+"$A" tapt "Evening"; sleep 1
+"$A" shot 02-theatres@create2-theatres

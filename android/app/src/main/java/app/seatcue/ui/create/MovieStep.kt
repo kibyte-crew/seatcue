@@ -214,7 +214,7 @@ private val TypedRowHeight = 46.dp
  */
 @OptIn(FlowPreview::class)
 @Composable
-private fun rememberDropdownMaxHeight(reserve: Dp): Dp {
+internal fun rememberDropdownMaxHeight(reserve: Dp): Dp {
     val density = LocalDensity.current
     val ime = WindowInsets.ime
     var imePx by remember { mutableIntStateOf(0) }
@@ -225,8 +225,8 @@ private fun rememberDropdownMaxHeight(reserve: Dp): Dp {
     return with(density) { (windowH - imePx - top).toDp() - reserve - 12.dp }.coerceIn(96.dp, 336.dp)
 }
 
-/** Window-y of the search field's bottom edge, written by [MovieStep] when the field is placed. */
-private val LocalDropdownTop = staticCompositionLocalOf { mutableIntStateOf(0) }
+/** Window-y of the search field's bottom edge, written by the step (movie, theatres) when the field is placed. */
+internal val LocalDropdownTop = staticCompositionLocalOf { mutableIntStateOf(0) }
 
 @Composable
 private fun MovieRow(m: Movie, state: CreateState, vm: CreateViewModel, selected: Boolean, onClick: () -> Unit) {

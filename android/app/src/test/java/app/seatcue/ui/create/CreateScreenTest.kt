@@ -9,6 +9,8 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import app.seatcue.core.bms.Theatre
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -172,6 +174,106 @@ class CreateScreenTest {
         assertEquals(null, vm.state.value.draft.movie)
     }
 
+    // ---- Step 2: theatres & dates ----
+
+    private fun toStep2(b: FakeBackend): CreateViewModel {
+        val vm = setScreen(b)
+        click("poster-ET00100"); click("next")
+        compose.onNodeWithTag("step-title").assertTextEquals("Theatres & dates")
+        return vm
+    }
+    private fun theatreSearch() = compose.onNode(hasSetTextAction())
+    private fun pickTheatre(query: String) {
+        theatreSearch().performClick(); compose.waitForIdle()
+        theatreSearch().performTextInput(query); compose.waitForIdle()
+        // The test screen is tiny: the pinned Next sits over the option, so click through semantics.
+        compose.onAllNodesWithTag("theatre-option")[0].performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
+    }
+    private fun lineCount(inTag: String, text: String): Int {
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag(inTag)), useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        return results.single().lineCount
+    }
+    private val manyTheatres = (1..30).map { Theatre("T$it", if (it == 7) "ALLU Cinemas: Kokapet" else "Theatre $it", "Area $it") }
+
+    @Test fun noEndlessListBeforeSearch() {
+        toStep2(FakeBackend().apply { theatres = manyTheatres })
+        compose.onAllNodesWithTag("theatre-option").assertCountEquals(0)
+        compose.onAllNodesWithTag("theatre-row").assertCountEquals(0)
+        compose.onNodeWithText("Theatre 3").assertDoesNotExist()
+    }
+
+    @Test fun dropdownFiltersAllTheatres() {
+        toStep2(FakeBackend().apply { theatres = manyTheatres })
+        theatreSearch().performClick(); compose.waitForIdle()
+        theatreSearch().performTextInput("allu"); compose.waitForIdle()
+        compose.onAllNodesWithTag("theatre-option").assertCountEquals(1)
+        compose.onNodeWithText("ALLU Cinemas: Kokapet").assertExists()
+        compose.onAllNodes(hasTestTag("theatre-option") and hasAnyDescendant(hasTestTag("theatre-logo")), useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test fun pickedTheatreShowsFormatsLine() {
+        val b = FakeBackend().apply { screenFormats["A"] = setOf("LASER 4K ATMOS", "DOLBY CINEMA") }
+        toStep2(b)
+        pickTheatre("allu")
+        compose.onAllNodesWithTag("theatre-option").assertCountEquals(0)
+        compose.onNodeWithText("DOLBY CINEMA · LASER 4K ATMOS").assertExists()
+        compose.onNodeWithTag("theatre-row").assertIsSelected()
+    }
+
+    @Test fun untickRemovesTheTheatre() {
+        val vm = toStep2(FakeBackend())
+        pickTheatre("allu")
+        assertEquals(1, vm.state.value.draft.theatres.size)
+        compose.onNodeWithTag("theatre-row").performClick(); compose.waitForIdle()
+        assertEquals(0, vm.state.value.draft.theatres.size)
+        compose.onAllNodesWithTag("theatre-row").assertCountEquals(0)
+    }
+
+    @Test fun longTheatreNameEllipsizes() {
+        val name = "Asian Lakshmikala Cinepride: Moosapet"
+        val b = FakeBackend().apply { theatres = listOf(Theatre("L", name, "A very long address line that goes on and on, Moosapet, Hyderabad, Telangana 500018")) }
+        toStep2(b)
+        theatreSearch().performClick(); compose.waitForIdle()
+        compose.onNodeWithText(name).assertExists()
+        assertEquals(1, lineCount("theatre-option", name))
+        assertEquals(1, lineCount("theatre-option", "A very long address line that goes on and on, Moosapet, Hyderabad, Telangana 500018"))
+    }
+
+    @Test fun searchFallbackTheatresUseDefaultLogo() {
+        val b = FakeBackend().apply { theatresFromSearch = true; logos = emptyMap(); screenFormats["A"] = emptySet() }
+        val vm = toStep2(b)
+        assertEquals(app.seatcue.core.bms.DEFAULT_VENUE_LOGO, vm.state.value.logoFor("A"))
+        pickTheatre("allu")
+        compose.onAllNodes(hasTestTag("theatre-row") and hasAnyDescendant(hasTestTag("theatre-logo")), useUnmergedTree = true).assertCountEquals(1)
+        compose.onNodeWithText("Looking up formats…").assertDoesNotExist()
+    }
+
+    @Test fun weekendDateChipOneLine() {
+        toStep2(FakeBackend())
+        compose.onNodeWithText("Sat 13 · Weekend").performScrollTo()
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Sat 13 · Weekend", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        assertEquals(1, results.single().lineCount)
+    }
+
+    @Test fun theatresFailureShowsRetry() {
+        val b = FakeBackend().apply { failTheatres = true }
+        toStep2(b)
+        compose.onNodeWithText("Couldn't load theatres").assertExists()
+        b.failTheatres = false
+        click("theatres-retry")
+        compose.onNodeWithText("Couldn't load theatres").assertDoesNotExist()
+        theatreSearch().performClick(); compose.waitForIdle()
+        compose.onAllNodesWithTag("theatre-option").assertCountEquals(3)
+    }
+
+    @Test fun crumbsShowOnlyTheMovie() {
+        toStep2(FakeBackend())
+        compose.onNodeWithText("Monsoon Static").assertExists()
+    }
+
     @Test fun walksTheStepsAndSaves() {
         val backend = FakeBackend()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -185,9 +287,9 @@ class CreateScreenTest {
         compose.onNodeWithTag("step-title").assertTextEquals("Pick a movie")
         click("poster-ET00100")
         click("next")
-        compose.onNodeWithTag("step-title").assertTextEquals("Theatres, format & dates")
-        clickText("ALLU Cinemas: Kokapet")
-        clickText("Sat 13")
+        compose.onNodeWithTag("step-title").assertTextEquals("Theatres & dates")
+        pickTheatre("allu")
+        clickText("Sat 13 · Weekend")
         click("next"); click("next"); click("next")
         compose.onNodeWithTag("step-title").assertTextEquals("Review")
         compose.onNodeWithTag("review-sentence").assertTextEquals("Alert me when 2 seats open for Monsoon Static at ALLU Cinemas: Kokapet, Sat 13 Dec.")

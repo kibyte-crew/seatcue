@@ -58,7 +58,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.delay
 
 private val STEP_TITLES = mapOf(
-    Step.MOVIE to "Pick a movie", Step.THEATRES to "Theatres, format & dates", Step.SHOW to "Which show?", Step.SEATS to "Seats", Step.REVIEW to "Review",
+    Step.MOVIE to "Pick a movie", Step.THEATRES to "Theatres & dates", Step.SHOW to "Which show?", Step.SEATS to "Seats", Step.REVIEW to "Review",
 )
 
 /** Holds the ViewModel; [CreateContent] is the screen. [onDone] runs after the save's light sweep, [onExit] when Back leaves the first step. */
@@ -107,13 +107,13 @@ fun CreateContent(
                     step = minOf(step.ordinal + 1, 4), title = STEP_TITLES.getValue(step),
                     subtitle = if (review) "Read it back once" else "Step ${step.ordinal + 1} of 4",
                     backLabel = if (step == Step.MOVIE) "✕" else "‹ Back", onBack = { if (!vm.back()) onExit() },
-                    crumbs = if (step == Step.MOVIE) emptyList() else summaryChips(state.draft),
+                    crumbs = when (step) { Step.MOVIE -> emptyList(); Step.THEATRES -> movieCrumbs(state.draft); else -> summaryChips(state.draft) },
                     ctaText = if (review) (if (state.saving) "Saving…" else "Start watching") else "Next",
                     ctaEnabled = if (review) !state.saving && !state.saved && state.draft.toSpec() != null else vm.canAdvance,
                     onCta = { if (review) vm.save() else vm.next() }, ctaTag = if (review) "start-watching" else "next",
                     topEnd = if (step == Step.MOVIE) ({ CityChip(state.draft.city?.name) { picking.value = true; vm.loadCities() } }) else null,
                 ) {
-                    Column(Modifier.testTag("step-${step.name.lowercase()}").then(if (step == Step.MOVIE) Modifier else Modifier.padding(horizontal = 16.dp))) {
+                    Column(Modifier.testTag("step-${step.name.lowercase()}").then(if (step == Step.MOVIE || step == Step.THEATRES) Modifier else Modifier.padding(horizontal = 16.dp))) {
                         when (step) {
                             Step.MOVIE -> MovieStep(state, vm)
                             Step.THEATRES -> TheatresStep(state, vm, today)

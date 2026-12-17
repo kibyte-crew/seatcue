@@ -225,6 +225,12 @@ private val ISO = DateTimeFormatter.BASIC_ISO_DATE
 /** The next 14 days from [today], the chips of the dates row. */
 fun dateOptions(today: LocalDate): List<LocalDate> = (0 until 14).map { today.plusDays(it.toLong()) }
 
+private val DATE_CHIP_DAY = DateTimeFormatter.ofPattern("EEE d", java.util.Locale.ENGLISH)
+
+/** One-line date chip text: "Thu 17", or "Sat 19 · Weekend" / "Fri 18 · Opening day" / "Thu 17 · Premiere" when [dateLabel] has a tag. */
+fun dateChipLabel(date: LocalDate, releaseDate: LocalDate?): String =
+    date.format(DATE_CHIP_DAY).let { day -> dateLabel(date, releaseDate)?.let { "$day · $it" } ?: day }
+
 class CreateViewModel(
     private val backend: CreateBackend,
     private val scope: CoroutineScope,
@@ -270,6 +276,13 @@ class CreateViewModel(
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             _state.update { it.copy(theatresFailed = true, theatresLoading = false) }
         }
+    }
+
+    /** Reloads the city's theatre list after a failure. */
+    fun retryTheatres() {
+        val city = _state.value.draft.city ?: return
+        _state.update { it.copy(theatresLoading = true, theatresFailed = false) }
+        scope.launch { loadTheatres(city) }
     }
 
     /** Whenever the fixed show changes or goes away, seat ids picked on the old show's map and its layout go with it. */
