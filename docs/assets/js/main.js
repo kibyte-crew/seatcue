@@ -7,6 +7,7 @@ import { addTask } from './ticker.js';
 import { onScrollFrame, ease } from './scroll.js';
 import { initStory } from './story.js';
 import { initStages } from './stages.js';
+import { initDiagram } from './privacy.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -170,4 +171,4 @@ function initFeatureLive() {
   $$('.fcard').forEach(c => io.observe(c));
 }
 
-initNav(); initSkip(); initToggles(); initReveal(); initCursorLight(); initNumbers(); initSpotlight(); initCopy(); initHouseLights(); initFeatureLive(); initStory(); initStages();
+initNav(); initSkip(); initToggles(); initReveal(); initCursorLight(); initNumbers(); initSpotlight(); initCopy(); initHouseLights(); initFeatureLive(); initStory(); initStages(); initDiagram();

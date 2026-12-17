@@ -88,7 +88,7 @@ export function initStory() {
     let fit = false;
     for (let f = H >= 700 ? 0.54 : 0.46; f >= 0.34; f -= 0.02) {
       const phoneH = f * H;
-      p.phone.style.setProperty('--k', (phoneH / 514).toFixed(4));
+      p.phone.style.setProperty('--k', (phoneH / 823).toFixed(4));
       const capH = S - 10 - phoneH - 14 - p.rail.offsetHeight - 14 - 14;
       caps.style.height = capH + 'px';
       if (chapters.every(c => c.querySelector('.chapter__text').scrollHeight <= capH)) { fit = true; break; }

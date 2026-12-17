@@ -10,8 +10,11 @@ const TAU = Math.PI * 2;
 const MARGIN = 32;      // seats / lens / toast stay this far from clear zones (brief: 30)
 const FADE = 80;        // seats dissolve over this distance beyond the margin
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const LOGOS = { 'Dolby Cinema': ['fmt-dolby-cinema', '0 0 538.66 200'], IMAX: ['fmt-imax', '0 0 1055.67 200'], '4DX': ['fmt-4dx', '0 0 497.51 200'] };
 const FORMATS = ['Dolby Cinema', 'IMAX', '4DX'];
-const SLOTS = [['Sat 7:30 PM', 'Sat 19 Dec · 7:30 PM'], ['Sun 9:45 PM', 'Sun 20 Dec · 9:45 PM'], ['Sat 10:15 PM', 'Sat 19 Dec · 10:15 PM']];
+// [toast text, ticket time, ticket date, ticket tag]. Tags follow the app's startsInLabel: "in N h" under 24 h, none beyond.
+// The phone's clock reads 5:28 PM, so a 7:30 PM show is "in 2 h".
+const SLOTS = [['Sat 7:30 PM', '7:30 PM', 'Sat 19 Dec', 'in 2 h'], ['Sun 9:45 PM', '9:45 PM', 'Sun 20 Dec', ''], ['Sat 10:15 PM', '10:15 PM', 'Sat 19 Dec', 'in 4 h']];
 
 const hero = document.querySelector('.hero');
 if (hero) init(hero);
@@ -265,12 +268,13 @@ function init(hero) {
   function hideToast() { toast.classList.remove('is-on'); }
   function setPhone(b) {
     if (!phone) return;
-    const q = (s) => phone.querySelector(s);
-    const f = q('.hp-film'), w = q('.hp-when'), s = q('.hp-seats'), n = q('.hp-count');
-    if (f) f.textContent = 'Monsoon Static · ' + b.fmt;
-    if (w) w.textContent = b.when + ' · ALLU Kokapet';
-    if (s) s.innerHTML = `<span>${b.la}</span><span>${b.lb}</span>`;
-    if (n) n.textContent = '2';
+    const q = (sel) => phone.querySelector(sel);
+    const set = (sel, text) => { const el = q(sel); if (el) el.textContent = text; };
+    set('.hp-ttime', b.slot[1]); set('.hp-tdate', b.slot[2]); set('.hp-tag', b.slot[3]);
+    const seats = q('.hp-seats'); if (seats) seats.innerHTML = `<span>${b.la}</span><span>${b.lb}</span>`;
+    set('.hp-count', '2');
+    const logo = LOGOS[b.fmt], svg = q('.hp-fmt svg');   // the format badge shows the logo only (FormatBadge: chipText is empty for these)
+    if (logo && svg) { svg.setAttribute('viewBox', logo[1]); svg.firstElementChild.setAttribute('href', `assets/brand/format-logos.svg#${logo[0]}`); }
   }
   const narrow = () => W < 520;
   const toastHtml = (la, lb, fmt, time) => `<i></i><b>${la} · ${lb}</b> just opened<span> · ${fmt}${narrow() ? '' : ' · ' + time}</span>`;
@@ -332,7 +336,7 @@ function init(hero) {
       const ext = { l: 1.15 * ri + 5, r: 1.44 * ri + 5, t: 1.15 * ri + 5, b: 1.44 * ri + 5 };
       const tp = pass === 2 ? nearestFree(cx, cy, bw, bh, { l: 20, r: 20, t: 20, b: 20 }) : (placeBox(cx, cy, bw, bh, ext, beatNo) || (pass ? nearestFree(cx, cy, bw, bh, ext) : null));
       if (!tp) { dbg.toast++; continue; }
-      return { a: i, b: i + 1, la: room.label(i), lb: room.label(i + 1), cx, cy, rmax, ri, lr: 2.3 * sww, fmt, time: slot[0], when: slot[1], tx: tp[0], ty: tp[1], bw, bh, matchT: 0, settleT: 0, sww, noLens: pass === 2 };
+      return { a: i, b: i + 1, la: room.label(i), lb: room.label(i + 1), cx, cy, rmax, ri, lr: 2.3 * sww, fmt, time: slot[0], slot, tx: tp[0], ty: tp[1], bw, bh, matchT: 0, settleT: 0, sww, noLens: pass === 2 };
     }
     return null;
   }

@@ -6,6 +6,7 @@ Fonts used by this site, all licensed under the SIL Open Font License, Version 1
   Geist                 Copyright the Geist Project Authors (Vercel)
   Geist Mono            Copyright the Geist Project Authors (Vercel)
   Manrope               Copyright the Manrope Project Authors
+  Inter                 Copyright the Inter Project Authors (https://github.com/rsms/inter)
 
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 

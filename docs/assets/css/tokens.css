@@ -185,3 +185,27 @@
   --hero-toast-border: rgba(159, 227, 207, .3);
   --hero-toast-dot: #9FE3CF;
 }
+
+/* app screen tokens (site.css phone screens, feature cards). The app's own glow, soft text and failure colours. */
+@font-face { font-family: "Inter"; src: url("../fonts/inter-wght.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+.app-theme {
+  --app-glow-a: #5EEAD4;
+  --app-glow-b: #A78BFA;
+  --app-soft: #CFE0DA;
+  --app-failure: #FF9A9A;
+  --app-scrim: #0A0F0E;
+}
+:root {
+  --tile-borealis: #0A0F0E;
+  --tile-borealis-a: rgba(94, 234, 212, .45);
+  --tile-borealis-b: rgba(167, 139, 250, .4);
+  --tile-frost: #E9ECF0;
+  --tile-frost-a: #B4C8E4;
+  --tile-frost-b: #E8DAC6;
+  --tile-frost-ink: #0F1115;
+  --tile-my-a: #4F378B;
+  --tile-my-b: #D0BCFF;
+  --tile-borealis-ink: #E6EEEB;
+  --tile-my-ink: #FFFFFF;
+  --app-sheen: #FFFFFF;
+}

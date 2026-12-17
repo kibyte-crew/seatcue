@@ -35,8 +35,11 @@
   <link rel="stylesheet" href="assets/css/tokens.css">
   <link rel="stylesheet" href="assets/css/site.css">
   <link rel="stylesheet" href="assets/css/hero.css">
+  <link rel="stylesheet" href="assets/css/screens.css" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="assets/css/screens.css"></noscript>
 
   <script type="module" src="assets/js/main.js"></script>
+  <script type="module" src="assets/js/bg.js"></script>
   <script type="module" src="assets/js/hero.js"></script>
   <script type="module" src="assets/js/finale.js"></script>
 </head>
@@ -95,21 +98,37 @@
         <div class="hp-body">
           <span class="hp-cam"></span>
           <div class="hp-screen">
+            <!-- Lock screen: the app's ongoing notification (service/OngoingNotification.kt: "Watching 2 alerts" / "Last check HH:mm") -->
             <div class="hp-lock">
-              <div class="hp-time">7:28</div>
+              <div class="hp-time">5:28</div>
               <div class="hp-date">Saturday, 19 December</div>
               <div class="hp-notif">
-                <svg class="mark" viewBox="0 0 100 100"><use href="#mark-small"/></svg>
-                <span><b>SeatCue</b> · Watching 2 alerts</span>
+                <div class="hp-nhead"><svg viewBox="0 0 100 100"><use href="#mark-small"/></svg><span>SeatCue</span></div>
+                <div class="hp-ntitle">Watching 2 alerts</div>
+                <div class="hp-ntext">Last check 17:26</div>
               </div>
             </div>
+            <!-- Alarm: mirrors alert/AlarmActivity.kt (AlarmScreen) -->
             <div class="hp-alarm">
               <div class="hp-wash"></div>
-              <div class="hp-ring"><i></i><i></i><span class="hp-count">2</span></div>
-              <div class="hp-film">Monsoon Static · Dolby Cinema</div>
-              <div class="hp-when">Sat 19 Dec · 7:30 PM · ALLU Kokapet</div>
+              <span class="hp-status">5:28</span>
+              <div class="hp-ring"><span class="hp-count">2</span></div>
+              <div class="hp-title">Seats are open</div>
+              <div class="hp-movie">Monsoon Static</div>
+              <div class="hp-ticket">
+                <div class="hp-stub"><b class="hp-ttime">7:30 PM</b><span class="hp-tdate">Sat 19 Dec</span><i class="hp-tag">in 2 h</i></div>
+                <div class="hp-perf"></div>
+                <div class="hp-tright">
+                  <span class="hp-venue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><path d="M12 7a3 3 0 1 0 0 6a3 3 0 1 0 0-6z"/></svg><span>ALLU Kokapet</span></span>
+                  <span class="hp-screenname">Screen 1</span>
+                  <span class="hp-fmt"><svg viewBox="0 0 538.66 200"><use href="assets/brand/format-logos.svg#fmt-dolby-cinema"/></svg></span>
+                </div>
+              </div>
               <div class="hp-seats"><span>G10</span><span>G11</span></div>
-              <div class="hp-slide"><b></b><span>Slide to open</span></div>
+              <div class="hp-bottom">
+                <div class="hp-slide"><b>›</b><span>Slide to open</span></div>
+                <div class="hp-dismiss">Dismiss · stop ringing</div>
+              </div>
             </div>
           </div>
         </div>
@@ -141,72 +160,69 @@
         <ol class="story__chapters">
         <li class="chapter" data-chapter="1">
           <div class="chapter__text"><p class="chapter__n">01</p><h3>Pick the movie</h3><p>Choose the film and the language you want to watch it in.</p></div>
-          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--movie"><div class="sb"><span>9:41</span><span></span></div>
-<div class="top"><span>Cancel</span><span class="city">Hyderabad</span></div>
-<div class="steps"><div class="on"></div><div></div><div></div><div></div></div>
-<div class="h">Pick a movie</div><div class="sub">Step 1 of 4</div>
-<div class="sec">NOW SHOWING</div>
-<div class="posters"><div class="pst p1 psel"><span>Monsoon Static</span></div><div class="pst p2"><span>The Last Signal</span></div><div class="pst p3"><span>Glass Harbor</span></div><div class="pst p4"><span>Night Ferry</span></div></div>
-<div class="sec">LANGUAGE</div>
-<div class="chips"><div class="chip on">English</div><div class="chip">Hindi</div><div class="chip">Telugu</div><div class="chip">Tamil</div></div>
-<div class="cta">Next</div></div></div></div>
+          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--movie"><div class="a-top"><span class="a-back">✕</span><span class="a-city">Hyderabad<i class="a-caret"></i></span></div><div class="a-steps"><i class="on"></i><i class=""></i><i class=""></i><i class=""></i></div><h4 class="a-title">Pick a movie</h4><p class="a-sub">Step 1 of 4</p>
+<div class="a-body"><div class="a-scroll">
+<div class="a-search"><svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7.6" cy="7.6" r="6.1"/><path d="M12.2 12.2l4.2 4.2"/></svg><span>Search movies</span></div>
+<p class="a-sec">Now showing</p>
+<div class="a-row"><span class="a-tile sel" style="--poster:var(--poster-1)"><b>Monsoon Static</b></span><span class="a-tile" style="--poster:var(--poster-2)"><b>The Last Signal</b></span><span class="a-tile" style="--poster:var(--poster-3)"><b>Glass Harbor</b></span></div>
+<p class="a-sec">Coming soon</p>
+<div class="a-row"><span class="a-tile a-tile--s" style="--poster:var(--poster-4)"><b>Night Ferry</b></span><span class="a-tile a-tile--s" style="--poster:var(--poster-2)"><b>Paper Moons</b></span><span class="a-tile a-tile--s" style="--poster:var(--poster-3)"><b>Saltwater</b></span></div>
+<p class="a-sec">Language</p>
+<div class="a-chips"><span class="a-chip on ">Any</span><span class="a-chip ">Hindi</span><span class="a-chip ">English</span><span class="a-chip ">Telugu</span></div>
+</div></div><div class="a-orb a-orb--on"><svg class="a-orb__ring" viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" class="trk"/><circle cx="28" cy="28" r="26" class="prg" stroke-dasharray="40.8 163.4" transform="rotate(-90 28 28)"/></svg><span class="a-orb__disc"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h16M11 3l7 7-7 7"/></svg></span></div></div></div></div>
         </li>
         <li class="chapter" data-chapter="2">
           <div class="chapter__text"><p class="chapter__n">02</p><h3>Choose where, how and when</h3><p>Tick your theatres. SeatCue builds the format chips from what those screens actually offer, then you pick Premiere, Opening day or the Weekend, and a time of day.</p></div>
-          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--where"><div class="sb"><span>9:41</span><span></span></div>
-<div class="top"><span>‹ Back</span></div>
-<div class="steps"><div class="on"></div><div class="on"></div><div></div><div></div></div>
-<div class="h">Where, how, when</div><div class="sub">Step 2 of 4</div>
-<div class="sec">THEATRES</div>
-<div class="list">
-<div class="li"><div class="ck on">✓</div><div>ALLU Kokapet</div></div>
-<div class="li"><div class="ck on">✓</div><div>PVR Nexus</div></div>
-<div class="li"><div class="ck"></div><div>Cinepolis Lake Mall<small class="warn">Never listed Dolby Cinema</small></div></div>
-</div>
-<div class="sec">FORMAT</div>
-<div class="chips"><div class="chip on">Dolby Cinema</div><div class="chip">IMAX</div><div class="chip">4DX</div></div>
-<div class="sec">DATE</div>
-<div class="chips"><div class="chip">Premiere</div><div class="chip">Opening day</div><div class="chip on">Weekend</div></div>
-<div class="sec">TIME OF DAY</div>
-<div class="chips"><div class="chip">Any</div><div class="chip">Morning</div><div class="chip">Afternoon</div><div class="chip on">Evening</div><div class="chip">Night</div><div class="chip">Custom</div></div>
-<div class="cta">Next</div></div></div></div>
+          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--where"><div class="a-top"><span class="a-back">‹ Back</span></div><div class="a-steps"><i class="on"></i><i class="on"></i><i class=""></i><i class=""></i></div><h4 class="a-title">Theatres &amp; dates</h4><p class="a-sub">Step 2 of 4</p><div class="a-crumbs"><span>Monsoon Static</span></div>
+<div class="a-body"><div class="a-scroll">
+<div class="a-search"><svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="7.6" cy="7.6" r="6.1"/><path d="M12.2 12.2l4.2 4.2"/></svg><span>Search theatres (e.g. "allu", "pvr")</span></div>
+<div class="a-check"><span class="a-box">✓</span><span class="a-logo">AL</span><span class="a-check__t"><b>ALLU Cinemas: Kokapet</b><small>Lists Dolby Cinema ✓</small></span></div>
+<div class="a-check"><span class="a-box">✓</span><span class="a-logo">PV</span><span class="a-check__t"><b>PVR: Nexus, Kukatpally</b><small>Lists Dolby Cinema ✓</small></span></div>
+<p class="a-sec">Format</p>
+<div class="a-chips"><span class="a-chip ">Any</span><span class="a-chip on logo"><svg class="a-fmt" viewBox="0 0 538.66 200" width="61.9" height="23" aria-hidden="true"><use href="assets/brand/format-logos.svg#fmt-dolby-cinema"/></svg></span><span class="a-chip logo"><svg class="a-fmt" viewBox="0 0 1055.67 200" width="84.5" height="16" aria-hidden="true"><use href="assets/brand/format-logos.svg#fmt-imax"/></svg></span><span class="a-chip logo"><svg class="a-fmt" viewBox="0 0 497.51 200" width="39.8" height="16" aria-hidden="true"><use href="assets/brand/format-logos.svg#fmt-4dx"/></svg></span></div>
+<p class="a-sec">Dates</p>
+<div class="a-chips"><span class="a-chip ">Thu 17 · Opening day</span><span class="a-chip ">Fri 18</span><span class="a-chip on ">Sat 19 · Weekend</span><span class="a-chip on ">Sun 20 · Weekend</span><span class="a-chip ">Mon 21</span><span class="a-chip ">Tue 22</span><span class="a-chip ">Wed 23</span><span class="a-chip ">More dates</span></div>
+<p class="a-sec">Time window</p>
+<div class="a-chips"><span class="a-chip ">Any</span><span class="a-chip ">Morning</span><span class="a-chip ">Afternoon</span><span class="a-chip on ">Evening</span><span class="a-chip ">Night</span><span class="a-chip ">Custom</span></div>
+</div></div><div class="a-orb a-orb--on"><svg class="a-orb__ring" viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" class="trk"/><circle cx="28" cy="28" r="26" class="prg" stroke-dasharray="81.7 163.4" transform="rotate(-90 28 28)"/></svg><span class="a-orb__disc"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h16M11 3l7 7-7 7"/></svg></span></div></div></div></div>
         </li>
         <li class="chapter" data-chapter="3">
           <div class="chapter__text"><p class="chapter__n">03</p><h3>Say which seats count</h3><p>Pick seats on the real seat map, or set rules: how many, together, centre, a row range, recliners only. Or any seat at all.</p></div>
-          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--seats"><div class="sb"><span>9:41</span><span></span></div>
-<div class="top"><span>‹ Back</span></div>
-<div class="steps"><div class="on"></div><div class="on"></div><div class="on"></div><div></div></div>
-<div class="h">Seats</div><div class="sub">Step 3 of 4 · tap seats or set rules</div>
-<div class="arc"></div><div class="screenlbl">SCREEN</div>
-<div class="map"><div class="srow"><span class="rl">D</span><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk ai"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st ai"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i></div><div class="srow"><span class="rl">E</span><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st ai"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st ai"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st"></i></div><div class="srow"><span class="rl">F</span><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st ai"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st ai"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i></div><div class="srow"><span class="rl">G</span><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st ai"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st want cyc"></i><i class="st want cyc"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk ai"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i></div><div class="srow"><span class="rl">H</span><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st ai"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk cycb"></i><i class="st bk"></i><i class="st"></i><i class="st bk ai"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i></div><div class="srow"><span class="rl">J</span><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk ai"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st ai"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i></div><div class="srow"><span class="rl">K</span><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk ai"></i><i class="st bk cycb2"></i><i class="st bk cycb2"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st ai"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i></div><div class="srow"><span class="rl">L</span><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st ai"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i><i class="st ai"></i><i class="st"></i><i class="st bk"></i><i class="st"></i><i class="st"></i><i class="st bk"></i></div></div>
-<div class="legend"><span><i class="lg-free"></i>free</span><span><i class="lg-bk"></i>booked</span><span><i class="lg-want"></i>wanted</span></div>
-<div class="ctlrow"><span>Seats needed</span><span class="stepper"><span>−</span>2<span>+</span></span></div>
-<div class="ctlrow"><span>Together</span><span class="tog"></span></div>
-<div class="chips" style="padding-top:2px"><div class="chip on">Centre</div><div class="chip">Rows G–K</div><div class="chip">Recliner</div></div>
-<div class="cta">Review</div></div></div></div>
+          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--seats"><div class="a-top"><span class="a-back">‹ Back</span></div><div class="a-steps"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div><h4 class="a-title">Seats</h4><p class="a-sub">Step 4 of 4 · tap seats or drag a block</p><div class="a-crumbs"><span>Monsoon Static</span><span>Dolby Cinema</span><span>ALLU Kokapet</span><span>Sat 19 · 7:30 PM</span></div>
+<div class="a-body"><div class="a-scroll">
+<div class="a-map"><svg class="a-arc" viewBox="0 0 100 18.6" preserveAspectRatio="none" aria-hidden="true"><path class="g1" d="M7.5 16.5A42.5 12.4 0 0 1 92.5 16.5"/><path class="g2" d="M7.5 16.5A42.5 12.4 0 0 1 92.5 16.5"/><path class="g3" d="M7.5 16.5A42.5 12.4 0 0 1 92.5 16.5"/><path d="M7.5 16.5A42.5 12.4 0 0 1 92.5 16.5"/></svg><p class="a-screenlbl">SCREEN</p><p class="m-sec">GOLD</p><div class="m-row"><span class="m-l">H</span><span class="m-s"><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="g"></b><b class="fr"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="bk"></b></span><span class="m-l">H</span></div><div class="m-row"><span class="m-l">G</span><span class="m-s"><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="bk"></b><b class="g"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="fr"></b><b class="bw"></b><b class="bw"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="fr"></b></span><span class="m-l">G</span></div><div class="m-row"><span class="m-l">F</span><span class="m-s"><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="fr"></b><b class="g"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b></span><span class="m-l">F</span></div><div class="m-row"><span class="m-l">E</span><span class="m-s"><b class="fr"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="g"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b></span><span class="m-l">E</span></div><div class="m-row"><span class="m-l">D</span><span class="m-s"><b class="bk"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="g"></b><b class="fr"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b></span><span class="m-l">D</span></div><div class="m-row"><span class="m-l">C</span><span class="m-s"><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="g"></b><b class="bk"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="fr"></b></span><span class="m-l">C</span></div><div class="m-row"><span class="m-l">B</span><span class="m-s"><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="fr"></b><b class="g"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b></span><span class="m-l">B</span></div><p class="m-sec">PLATINUM</p><div class="m-row"><span class="m-l">A</span><span class="m-s"><b class="g"></b><b class="g"></b><b class="g"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="fr"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b><b class="bk"></b></span><span class="m-l">A</span></div></div><div class="a-leg"><span class="lg"><i class="lg-free"></i>free</span><span class="lg"><i class="lg-bk"></i>booked</span><span class="lg"><i class="lg-want"></i>wanted</span><span class="a-clear"><em>2 marked ·</em> <b>Clear</b></span></div>
+<div class="a-ctl"><span>Seats needed</span><span class="a-stepper"><i>−</i><b>2</b><i>+</i></span></div>
+<div class="a-ctl"><span>Together</span><span class="a-sw on"></span></div>
+<div class="a-seg"><span class="on">Area</span><span>Rows</span><span>Category</span></div>
+<div class="a-panel"><span class="a-chip ">Centre</span><span class="a-chip ">Any seat</span></div>
+<div class="a-ctl"><span>Include wheelchair-accessible seats</span><span class="a-sw"></span></div>
+<div class="a-ctl"><span>Don't watch seats, just tell me when shows are listed</span><span class="a-sw"></span></div>
+</div></div><div class="a-orb a-orb--on"><svg class="a-orb__ring" viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" class="trk"/><circle cx="28" cy="28" r="26" class="prg" stroke-dasharray="163.4 163.4" transform="rotate(-90 28 28)"/></svg><span class="a-orb__disc"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h16M11 3l7 7-7 7"/></svg></span></div></div></div></div>
         </li>
         <li class="chapter" data-chapter="4">
           <div class="chapter__text"><p class="chapter__n">04</p><h3>Read it back</h3><p>SeatCue turns your choices into one plain sentence, so you know exactly what it&rsquo;s waiting for.</p></div>
-          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--review"><div class="sb"><span>9:41</span><span></span></div>
-<div class="top"><span>‹ Back</span></div>
-<div class="h" style="padding-top:14px">Review</div><div class="sub">Read it back once</div>
-<div class="sentence">Alert me when <em>2 seats together</em> in the <em>centre</em> open for <em>Monsoon Static</em> in <em>Dolby Cinema</em> at <em>ALLU Kokapet</em> or <em>PVR Nexus</em>, <em>Sat–Sun after 6 PM</em>.</div>
-<div class="kv">
-<div><span>Waiting for shows</span><b>every 5 min</b></div>
-<div><span>Then watching seats</span><b>every 60 s · up to 5 shows</b></div>
-<div><span>Seat alert</span><b>Alarm, rings up to 5 min</b></div>
+          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--review"><div class="a-top"><span class="a-back">‹ Back</span></div><h4 class="a-title a-title--r">Review</h4><p class="a-sub">Read it back once</p>
+<div class="a-body"><div class="a-scroll">
+<div class="a-card"><p class="a-sentence">Alert me when <em>seats G10, G11</em> open for <em>Monsoon Static</em> in <em>Dolby Cinema</em> at <em>ALLU Kokapet</em>, <em>Sat 19 Dec at 7:30 PM</em>.</p></div>
+<div class="a-kvs">
+<div class="a-kv"><span>Right now</span><b class="acc">1 show live</b></div>
+<div class="a-kv"><span>Waiting for shows</span><b>every 5 min</b></div>
+<div class="a-kv"><span>Then watching seats</span><b>every 60 s · up to 5 shows</b></div>
+<div class="a-kv"><span>Seat alert</span><b>Alarm, rings until dismissed</b></div>
+<div class="a-kv"><span>Format alert</span><b>Notification</b></div>
 </div>
-<div class="cta">Start watching</div></div></div></div>
+<p class="a-foot">If BookMyShow is down, the alert is saved and keeps checking</p>
+</div></div><div class="a-orb a-orb--on"><svg class="a-orb__ring" viewBox="0 0 56 56"><circle cx="28" cy="28" r="26" class="trk"/><circle cx="28" cy="28" r="26" class="prg" stroke-dasharray="163.4 163.4" transform="rotate(-90 28 28)"/></svg><span class="a-orb__disc"><svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.4 10.8l5.6 5.2 9.6-11.6"/></svg></span></div></div></div></div>
         </li>
         <li class="chapter" data-chapter="5">
           <div class="chapter__text"><p class="chapter__n">05</p><h3>It rings.</h3><p>The moment a match opens, a full-screen alarm takes over the lock screen, through silent mode and Do Not Disturb, for up to 5 minutes, until you slide to open BookMyShow and book.</p></div>
-          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--alarm alarm"><div class="sb"><span>9:41</span><span></span></div>
-<div class="ring"><i class="pulse"></i><i class="pulse p2"></i><b>2</b></div>
-<div class="abig">Seats are open</div>
-<div class="amid">Monsoon Static · Dolby Cinema<br>Sat 19 Dec · 7:30 PM · ALLU Kokapet</div>
-<div class="aseats"><span>G10</span><span>G11</span></div>
-<div class="slide"><div class="k">›</div>Slide to open</div>
-<div class="snooze">Dismiss · stop ringing</div></div></div></div>
+          <div class="chapter__phone"><div class="phone" aria-hidden="true"><div class="ph app-theme screen--alarm alarm">
+<div class="a-al"><div class="a-ring"><i class="pulse"></i><i class="pulse p2"></i><b>2</b></div>
+<p class="a-al__t">Seats are open</p>
+<p class="a-al__m">Monsoon Static</p>
+<div class="a-ticket"><div class="a-ticket__stub"><b class="tm">7:30 PM</b><span class="dt">Sat 19 Dec</span><em>in 2 h</em></div><i class="a-ticket__perf"></i><div class="a-ticket__r"><span class="v"><svg viewBox="0 0 15 15" width="15" height="15" fill="currentColor"><path d="M7.5 0C4.5 0 2.2 2.3 2.2 5.2c0 3.6 5.3 9.8 5.3 9.8s5.3-6.2 5.3-9.8C12.8 2.3 10.5 0 7.5 0zm0 7.2a2 2 0 110-4 2 2 0 010 4z"/></svg>ALLU Kokapet</span><span class="s">Screen 1</span><span class="f"><svg class="a-fmt" viewBox="0 0 538.66 200" width="35.0" height="13" aria-hidden="true"><use href="assets/brand/format-logos.svg#fmt-dolby-cinema"/></svg></span></div></div>
+<div class="a-seats"><span>G10</span><span>G11</span></div></div>
+<div class="a-al__dock"><div class="a-slide"><span class="k">›</span><span class="l">Slide to open</span></div><p class="a-dismiss">Dismiss · stop ringing</p></div></div></div></div>
         </li>
         </ol>
       </div>
@@ -264,7 +280,7 @@
           <p>A full-screen alarm takes over the lock screen and keeps ringing for up to 5 minutes until you slide to open.</p>
         </article>
         <article class="fcard f-format reveal">
-          <div class="fcard__viz" aria-hidden="true"><span class="fmt">IMAX</span><span class="fmt">Dolby Cinema</span><span class="fmt">4DX</span></div>
+          <div class="fcard__viz app-theme" aria-hidden="true"><span class="a-chip logo fmt"><svg class="a-fmt" viewBox="0 0 538.66 200" width="61.9" height="23" aria-hidden="true"><use href="assets/brand/format-logos.svg#fmt-dolby-cinema"/></svg></span><span class="a-chip logo fmt"><svg class="a-fmt" viewBox="0 0 1055.67 200" width="84.5" height="16" aria-hidden="true"><use href="assets/brand/format-logos.svg#fmt-imax"/></svg></span><span class="a-chip logo fmt"><svg class="a-fmt" viewBox="0 0 497.51 200" width="39.8" height="16" aria-hidden="true"><use href="assets/brand/format-logos.svg#fmt-4dx"/></svg></span></div>
           <h3>Format-aware</h3>
           <p>Format chips come from what your chosen theatres actually offer: IMAX, Dolby Cinema, 4DX.</p>
         </article>
@@ -274,12 +290,12 @@
           <p>Together, centre, rows, recliner: pick on the real map or set rules.</p>
         </article>
         <article class="fcard f-status reveal">
-          <div class="fcard__viz" aria-hidden="true"><span class="pillcycle"><span class="sp s1"><i class="dot"></i>Watching</span><span class="sp s2"><i class="dot"></i>Failing · last good check 12m ago</span><span class="sp s3"><i class="dot"></i>3 alerts · all healthy</span></span></div>
+          <div class="fcard__viz app-theme" aria-hidden="true"><span class="pillcycle"><span class="sp s1"><span class="pill pill--sec">WAITING FOR SHOWS</span><small>Waiting for shows to be listed</small></span><span class="sp s2"><span class="pill pill--sec"><i class="dot"></i>WATCHING</span><small>Watching 3 shows</small></span><span class="sp s3"><span class="pill pill--fail">FAILING</span><small>Last good check 12m ago</small></span><span class="sp s4"><span class="pill pill--match">MATCH FOUND</span><small>Seats G10, G11 open</small></span></span></div>
           <h3>Never fails silently</h3>
           <p>Every alert shows its state, and a failing one says when it last worked.</p>
         </article>
         <article class="fcard f-fresh reveal">
-          <div class="fcard__viz" aria-hidden="true"><span class="fresh">Re-checked just now: G10, G11 still free · <s>H12</s> was taken 30s ago</span></div>
+          <div class="fcard__viz app-theme" aria-hidden="true"><span class="fresh">Re-checked just now: G10, G11 still free · <s>H12</s> was taken 30s ago</span></div>
           <h3>Fresh, not stale</h3>
           <p>The match screen re-checks before you tap.</p>
         </article>
@@ -289,8 +305,8 @@
           <p>When nothing is being watched, nothing runs.</p>
         </article>
         <article class="fcard f-theme reveal">
-          <div class="fcard__viz" aria-hidden="true"><span class="flip"><span class="fc fc--dark"><b>Borealis</b><i></i><i></i></span><span class="fc fc--light"><b>Frost</b><i></i><i></i></span></span></div>
-          <h3>Borealis &amp; Frost themes</h3>
+          <div class="fcard__viz tiles" aria-hidden="true"><span class="tile tile--b"><b>Borealis</b></span><span class="tile tile--f"><b>Frost</b></span><span class="tile tile--m"><b>Material You</b></span></div>
+          <h3>Borealis, Frost &amp; Material You</h3>
           <p>Dark or light, following your system setting.</p>
         </article>
       </div>
@@ -300,18 +316,21 @@
       <p class="eyebrow reveal">Privacy</p>
       <h2 id="privacy-title" class="reveal">Your phone <em>is the server.</em></h2>
       <p class="lead reveal">There&rsquo;s no SeatCue cloud to sign up for, leak or shut down. The app talks to BookMyShow directly, from your phone.</p>
-      <div class="diagram reveal" role="img" aria-label="Diagram: your phone sends checks straight to BookMyShow. A SeatCue server would sit between them, but it doesn&rsquo;t exist.">
-        <div class="dg__node dg__phone"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><use href="#mark-small"/></svg><span>Your phone</span></div>
-        <i class="dg__cut" aria-hidden="true"></i>
-        <div class="dg__ghost"><i class="dg__gbox"></i><div class="dg__art"><svg class="dg__rack" viewBox="0 0 72 78" fill="none" stroke-linecap="round" aria-hidden="true"><defs><linearGradient id="rackg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ink)" stop-opacity=".16"/><stop offset="1" stop-color="var(--ink)" stop-opacity="0"/></linearGradient></defs><g fill="url(#rackg)" stroke="var(--muted)" stroke-opacity=".75" stroke-width="1.6" stroke-dasharray="3 3"><rect x="3" y="3" width="66" height="21" rx="7"/><rect x="3" y="28" width="66" height="21" rx="7"/><rect x="3" y="53" width="66" height="21" rx="7"/></g><g stroke="var(--muted)" stroke-width="1.6"><circle cx="15" cy="13.5" r="2.5"/><circle cx="15" cy="38.5" r="2.5" stroke="var(--amber)" stroke-opacity=".7"/><circle cx="15" cy="63.5" r="2.5"/><path d="M28 13.5h26M28 38.5h26M28 63.5h26" opacity=".5"/></g></svg><svg class="dg__strike" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="3" y1="97" x2="97" y2="3" vector-effect="non-scaling-stroke"/></svg></div><span class="dg__lbl">SeatCue server</span><small>doesn&rsquo;t exist</small></div>
-        <i class="dg__cut" aria-hidden="true"></i>
-        <div class="dg__node dg__bms"><span>BookMyShow</span></div>
-        <div class="dg__lane" aria-hidden="true"><div class="dg__track"><span class="packet"></span><span class="packet pk2"></span><span class="packet pk3"></span><span class="packet back"></span></div><span class="dg__direct">direct, from your phone</span></div>
+      <div class="dgm reveal" id="dgm" role="img" aria-label="Diagram: your phone sends its checks straight to BookMyShow, and BookMyShow answers straight back. A SeatCue server would sit in between, but it doesn&rsquo;t exist.">
+        <div class="dgm__grid" aria-hidden="true">
+          <div class="dgm__phone app-theme"><div class="dgm__dev" data-node="phone"><div class="dgm__scr"><span class="pill pill--sec"><i class="dot"></i>WATCHING</span><b>Monsoon Static</b><small>Watching 3 shows</small><span class="dgm__sec">WATCHING SEATS IN</span><span class="dgm__tk"><span class="st"><b>7:30 PM</b><i>Sat 19 Dec</i></span><span class="pf"></span><span class="rt"><span class="v"><svg viewBox="0 0 15 15" width="15" height="15" fill="currentColor"><path d="M7.5 0C4.5 0 2.2 2.3 2.2 5.2c0 3.6 5.3 9.8 5.3 9.8s5.3-6.2 5.3-9.8C12.8 2.3 10.5 0 7.5 0zm0 7.2a2 2 0 110-4 2 2 0 010 4z"/></svg>ALLU Kokapet</span><span class="s">Screen 1<i class="x"> · </i><span class="ck">checked <span data-ago>12 s ago</span></span></span></span></span></div></div><span class="dgm__lbl">Your phone</span></div>
+          <div class="dgm__mid"><div class="dgm__ghost" data-node="ghost"><i class="dgm__gbox"></i><div class="dgm__art"><svg class="dgm__rack" viewBox="0 0 72 78" fill="none" stroke-linecap="round" aria-hidden="true"><defs><linearGradient id="rackg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ink)" stop-opacity=".16"/><stop offset="1" stop-color="var(--ink)" stop-opacity="0"/></linearGradient></defs><g fill="url(#rackg)" stroke="var(--muted)" stroke-opacity=".75" stroke-width="1.6" stroke-dasharray="3 3"><rect x="3" y="3" width="66" height="21" rx="7"/><rect x="3" y="28" width="66" height="21" rx="7"/><rect x="3" y="53" width="66" height="21" rx="7"/></g><g stroke="var(--muted)" stroke-width="1.6"><circle cx="15" cy="13.5" r="2.5"/><circle cx="15" cy="38.5" r="2.5" stroke="var(--amber)" stroke-opacity=".7"/><circle cx="15" cy="63.5" r="2.5"/><path d="M28 13.5h26M28 38.5h26M28 63.5h26" opacity=".5"/></g></svg><svg class="dgm__strike" viewBox="0 0 100 100" preserveAspectRatio="none"><line x1="3" y1="97" x2="97" y2="3" vector-effect="non-scaling-stroke"/></svg></div><span class="dgm__lblx">SeatCue server</span><small>doesn&rsquo;t exist</small></div></div>
+          <div class="dgm__bms" data-node="bms">BookMyShow</div>
+          <svg class="dgm__svg" id="dgm-svg"><defs><linearGradient id="dgm-grad" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="var(--mint)"/><stop offset="1" stop-color="var(--ink)"/></linearGradient><mask id="dgm-m1" maskUnits="userSpaceOnUse"><rect x="-50" y="-50" width="3000" height="3000" fill="#fff"/><circle r="11" fill="#000"/></mask><mask id="dgm-m2" maskUnits="userSpaceOnUse"><rect x="-50" y="-50" width="3000" height="3000" fill="#fff"/><circle r="11" fill="#000"/></mask></defs><path class="cut" id="dgm-c1" mask="url(#dgm-m1)"/><path class="cut" id="dgm-c2" mask="url(#dgm-m2)"/><g class="spark" id="dgm-s1"><path d="M-7 -4L-2 0M-7 4L-2 0M-9 0H-3"/></g><g class="spark s2" id="dgm-s2"><path d="M7 -4L2 0M7 4L2 0M9 0H3"/></g><path class="glow" id="dgm-glow"/><path class="core" id="dgm-core" stroke="url(#dgm-grad)"/><circle class="port" id="dgm-p1" r="3.5"/><circle class="port" id="dgm-p2" r="3.5"/></svg>
+          <i class="dgm__pk req"></i><i class="dgm__pk req p2"></i><i class="dgm__pk res"></i><i class="dgm__pk res p2"></i>
+          <p class="dgm__cap" id="dgm-cap"><span class="on"><i class="ar">&rarr; </i>seat map &middot; Sat 7:30 PM</span><span class="res"><i class="ar">&larr; </i>214 free &middot; none match</span></p>
+        </div>
+        <p class="visually-hidden">Every check goes straight from your phone to BookMyShow. There is no SeatCue server in between.</p>
       </div>
       <ul class="facts">
         <li class="reveal"><h3>No account</h3><p>Nothing to sign up for, nothing to log in to.</p></li>
         <li class="reveal"><h3>No analytics</h3><p>No tracking and no crash reporting.</p></li>
-        <li class="reveal"><h3>Nothing leaves your phone</h3><p>Nothing leaves your phone except the checks it sends to BookMyShow, and, only if you turn on ntfy forwarding, alert messages to the ntfy server you choose.</p></li>
+        <li class="reveal"><h3>Nothing leaves your phone</h3><p>Except the checks it sends to BookMyShow, and, only if you turn on ntfy forwarding, alert messages to the ntfy server you choose.</p></li>
       </ul>
       <p class="more reveal"><a class="link" href="privacy.html">Read the full privacy notes</a></p>
     </section>
