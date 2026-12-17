@@ -52,14 +52,14 @@ private val LICENCES = listOf(
 
 /** Format logos from Wikimedia Commons (source file page + licence per logo). */
 private val LOGO_CREDITS = listOf(
-    "IMAX: commons.wikimedia.org/wiki/File:IMAX.svg (public domain, text logo)",
-    "Dolby Cinema: commons.wikimedia.org/wiki/File:Dolby_Cinema_2021_logo.svg (public domain)",
-    "Dolby Atmos: commons.wikimedia.org/wiki/File:Dolby_Atmos_(logo).svg (public domain)",
-    "Dolby Vision: commons.wikimedia.org/wiki/File:Dolby_Vision_2021_logo.svg (public domain)",
-    "4DX: commons.wikimedia.org/wiki/File:4DX_2019_logo.svg (public domain)",
-    "ScreenX: commons.wikimedia.org/wiki/File:SCREENX_Logo_(2024).svg (public domain)",
-    "Barco: commons.wikimedia.org/wiki/File:Barco_logo.svg (public domain)",
-    "DTS:X: commons.wikimedia.org/wiki/File:DTS_X_B%26W.png by its Wikimedia Commons uploader, CC BY-SA 4.0 (converted to a transparent-background mark)",
+    "IMAX: https://commons.wikimedia.org/wiki/File:IMAX.svg (public domain, text logo)",
+    "Dolby Cinema: https://commons.wikimedia.org/wiki/File:Dolby_Cinema_2021_logo.svg (public domain)",
+    "Dolby Atmos: https://commons.wikimedia.org/wiki/File:Dolby_Atmos_(logo).svg (public domain)",
+    "Dolby Vision: https://commons.wikimedia.org/wiki/File:Dolby_Vision_2021_logo.svg (public domain)",
+    "4DX: https://commons.wikimedia.org/wiki/File:4DX_2019_logo.svg (public domain)",
+    "ScreenX: https://commons.wikimedia.org/wiki/File:SCREENX_Logo_(2024).svg (public domain)",
+    "Barco: https://commons.wikimedia.org/wiki/File:Barco_logo.svg (public domain)",
+    "DTS:X: by CinemaLover24680, https://commons.wikimedia.org/wiki/File:DTS_X_B%26W.png, licensed CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). Modified: background made transparent.",
     "All logos are trademarks of their respective owners, shown only to identify screen formats, and removed on request.",
 )
 

@@ -35,7 +35,7 @@ object FormatLogos {
 
     /** Case-insensitive keyword match; null when the format has no logo (show [GENERIC_ICON]). */
     fun forFormat(format: String): FormatLogo? {
-        val f = format.uppercase()
+        val f = format.uppercase().replace(Regex("[\\s\\u00A0]+"), " ").trim()
         return table.firstOrNull { (keys, _) -> keys.any { f.contains(it) } }?.second
     }
 }

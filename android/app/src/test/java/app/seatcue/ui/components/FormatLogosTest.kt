@@ -40,6 +40,17 @@ class FormatLogosTest {
         assertTrue(!FormatLogos.forFormat("HDR By Barco")!!.mono)
     }
 
+    @Test fun whitespaceIsNormalised() {
+        assertEquals("Dolby Cinema", brand("DOLBY  CINEMA"))
+        assertEquals("Dolby Cinema", brand("Dolby\u00A0Cinema"))
+        assertEquals("DTS:X", brand("DTS \u00A0 X"))
+    }
+
+    @Test fun negatives() {
+        assertEquals("ScreenX", brand("SCREENX"))
+        assertNull(brand("MX4D"))
+    }
+
     @Test fun unknownIsNull() {
         assertNull(brand("MS INFVSN"))
         assertNull(brand("EPIQ"))
