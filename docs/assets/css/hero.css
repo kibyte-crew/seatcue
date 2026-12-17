@@ -243,8 +243,9 @@
 .motion-paused .hero-phone *, .motion-paused .hero-phone::before { animation: none !important; }
 .motion-paused .hp-ring i { display: none; }
 
-/* Too narrow for one line: stack the two groups, drop the separator between them */
-@media (max-width: 379px) {
+/* Too narrow for one line: stack the two groups, drop the separator between them.
+   One line needs about 420px since "5 MB" joined the second group; 440 leaves a margin. */
+@media (max-width: 439px) {
   .meta-sep { display: none; }
   .meta-grp { display: block; }
 }
