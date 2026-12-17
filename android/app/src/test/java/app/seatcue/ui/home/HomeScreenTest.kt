@@ -1,9 +1,12 @@
 package app.seatcue.ui.home
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -16,13 +19,17 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import app.seatcue.core.bms.City
 import app.seatcue.core.model.AlertStatus
 import app.seatcue.ui.city.CityListState
@@ -127,6 +134,44 @@ class HomeScreenTest {
         val pillTop = rule.onNodeWithTag("create-pill").getUnclippedBoundsInRoot().top
         val lastTileBottom = rule.onNodeWithTag("tile-6").getUnclippedBoundsInRoot().bottom
         assertTrue("tile bottom $lastTileBottom must clear pill top $pillTop", lastTileBottom <= pillTop)
+    }
+
+    /** The header at a 360 dp phone with large system text and a very long city name: nothing hard-clipped, the chip bounded, the target 48 dp. */
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun headerHoldsAtLargeTextWithALongCityName() {
+        val long = City("Thiruvananthapuram Thiruvananthapuram", "thiruvananthapuram", "TVC")
+        val home = loaded(alertView(1, AlertStatus.FAILING, title = "Monsoon Static"), alertView(2, AlertStatus.STOPPED), alertView(3), alertView(4))
+        var fontScale by mutableStateOf(1f)
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                    HomeContent(
+                        home, posters = emptyMap(), now = NOW, city = long, cities = { cityList }, onOpen = {}, onCreate = {}, onSetPaused = { _, _ -> },
+                        onDelete = {}, onUndoDelete = {}, onOpenSetup = {}, onOpenSettings = {}, onLoadCities = {}, onPickCity = {},
+                    )
+                }
+            }
+        }
+        for (scale in listOf(1.5f, 2.0f)) {
+            fontScale = scale; rule.waitForIdle()
+            fun layoutOf(node: androidx.compose.ui.test.SemanticsNodeInteraction): androidx.compose.ui.text.TextLayoutResult {
+                val r = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+                return r.single()
+            }
+            val title = layoutOf(rule.onNodeWithText("My Alerts"))
+            assertTrue("at ${scale}x the title is whole, on at most two lines: lines ${title.lineCount}, overflow ${title.didOverflowWidth}", !title.didOverflowWidth && title.lineCount <= 2 && !title.isLineEllipsized(title.lineCount - 1))
+            val sub = layoutOf(rule.onNodeWithContentDescription(home.subtitle))
+            assertTrue("at ${scale}x the subtitle is whole or ends in an ellipsis, never cut off: overflow ${sub.didOverflowWidth}", !sub.didOverflowWidth)
+            val chip = rule.onNodeWithTag("city-chip").getUnclippedBoundsInRoot()
+            assertTrue("at ${scale}x the chip is at most 132 dp wide: ${chip.width}", chip.width <= 132.dp)
+            assertTrue("and inside the screen: ${chip.right}", chip.right <= 360.dp)
+            val touch = rule.onNodeWithTag("city-chip").fetchSemanticsNode().touchBoundsInRoot
+            assertTrue("with a touch target of at least 48 dp: ${touch.height / rule.density.density}", touch.height / rule.density.density >= 47.9f)
+            val pill = rule.onNodeWithTag("city-pill", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertTrue("the pill inside is at least 36 dp high: ${pill.height}", pill.height >= 36.dp)
+            rule.onNodeWithTag("city-chip").assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        }
     }
 
     @Test fun cityChipOpensCityPicker() {

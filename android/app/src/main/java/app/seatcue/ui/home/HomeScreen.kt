@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -210,11 +211,13 @@ private fun CitySheetHost(picking: MutableState<Boolean>, current: City?, cities
 @Composable
 private fun Header(state: HomeState, city: City?, onOpenSettings: () -> Unit, onOpenCities: () -> Unit) {
     val t = LocalSeatCueTokens.current
-    Column(Modifier.fillMaxWidth().padding(start = SidePad, end = 12.dp, top = 8.dp, bottom = 13.3.dp)) {
+    // The row is 48 dp high (the city chip's touch target) where it used to be 44, so the top padding and the subtitle's gap give back 2 dp each: the title and subtitle stay where the mock has them.
+    Column(Modifier.fillMaxWidth().padding(start = SidePad, end = 12.dp, top = 6.dp, bottom = 13.3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // At large text "My Alerts" wraps onto a second line, and ends in an ellipsis if even that is too wide, instead of being cut off.
             Text(
                 "My Alerts", Modifier.weight(1f), color = t.text, fontFamily = t.titleFamily, fontSize = 29.3.sp, fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.6).sp, maxLines = 1,
+                letterSpacing = (-0.6).sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
             GearButton(onOpenSettings)
             CityChip(city?.name, onOpenCities)
@@ -233,17 +236,28 @@ private fun Header(state: HomeState, city: City?, onOpenSettings: () -> Unit, on
                     withStyle(SpanStyle(color = color)) { append(part) }
                 }
             }
-            Text(text, Modifier.padding(top = 2.7.dp, end = 9.dp).semantics { contentDescription = state.subtitle }, fontSize = 13.3.sp, maxLines = 1)
+            Text(text, Modifier.padding(top = 0.7.dp, end = 9.dp).semantics { contentDescription = state.subtitle }, fontSize = 13.3.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
+
+private val CityChipMaxWidth = 132.dp
 
 @Composable
 private fun CityChip(name: String?, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
     val bg = t.pillSecondaryBg.compositeOver(t.bg)
-    Box(Modifier.padding(start = 4.dp).height(36.dp).clip(CircleShape).background(bg).clickable(role = Role.Button, onClick = onClick).testTag("city-chip").padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-        Text("${name ?: "Choose city"} ▾", color = Contrast.ensure(t.pillSecondaryText, bg), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    // The touch target is 48 dp high; the pill inside is at least 36 dp (it grows with the text) and at most CityChipMaxWidth wide, a longer name ends in an ellipsis.
+    Box(
+        Modifier.padding(start = 4.dp).widthIn(max = CityChipMaxWidth).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).testTag("city-chip"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(bg).padding(horizontal = 14.dp).testTag("city-pill"), contentAlignment = Alignment.Center) {
+            Text(
+                "${name ?: "Choose city"} ▾", color = Contrast.ensure(t.pillSecondaryText, bg), fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
