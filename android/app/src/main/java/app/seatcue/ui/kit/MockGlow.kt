@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.testTag
 import app.seatcue.data.ThemeId
@@ -34,7 +36,7 @@ fun MockGlow(modifier: Modifier = Modifier) {
     val t = LocalSeatCueTokens.current
     val a = LocalAppearance.current
     val mock = a.theme == ThemeId.BOREALIS && t.isDark && a.paletteIndex == 0 && a.customSeed == null
-    Canvas(modifier.fillMaxSize().testTag(MOCK_GLOW_TAG)) {
+    Canvas(modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.testTag(MOCK_GLOW_TAG)) {
         drawRect(t.bg)
         val specs = if (mock) MockBorealisGlow else t.glow.map { b ->
             // Token blobs are circles whose radius is a fraction of the width: the same ellipse maths with equal pixel radii.

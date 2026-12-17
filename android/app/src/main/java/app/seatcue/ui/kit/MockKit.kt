@@ -271,7 +271,7 @@ fun StepScaffold(
             val scroll = rememberScrollState()
             // The body's top 12 dp fades out (alpha mask, so no colour needs to match the glow) once it has scrolled; nothing is hard-cut under the header.
             Column(
-                Modifier.weight(1f).fillMaxWidth().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                Modifier.weight(1f).fillMaxWidth().graphicsLayer { compositingStrategy = if (scroll.value > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
                     .drawWithContent {
                         drawContent()
                         if (scroll.value > 0) drawRect(Brush.verticalGradient(0f to Color.Transparent, (12.dp.toPx() / size.height).coerceAtMost(1f) to Color.Black), blendMode = BlendMode.DstIn)
