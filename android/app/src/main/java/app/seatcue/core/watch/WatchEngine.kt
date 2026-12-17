@@ -106,6 +106,7 @@ class WatchEngine(
         val baselineKeys = LinkedHashSet(prev.knownShowKeys)
         val everBooked = LinkedHashMap(prev.everBookedByShow)   // by show key; includes the shows that are not in the watched set right now
         val absent = LinkedHashMap(prev.absentPolls)
+        val droppedStarts = LinkedHashMap(prev.droppedStarts)   // shows dropped for absence that have not started: their seat history is kept
         val dedupe = SeatDedupe(prev.dedupe)
         var watched: List<WatchedShowState> = prev.watchedShows
         var stage1BatchAt = prev.stage1BatchAt
@@ -149,7 +150,12 @@ class WatchEngine(
             // A show that has started can never be watched again (its date passing implies it): forget what we knew of its seats.
             // The shows that have not started keep their seat history and their dedupe while they are outside the watched set, so a seat
             // held (or already reported) when the show left is judged against that when it returns.
-            val upcoming = candidates().map(::showKey).toSet()
+            val candidateKeys = candidates().map(::showKey).toSet()
+            // A dropped show that is back in the listings, or has started, no longer needs its entry (a started one also forgets its key).
+            val startedDropped = droppedStarts.filterValues { it <= nowIst }.keys
+            droppedStarts.keys.removeAll(startedDropped + known.values.flatten().mapTo(HashSet(), ::showKey))
+            baselineKeys.removeAll(startedDropped)
+            val upcoming = candidateKeys + droppedStarts.keys
             baselineKeys.removeAll(known.values.flatten().filter { it.startsAt <= nowIst }.mapTo(HashSet(), ::showKey))
             everBooked.keys.retainAll(upcoming)
             val state = prev.copy(
@@ -157,6 +163,7 @@ class WatchEngine(
                 dedupe = dedupe.snapshot().filterKeys { it in upcoming }, nextDueAtMs = nextDue, status = status,
                 lastCheckedAt = now, knownShows = known, alarmedShowKeys = alarmed, absentPolls = absent,
                 stage1BatchAt = stage1BatchAt, stage2BatchAt = stage2BatchAt, knownShowKeys = baselineKeys, everBookedByShow = everBooked,
+                droppedStarts = droppedStarts,
             )
             return TickResult(state, events, status, nextDue)
         }
@@ -239,11 +246,15 @@ class WatchEngine(
         private fun refreshKnown(key: String, listing: List<Show>) {
             val listedNow = listing.map(::showKey).toSet()
             absent.keys.removeAll(listedNow)
+            droppedStarts.keys.removeAll(listedNow)
             val carried = known[key].orEmpty().filter { showKey(it) !in listedNow }.filter { s ->
                 val k = showKey(s)
                 val misses = (absent[k] ?: 0) + 1
                 val keep = misses < DROP_AFTER_ABSENCES && s.startsAt > nowIst
-                if (keep) absent[k] = misses else absent.remove(k)
+                if (keep) absent[k] = misses else {
+                    absent.remove(k)
+                    if (s.startsAt > nowIst) droppedStarts[k] = s.startsAt   // dropped for absence, not started: keep its seat history
+                }
                 keep
             }
             known[key] = listing + carried

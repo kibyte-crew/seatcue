@@ -625,7 +625,8 @@ class WatchEngineTest {
         repeat(3) { h.advance(5 * MIN); h.tick(s) }
         val out = h.state!!
         assertTrue(out.watchedShows.isEmpty())
-        assertTrue(out.dedupe.isEmpty())
+        assertEquals(setOf("A1", "A2", "A3"), out.dedupe.getValue("V1:1"))   // its dedupe is kept while it is away
+        assertEquals(setOf("V1:1"), out.droppedStarts.keys)
 
         h.bms.day("V1", "20261216", one)   // ... and comes back
         h.advance(5 * MIN)
@@ -637,6 +638,39 @@ class WatchEngineTest {
         h.advance(MIN)
         val back = h.tick(s).eventsOf<WatchEvent.SeatsFound>().single()
         assertFalse(back.firstForShow)   // ... it rings, but the alarm already rang once for this show
+    }
+
+    @Test fun releaseWhileShowAbsentFromListingsRings() = runTest {
+        val h = Harness()
+        val s = spec(seats = marked("G10", "G11"))
+        val one = show("1", at(15))
+        h.bms.day("V1", "20261216", one)
+        h.bms.layout("V1", "1", rowG('x', 'o'))   // G10 is held
+        h.tick(s)
+        h.bms.day("V1", "20261216")   // the show is absent from 3 polls and dropped
+        repeat(3) { h.advance(5 * MIN); h.tick(s) }
+        assertTrue(h.state!!.watchedShows.isEmpty())
+        h.bms.layout("V1", "1", rowG('o', 'o'))   // G10 is released meanwhile
+        h.bms.day("V1", "20261216", one)          // and the show is relisted
+        h.advance(5 * MIN)
+        val r = h.tick(s)
+        assertEquals(1, r.eventsOf<WatchEvent.SeatsFound>().size)
+    }
+
+    @Test fun droppedStartsPrunedWhenShowStarts() = runTest {
+        val h = Harness()
+        val s = spec()
+        h.bms.day("V1", "20261216", show("1", at(15)))
+        h.bms.layout("V1", "1", layoutText("A" to "xxx"))
+        h.tick(s)
+        h.bms.day("V1", "20261216")
+        repeat(3) { h.advance(5 * MIN); h.tick(s) }
+        assertEquals(setOf("V1:1"), h.state!!.droppedStarts.keys)
+        h.moveTo(at(15, 1))
+        val r = h.tick(s)
+        assertTrue(r.state.droppedStarts.isEmpty())
+        assertTrue(r.state.everBookedByShow.isEmpty())
+        assertTrue(r.state.dedupe.isEmpty())
     }
 
     // ---- fix round 1 (R32 - R36) ----------------------------------------------------------------------------------
@@ -743,7 +777,7 @@ class WatchEngineTest {
         val third = h.tick(s)
         assertTrue(third.state.watchedShows.isEmpty())           // the 3rd one drops it, with everything attached
         assertFalse("S2:V1:1" in third.state.subWatches)
-        assertTrue(third.state.dedupe.isEmpty())
+        assertEquals(setOf("V1:1"), third.state.droppedStarts.keys)   // its seat history is kept for when it is relisted
         assertTrue(third.state.absentPolls.isEmpty())
         assertTrue(third.state.knownShows.getValue(s1Key).isEmpty())
         assertEquals(AlertStatus.WAITING_FOR_SHOWS, third.status)

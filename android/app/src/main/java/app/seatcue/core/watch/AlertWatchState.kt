@@ -1,8 +1,10 @@
 package app.seatcue.core.watch
 
 import app.seatcue.core.model.AlertStatus
+import app.seatcue.core.model.LocalDateTimeSerializer
 import app.seatcue.core.model.Show
 import kotlinx.serialization.Serializable
+import java.time.LocalDateTime
 
 /** Persisted as JSON: every new field must have a default. */
 @Serializable data class SubWatchState(val key: String /* "S1:<venue>:<date>" or "S2:<venue>:<session>" */, val consecutiveFailures: Int = 0,
@@ -50,5 +52,11 @@ import kotlinx.serialization.Serializable
      * when it left and was released meanwhile still rings. Forgotten when the show starts or its date passes.
      */
     val everBookedByShow: Map<String, Set<String>> = emptyMap(),
+    /**
+     * "<venue>:<session>" -> start (IST) of a show that was dropped from [knownShows] for absence from 3 Stage 1 polls but has not started.
+     * Its seat history ([everBookedByShow]) and dedupe are kept while it is in here, so a seat released during the absence still rings when
+     * the show is relisted. Removed when the show is back in the listings or has started.
+     */
+    val droppedStarts: Map<String, @Serializable(with = LocalDateTimeSerializer::class) LocalDateTime> = emptyMap(),
     /** False only for a state saved before "ring only on newly opened seats"; the engine upgrades such a state on its next tick (no baseline: the next check is the baseline). */
     val ringsOnNewlyOpened: Boolean = false)
