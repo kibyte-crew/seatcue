@@ -1,5 +1,5 @@
 #!/bin/bash
-# Create flow through screen 2 (Tasks 7-8 extend it). Stops long before Review's "Start watching"; never saves an alert.
+# Create flow through screens 1-3 and 5 (Task 8 adds screen 4's seat map). Stops at Review: never taps "Start watching", never saves an alert.
 # Run via: android/e2e/run.sh create
 set -e
 H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
@@ -87,6 +87,25 @@ print("state ok")' || exit 1
 # The dates and time window further down, then the rest of the dates ("More dates").
 "$A" swipe 700 2400 700 900 300; sleep 0.8
 "$A" shot 02b-dates-time@create2-theatres
+# Screens 3 (Show) and 5 (Review) with the state above; screen 4 passes with its defaults. Then back to screen 2 for the extra shots.
+hasid(){ "$A" dump | python3 -c '
+import sys,xml.etree.ElementTree as E
+sys.exit(0 if any(n.get("resource-id","").split("/")[-1]==sys.argv[1] for n in E.fromstring(sys.stdin.read()).iter("node")) else 1)' "$1"; }
+need(){ hasid "$1" || { echo "FLOW STATE WRONG: $1 not on screen" >&2; exit 1; }; }
+"$A" tapid next; sleep 3
+need step-show
+"$A" shot 03-show@create3-show
+"$A" tapid next; sleep 2.5
+need step-seats
+"$A" tapid next; sleep 3
+need step-review; need review-sentence; need start-watching   # present only: Start watching is NEVER tapped
+"$A" dump | python3 -c '
+import sys,xml.etree.ElementTree as E
+t=[n.get("text","") for n in E.fromstring(sys.stdin.read()).iter("node") if n.get("resource-id","").split("/")[-1]=="review-sentence"]
+if not t or not t[0].startswith("Alert me when"): print("FLOW STATE WRONG: review sentence is %r" % t, file=sys.stderr); sys.exit(1)' || exit 1
+"$A" shot 05-review@create5-review
+for _ in 1 2 3; do "$A" back; sleep 1.5; done
+need step-theatres
 tapsc dates-more nocheck; sleep 1
 "$A" shot 10-more-dates
 # More chains ticked, to see their logos in the rows (not a mock state).

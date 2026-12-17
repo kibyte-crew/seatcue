@@ -8,7 +8,9 @@ import app.seatcue.core.model.TimeWindow
 import java.time.LocalDate
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReviewSentenceTest {
@@ -27,6 +29,19 @@ class ReviewSentenceTest {
         "Alert me when 2 seats together in the centre open for Monsoon Static in Dolby Cinema (Telugu) at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13–Sun 14 Dec in the evening.",
         ReviewSentence.build(spec(), names),
     )
+
+    @Test fun reviewHighlightsChoices() {
+        val a = ReviewSentence.annotated(spec(), names, Color.Red)
+        assertEquals(ReviewSentence.build(spec(), names), a.text)
+        val tagged = a.getStringAnnotations(ReviewSentence.CHOICE, 0, a.length).map { a.text.substring(it.start, it.end) }
+        assertEquals(
+            listOf("2 seats together", "centre", "Monsoon Static", "Dolby Cinema (Telugu)", "ALLU Cinemas: Kokapet", "PVR Nexus Mall", "Sat 13–Sun 14 Dec in the evening"),
+            tagged,
+        )
+        val coloured = a.spanStyles.filter { it.item.color == Color.Red }.map { a.text.substring(it.start, it.end) }
+        assertEquals(tagged, coloured)
+        assertTrue(a.spanStyles.all { it.item.fontStyle == null })   // accent colour only: not italic, same weight
+    }
 
     @Test fun sentenceFormatOnly() = assertEquals(
         "Tell me when Monsoon Static is listed in Dolby Cinema at ALLU Cinemas: Kokapet or PVR Nexus Mall, Sat 13–Sun 14 Dec after 6 PM.",

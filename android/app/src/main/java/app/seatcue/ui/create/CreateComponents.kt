@@ -81,6 +81,16 @@ internal fun movieCrumbs(d: Draft): List<String> = buildList {
     if (d.languages.isNotEmpty()) add(d.languages.sorted().joinToString("/"))
 }
 
+/** Step 3's crumbs (design 5.7): the movie, format, theatres count and dates with time. */
+internal fun showCrumbs(d: Draft): List<String> = buildList {
+    if (d.hasMovie) add(d.title)
+    d.format?.let { add(app.seatcue.ui.components.FormatLogos.displayName(it)) }
+    if (d.theatres.isNotEmpty()) add(if (d.theatres.size == 1) d.theatres[0].name else "${d.theatres.size} theatres")
+    listOfNotNull(
+        datesPhrase(d.dates.map { it.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE) }).ifEmpty { null }, windowPhrase(d.windows),
+    ).takeIf { it.isNotEmpty() }?.let { add(it.joinToString(" · ")) }
+}
+
 /** What the user has chosen so far, as short labels for the strip under the progress bar. */
 internal fun summaryChips(d: Draft): List<String> = buildList {
     if (d.hasMovie) add(d.title)

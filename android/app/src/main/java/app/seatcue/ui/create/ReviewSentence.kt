@@ -3,6 +3,10 @@ package app.seatcue.ui.create
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.TimeChips
 import app.seatcue.core.model.TimeWindow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -67,37 +71,63 @@ internal fun windowPhrase(windows: List<TimeWindow>): String? {
     return windows.joinToString(" or ") { w -> NAMED[w]?.let { if (it == "night") "at night" else "in the $it" } ?: customPhrase(w) }
 }
 
-private fun orList(items: List<String>): String =
-    if (items.size <= 1) items.joinToString("") else items.dropLast(1).joinToString(", ") + " or " + items.last()
-
 /** The Review step's one-line summary of an alert. */
 object ReviewSentence {
-    fun build(spec: AlertSpec, theatreNames: Map<String, String>): String {
+    /** String annotation tag on each highlighted choice, so tests (and Task 8's seat wording) can find the spans. */
+    const val CHOICE = "choice"
+
+    /** A piece of the sentence; [choice] pieces are the words the user picked, drawn in the accent colour. */
+    private class Seg(val text: String, val choice: Boolean = false)
+
+    private fun segments(spec: AlertSpec, theatreNames: Map<String, String>): List<Seg> {
         val seats = spec.seats
-        val title = spec.movieTitle
         val languages = spec.languages.sorted().joinToString(", ")
         val format = when {
             spec.format != null && languages.isNotEmpty() -> "${spec.format} ($languages)"
             else -> spec.format ?: languages
         }
-        val inFormat = if (format.isEmpty()) "" else " in $format"
-        val head = if (!seats.watchSeats) {
-            "Tell me when $title is listed$inFormat"
+        val out = ArrayList<Seg>()
+        if (!seats.watchSeats) {
+            out += Seg("Tell me when "); out += Seg(spec.movieTitle, true); out += Seg(" is listed")
         } else {
+            out += Seg("Alert me when ")
             val picked = seats.pickedSeatIds
-            val what = if (!picked.isNullOrEmpty()) "seats " + picked.sortedWith(compareBy({ it.takeWhile { c -> !c.isDigit() } }, { it.dropWhile { c -> !c.isDigit() }.toIntOrNull() ?: 0 })).joinToString(", ")
-            else listOfNotNull(
-                "${seats.count} ${if (seats.count == 1) "seat" else "seats"}",
-                "together".takeIf { seats.together && seats.count > 1 },
-                "in the centre".takeIf { seats.centre },
-                seats.rows?.let { if (it.from == it.to) "in row ${it.from}" else "in rows ${it.from}–${it.to}" },
-                seats.category?.takeIf { it.isNotBlank() }?.let { "in ${it.trim()}" },
-            ).joinToString(" ")
-            "Alert me when $what open for $title$inFormat"
+            if (!picked.isNullOrEmpty()) {
+                out += Seg("seats " + picked.sortedWith(compareBy({ it.takeWhile { c -> !c.isDigit() } }, { it.dropWhile { c -> !c.isDigit() }.toIntOrNull() ?: 0 })).joinToString(", "), true)
+            } else {
+                out += Seg("${seats.count} ${if (seats.count == 1) "seat" else "seats"}" + if (seats.together && seats.count > 1) " together" else "", true)
+                if (seats.centre) { out += Seg(" in the "); out += Seg("centre", true) }
+                seats.rows?.let { out += Seg(" "); out += Seg(if (it.from == it.to) "in row ${it.from}" else "in rows ${it.from}–${it.to}", true) }
+                seats.category?.takeIf { it.isNotBlank() }?.let { out += Seg(" "); out += Seg("in ${it.trim()}", true) }
+            }
+            out += Seg(" open for "); out += Seg(spec.movieTitle, true)
         }
-        val names = orList(spec.venueCodes.map { theatreNames[it] ?: it })
+        if (format.isNotEmpty()) { out += Seg(" in "); out += Seg(format, true) }
+        val names = spec.venueCodes.map { theatreNames[it] ?: it }
+        if (names.isNotEmpty()) {
+            out += Seg(" at ")
+            names.forEachIndexed { i, n ->
+                if (i > 0) out += Seg(if (i == names.lastIndex) " or " else ", ")
+                out += Seg(n, true)
+            }
+        }
         val when_ = spec.fixedShow?.let { "${it.startsAt.toLocalDate().format(DAY_MONTH)} at ${clock(it.startsAt.toLocalTime())}" }
             ?: listOfNotNull(datesPhrase(spec.dates).ifEmpty { null }, windowPhrase(spec.windows)).joinToString(" ")
-        return head + (if (names.isEmpty()) "" else " at $names") + (if (when_.isEmpty()) "" else ", $when_") + "."
+        if (when_.isNotEmpty()) { out += Seg(", "); out += Seg(when_, true) }
+        out += Seg(".")
+        return out
+    }
+
+    fun build(spec: AlertSpec, theatreNames: Map<String, String>): String = segments(spec, theatreNames).joinToString("") { it.text }
+
+    /** The sentence with every picked choice in [accent] (colour only: not italic, same weight) and tagged [CHOICE]. */
+    fun annotated(spec: AlertSpec, theatreNames: Map<String, String>, accent: Color): AnnotatedString = buildAnnotatedString {
+        for (seg in segments(spec, theatreNames)) {
+            if (!seg.choice) { append(seg.text); continue }
+            pushStringAnnotation(CHOICE, seg.text)
+            pushStyle(SpanStyle(color = accent))
+            append(seg.text)
+            pop(); pop()
+        }
     }
 }

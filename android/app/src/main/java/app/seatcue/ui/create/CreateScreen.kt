@@ -106,14 +106,14 @@ fun CreateContent(
                 AuroraBackground(t.glow, emptyList(), appearance.posterAmbience, appearance.movingBackground)
                 val review = step == Step.REVIEW
                 StepScaffold(
-                    step = minOf(step.ordinal + 1, 4), title = STEP_TITLES.getValue(step),
+                    step = if (review) null else step.ordinal + 1, title = STEP_TITLES.getValue(step),
                     subtitle = if (review) "Read it back once" else "Step ${step.ordinal + 1} of 4",
                     backLabel = if (step == Step.MOVIE) "✕" else "‹ Back", onBack = { if (!vm.back()) onExit() },
-                    crumbs = when (step) { Step.MOVIE -> emptyList(); Step.THEATRES -> movieCrumbs(state.draft); else -> summaryChips(state.draft) },
+                    crumbs = when (step) { Step.MOVIE -> emptyList(); Step.THEATRES -> movieCrumbs(state.draft); Step.SHOW -> showCrumbs(state.draft); Step.REVIEW -> emptyList(); else -> summaryChips(state.draft) },
                     showCta = false,
                     topEnd = if (step == Step.MOVIE) ({ CityChip(state.draft.city?.name) { picking.value = true; vm.loadCities() } }) else null,
                 ) {
-                    Column(Modifier.testTag("step-${step.name.lowercase()}").then(if (step == Step.MOVIE || step == Step.THEATRES) Modifier else Modifier.padding(horizontal = 16.dp))) {
+                    Column(Modifier.testTag("step-${step.name.lowercase()}").then(if (step != Step.SEATS) Modifier else Modifier.padding(horizontal = 16.dp))) {
                         when (step) {
                             Step.MOVIE -> MovieStep(state, vm)
                             Step.THEATRES -> TheatresStep(state, vm, today)

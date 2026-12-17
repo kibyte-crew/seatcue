@@ -171,9 +171,9 @@ fun CheckRow(title: String, subtitle: String?, checked: Boolean, onToggle: () ->
     }
 }
 
-/** Single-select option card: radio glyph, title, optional subtitle; selected = accent border and tint. */
+/** Single-select option card: radio glyph, title, optional subtitle; selected = accent border and tint. [titleMaxLines] caps the title (ellipsis), for rows that must stay one line. */
 @Composable
-fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
+fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit, titleMaxLines: Int = Int.MAX_VALUE) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(21.dp)
     Row(
@@ -186,7 +186,7 @@ fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -
     ) {
         Text(if (selected) "◉" else "○", color = if (selected) t.accent else Contrast.ensure(t.muted, t.bg), fontSize = 16.sp)
         Column(Modifier.weight(1f)) {
-            Text(title, color = t.text, fontSize = 16.sp)
+            Text(title, color = t.text, fontSize = 16.sp, maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
         }
     }

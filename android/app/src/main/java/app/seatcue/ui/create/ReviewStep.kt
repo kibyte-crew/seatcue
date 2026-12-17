@@ -1,58 +1,101 @@
 package app.seatcue.ui.create
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.data.Intervals
-import app.seatcue.ui.components.GlassSurface
+import app.seatcue.ui.components.FormatLogos
+import app.seatcue.ui.kit.HairlineCard
+import app.seatcue.ui.kit.SectionLabel
+import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.motion.SkeletonCard
+import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 
-private fun every(ms: Long) = if (ms % 60_000 == 0L) "every ${ms / 60_000} min" else "every ${ms / 1000} s"
+private fun every(ms: Long) = if (ms % 60_000 == 0L && ms >= 120_000) "every ${ms / 60_000} min" else "every ${ms / 1000} s"
 
-/** The sentence the alert will be saved as, the Stage 1 "already open" result, and how and how often it will watch. */
+/** The sentence the alert will be saved as, the format-fit warnings, the Stage 1 "already open" result, and how and how often it will watch (mock "Review"). */
 @Composable
 fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
     val t = LocalSeatCueTokens.current
     val d = state.draft
     val spec = d.toSpec()
-    Column(Modifier.fillMaxWidth()) {
-        GlassSurface(Modifier.fillMaxWidth()) {
+    val muted = Contrast.ensure(t.muted, t.bg)
+    HairlineCard {
+        val accent = Contrast.ensure(t.accent, t.bg)
+        Text(
+            spec?.let { ReviewSentence.annotated(it, d.theatreNames, accent) } ?: androidx.compose.ui.text.AnnotatedString("Something is missing: go back and finish the earlier steps."),
+            Modifier.padding(21.dp).testTag("review-sentence"), color = t.text, fontFamily = t.titleFamily, fontWeight = FontWeight.SemiBold, fontSize = 21.4.sp, lineHeight = 31.sp,
+        )
+    }
+    val format = d.format
+    if (format != null && d.fixedShow == null) {
+        val shown = FormatLogos.displayName(format)
+        val missing = state.formatFit(format).notListing
+        d.theatres.filter { it.code in missing }.forEach {
             Text(
-                spec?.let { ReviewSentence.build(it, d.theatreNames) } ?: "Something is missing: go back and finish the earlier steps.",
-                Modifier.padding(16.dp).testTag("review-sentence"), color = t.text, style = MaterialTheme.typography.titleMedium,
+                "${it.name} hasn't listed $shown, so it rings there only if $shown shows appear.",
+                Modifier.padding(start = SidePad, end = SidePad, top = 9.dp).testTag("format-fit-line"), color = muted, fontSize = 14.5.sp,
             )
         }
-        SectionLabel("Right now")
+    }
+    Column(Modifier.padding(top = 12.dp)) {
         when (val r = state.review) {
-            ReviewCheck.Idle, ReviewCheck.Checking -> SkeletonCard(Modifier.testTag("skeleton"))
-            is ReviewCheck.Live -> Text(
+            ReviewCheck.Idle, ReviewCheck.Checking -> SkeletonCard(Modifier.padding(horizontal = SidePad, vertical = 7.dp).testTag("skeleton"))
+            is ReviewCheck.Live -> KvRow(
+                "Right now",
                 (if (r.shows == 1) "1 show live right now" else "${r.shows} shows live right now") +
                     (state.reviewCoverage?.let { " (${it.checked} of ${it.total} theatre-dates checked)" } ?: ""),
-                color = t.accent, fontSize = 16.sp, modifier = Modifier.testTag("review-check"),
+                valueColor = t.accent, tag = "review-check",
             )
-            ReviewCheck.None -> Text(
+            ReviewCheck.None -> KvRow(
+                "Right now",
                 state.reviewCoverage?.let { "No shows yet in the ${it.checked} theatre-dates checked (of ${it.total}) — we'll keep checking" } ?: "No shows yet, we'll keep checking",
-                color = t.text, fontSize = 16.sp, modifier = Modifier.testTag("review-check"),
+                tag = "review-check",
             )
-            ReviewCheck.Failed -> Text("Couldn't check now, we'll keep trying", color = t.warning, fontSize = 16.sp, modifier = Modifier.testTag("review-check"))
+            ReviewCheck.Failed -> KvRow("Right now", "Couldn't check now, we'll keep trying", valueColor = t.warning, tag = "review-check")
         }
-        Text("If BookMyShow is down, the alert is saved and keeps checking", Modifier.padding(top = 8.dp), color = t.muted, fontSize = 13.sp)
-        SectionLabel("How it watches")
-        Text("Looks for shows ${every(intervals.stage1Ms)}" + if (d.watchSeats) " and for seats ${every(intervals.seatMs)} once a show is listed." else ".", color = t.text, fontSize = 14.sp)
-        SectionLabel("Alerts")
+        KvRow("Waiting for shows", every(intervals.stage1Ms))
+        if (d.watchSeats) {
+            KvRow("Then watching seats", "${every(intervals.seatMs)} · up to 5 shows")
+            KvRow("Seat alert", "Alarm, rings until dismissed")
+        }
+        KvRow("Format alert", "Notification")
+        ntfyTopic?.let { KvRow("Also sent to", "ntfy topic $it") }
+    }
+    Text(
+        "If BookMyShow is down, the alert is saved and keeps checking", Modifier.padding(start = SidePad, end = SidePad, top = 12.dp), color = muted, fontSize = 13.sp,
+    )
+    if (state.saveFailed) Notice("Couldn't save the alert. Try again.", Modifier.padding(horizontal = SidePad, vertical = 12.dp))
+}
+
+/** One mock `.kv` row: muted key left, bold value right, a hairline under it. A long value wraps in the space beside the key. */
+@Composable
+private fun KvRow(label: String, value: String, valueColor: androidx.compose.ui.graphics.Color? = null, tag: String? = null) {
+    val t = LocalSeatCueTokens.current
+    val line = t.hairline
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = SidePad).drawBehind { drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+            .padding(vertical = 7.6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top,
+    ) {
+        Text(label, Modifier.weight(1f), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp)
         Text(
-            (if (d.watchSeats) "A loud alarm when matching seats open, then a notification for any later ones" else "A notification when shows are listed") +
-                (ntfyTopic?.let { ". Also sent to ntfy topic $it" } ?: "") + ".",
-            color = t.text, fontSize = 14.sp,
+            value, Modifier.weight(1f).then(if (tag != null) Modifier.testTag(tag) else Modifier),
+            color = Contrast.ensure(valueColor ?: t.text, t.bg), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
         )
-        if (state.saveFailed) Notice("Couldn't save the alert. Try again.", Modifier.padding(top = 12.dp))
     }
 }

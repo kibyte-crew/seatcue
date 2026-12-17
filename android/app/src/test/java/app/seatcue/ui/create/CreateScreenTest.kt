@@ -2,6 +2,7 @@ package app.seatcue.ui.create
 
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertTextContains
@@ -472,6 +473,76 @@ class CreateScreenTest {
     @Test fun crumbsShowOnlyTheMovie() {
         toStep2(FakeBackend())
         compose.onNodeWithText("Monsoon Static").assertExists()
+    }
+
+    // ---- Screen 3: Show ----
+
+    private fun toShowStep(vararg shows: app.seatcue.core.model.Show): CreateViewModel {
+        val b = FakeBackend().apply { days["A" to "20251213"] = shows.toList() }
+        val vm = toStep2(b)
+        vm.toggleTheatre("A"); vm.toggleDate(SAT); compose.waitForIdle()
+        click("next")
+        compose.onNodeWithTag("step-title").assertTextEquals("Which show?")
+        return vm
+    }
+    private fun at(hour: Int, minute: Int) = show("A", "20251213", "S$hour$minute").let { it.copy(startsAt = it.startsAt.withHour(hour).withMinute(minute)) }
+
+    @Test fun showTimeOneLine() {
+        toShowStep(at(12, 35))
+        compose.onNodeWithText("Sat 13 · 12:35 PM · Venue A").assertExists()
+        assertEquals(1, lineCount("step-show", "Sat 13 · 12:35 PM · Venue A"))
+        compose.onNodeWithText("Screen 1 · Dolby Cinema").assertExists()
+    }
+
+    @Test fun anyMatchingShowIsSelectedFirst() {
+        toShowStep(at(19, 30))
+        compose.onNodeWithText("Any matching show").assertIsSelected()
+        compose.onNodeWithText("Or a show already listed", ignoreCase = true).assertExists()
+    }
+
+    @Test fun listedShowSelectable() {
+        toShowStep(at(19, 30), at(21, 45))
+        clickText("Sat 13 · 7:30 PM · Venue A")
+        compose.onNodeWithText("Sat 13 · 7:30 PM · Venue A").assertIsSelected()
+        compose.onNodeWithText("Any matching show").assertIsNotSelected()
+        compose.onNodeWithText("Sat 13 · 9:45 PM · Venue A").assertIsNotSelected()
+    }
+
+    @Test fun showCrumbsAddFormatTheatresAndWhen() {
+        val vm = toStep2(fitBackend()); pickTheatre("allu"); pickTheatre("pvr")
+        vm.selectFormat("DOLBY CINEMA"); vm.toggleDate(SAT); vm.toggleTimeChip(TimeChip.EVENING); compose.waitForIdle()
+        click("next")
+        compose.onNodeWithTag("step-title").assertTextEquals("Which show?")
+        listOf("Monsoon Static", "Dolby Cinema", "2 theatres", "Sat 13 Dec · in the evening").forEach { compose.onNodeWithText(it).assertExists() }
+    }
+
+    // ---- Screen 5: Review ----
+
+    private fun toReviewWithFormat(format: String?): CreateViewModel {
+        val vm = toFitStep(fitBackend())
+        if (format != null) vm.selectFormat(format)
+        vm.toggleDate(SAT); compose.waitForIdle()
+        click("next"); click("next"); click("next")
+        compose.onNodeWithTag("step-title").assertTextEquals("Review")
+        return vm
+    }
+
+    @Test fun reviewNamesTheatresWithoutFormat() {
+        toReviewWithFormat("DOLBY CINEMA")
+        compose.onNodeWithText("PVR Nexus Mall hasn't listed Dolby Cinema, so it rings there only if Dolby Cinema shows appear.").assertExists()
+        compose.onAllNodes(hasText("ALLU Cinemas: Kokapet hasn't listed", substring = true)).assertCountEquals(0)
+    }
+
+    @Test fun reviewHasNoFormatLinesForAnyFormat() {
+        toReviewWithFormat(null)
+        compose.onAllNodes(hasText("hasn't listed", substring = true)).assertCountEquals(0)
+    }
+
+    @Test fun reviewShowsTheMockRows() {
+        toReviewWithFormat(null)
+        listOf("Waiting for shows", "every 5 min", "Then watching seats", "every 60 s · up to 5 shows", "Seat alert", "Alarm, rings until dismissed", "Format alert", "Notification")
+            .forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onAllNodesWithTag("seg-on").assertCountEquals(0)   // the mock's Review has no progress bar
     }
 
     @Test fun walksTheStepsAndSaves() {
