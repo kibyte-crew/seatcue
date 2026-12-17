@@ -34,6 +34,23 @@ class VenueShowsApiTest {
         assertEquals(LocalDateTime.of(2026, 12, 16, 11, 0), first.startsAt)
     }
 
+    @Test fun screenNameStrippedFromFormat() {
+        assertEquals("AIR COOLED", stripScreenName("CHANDRAKALA AIR COOLED", "3:CHANDRAKALA"))
+        assertEquals("AIR CONDITIONED", stripScreenName("LALITHA AIR CONDITIONED", "4:LALITHA"))
+        assertEquals("AIR CONDITIONED", stripScreenName("SHASHIKALA AIR CONDITIONED", "2:SHASHIKALA"))
+        assertEquals("DOLBY ATMOS BARCO LASER", stripScreenName("LAXMIKALA DOLBY ATMOS BARCO LASER", "1:LAXMIKALA"))
+        assertEquals("AIR COOLED", stripScreenName("chandrakala AIR COOLED", "3:CHANDRAKALA"))
+    }
+
+    @Test fun formatWithoutScreenPrefixUnchanged() {
+        assertEquals("DOLBY CINEMA", stripScreenName("DOLBY CINEMA", "SCREEN 1"))
+        assertEquals("DOLBY CINEMA", stripScreenName("DOLBY CINEMA", ""))
+    }
+
+    @Test fun prefixMustBeWholeWord() {
+        assertEquals("LAXMIKALA DOLBY", stripScreenName("LAXMIKALA DOLBY", "LAXMI"))
+    }
+
     @Test fun nearestDateIsIgnored() {
         val edited = fixture().replaceFirst("\"Date\":\"20261216\"", "\"Date\":\"20261217\"")
         val day = VenueShowsParser.parse(edited, "ALUC", "20261216")

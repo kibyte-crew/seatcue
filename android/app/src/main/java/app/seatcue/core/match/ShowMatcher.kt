@@ -1,5 +1,6 @@
 package app.seatcue.core.match
 
+import app.seatcue.core.bms.stripScreenName
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.Show
 
@@ -16,8 +17,9 @@ object ShowMatcher {
     fun matches(show: Show, spec: AlertSpec): Boolean {
         if (!normalizeTitle(show.title).contains(normalizeTitle(spec.movieQuery))) return false
         if (spec.format != null) {
-            val wanted = normalizeSpaces(spec.format)
-            if (!normalizeSpaces(show.attributes).contains(wanted) && !normalizeSpaces(show.edition).contains(wanted)) return false
+            // An alert saved before screen names were stripped from formats holds e.g. "CHANDRAKALA AIR COOLED": accept it raw or stripped.
+            val wanted = listOf(spec.format, stripScreenName(spec.format, show.screen)).map(::normalizeSpaces)
+            if (wanted.none { normalizeSpaces(show.attributes).contains(it) || normalizeSpaces(show.edition).contains(it) }) return false
         }
         if (spec.languages.isNotEmpty() && spec.languages.none { it.equals(show.language, ignoreCase = true) }) return false
         val t = show.startsAt.toLocalTime()

@@ -69,12 +69,13 @@ object VenueShowsParser {
                     }
                     val sessionId = s?.get("SessionId").str()
                     if (s == null || attributes == null || startsAt == null || sessionId == null) { skipped++; continue }
+                    val screen = s["ScreenName"].str().orEmpty()
                     shows += Show(
                         venueCode = venueCode, venueName = venueName, date = requestedDate,
                         sessionId = sessionId, eventCode = eventCode, title = title,
                         edition = c["EventDimension"].str().orEmpty(),
                         language = c["EventLanguage"].str().orEmpty(),
-                        attributes = attributes, screen = s["ScreenName"].str().orEmpty(),
+                        attributes = stripScreenName(attributes, screen), screen = screen,
                         startsAt = startsAt,
                     )
                 }
@@ -83,6 +84,19 @@ object VenueShowsParser {
         return VenueDay(venueCode, venueName, requestedDate, shows, skipped, openDates)
     }
 }
+
+/**
+ * [attributes] without the show's own screen name when they start with it (some theatres put "CHANDRAKALA AIR COOLED" in BookMyShow's
+ * Attributes). The name is [screen] without a leading "<digits>:"; whole words, case-insensitive. Nothing else is filtered.
+ */
+fun stripScreenName(attributes: String, screen: String): String {
+    val name = screen.replace(LEADING_SCREEN_NUMBER, "").trim()
+    if (name.isEmpty() || !attributes.startsWith(name, ignoreCase = true)) return attributes
+    val rest = attributes.substring(name.length)
+    return if (rest.isEmpty() || rest[0].isWhitespace()) rest.trim() else attributes
+}
+
+private val LEADING_SCREEN_NUMBER = Regex("^\\s*\\d+\\s*:")
 
 class VenueShowsApi(private val byvenueUrl: String = "https://in.bookmyshow.com$BYVENUE_PATH", private val fetch: suspend (url: String) -> String) {
     suspend fun day(venueCode: String, date: String): VenueDay =

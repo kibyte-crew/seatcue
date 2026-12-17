@@ -33,6 +33,13 @@ class ShowMatcherTest {
         assertFalse(ShowMatcher.matches(show(attrs = "IMAX"), spec(format = "dolby cinema")))
     }
 
+    @Test fun oldAlertWithRawFormatStillMatches() {
+        val s = Show("ACPM", "V", "20261216", "1", "ET1", "Avengers: Doomsday", "2D", "Telugu", "AIR COOLED", "3:CHANDRAKALA", LocalDateTime.of(2026, 12, 16, 20, 0))
+        assertTrue(ShowMatcher.matches(s, spec(format = "AIR COOLED")))
+        assertTrue("saved before the screen name was stripped", ShowMatcher.matches(s, spec(format = "CHANDRAKALA AIR COOLED")))
+        assertFalse(ShowMatcher.matches(s, spec(format = "LALITHA AIR COOLED")))
+    }
+
     @Test fun languageFilterExcludesOthers() {
         val s = spec(languages = setOf("Telugu"))
         assertFalse(ShowMatcher.matches(show(lang = "Hindi"), s))
