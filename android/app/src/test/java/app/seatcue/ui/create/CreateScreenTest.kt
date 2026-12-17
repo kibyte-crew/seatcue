@@ -494,6 +494,38 @@ class CreateScreenTest {
         compose.onNodeWithText("Screen 1 · Dolby Cinema").assertExists()
     }
 
+    @Test fun showTimeStaysWholeWithALongVenue() {
+        val long = "Asian Lakshmikala Cinepride: Moosapet"
+        toShowStep(at(12, 35).copy(venueName = long))
+        val node = compose.onNode(hasText("Sat 13 · 12:35 PM", substring = true) and hasAnyAncestor(hasTestTag("step-show")), useUnmergedTree = true)
+        val r = mutableListOf<TextLayoutResult>()
+        node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+        assertEquals(1, r.single().lineCount)
+        assertTrue(r.single().layoutInput.text.text.startsWith("Sat 13 · 12:35 PM · "))   // the full time is laid out; only the venue may be cut
+        assertTrue(r.single().layoutInput.text.text.contains("12:35 PM"))
+        assertTrue(r.single().getLineEnd(0, visibleEnd = true) >= "Sat 13 · 12:35 PM".length)
+    }
+
+    @Test fun anyHelpUsesTheRealWatchCap() {
+        toShowStep(at(19, 30))
+        assertTrue(showAnyHelp().contains("earliest ${app.seatcue.core.watch.WatchEngine.MAX_WATCHED}."))
+        compose.onNodeWithText(showAnyHelp()).assertExists()
+    }
+
+    @Test fun showsLoadFailureShowsRetry() {
+        val b = FakeBackend().apply { failDays = true }
+        val vm = toStep2(b)
+        vm.toggleTheatre("A"); vm.toggleDate(SAT); compose.waitForIdle()
+        click("next")
+        compose.onNodeWithText("Couldn't check listed shows").assertExists()
+        compose.onAllNodes(hasText("No matching shows are listed yet", substring = true)).assertCountEquals(0)
+        compose.onNodeWithText("Any matching show").assertIsSelected()
+        b.failDays = false; b.days["A" to "20251213"] = listOf(at(19, 30))
+        click("listed-retry")
+        compose.onAllNodes(hasText("Couldn't check listed shows")).assertCountEquals(0)
+        compose.onNodeWithText("Sat 13 · 7:30 PM · Venue A").assertExists()
+    }
+
     @Test fun anyMatchingShowIsSelectedFirst() {
         toShowStep(at(19, 30))
         compose.onNodeWithText("Any matching show").assertIsSelected()
@@ -538,11 +570,34 @@ class CreateScreenTest {
         compose.onAllNodes(hasText("hasn't listed", substring = true)).assertCountEquals(0)
     }
 
-    @Test fun reviewShowsTheMockRows() {
+    private fun centreY(text: String): Float =
+        compose.onNode(hasText(text) and hasAnyAncestor(hasTestTag("step-review")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center.y
+
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun reviewShowsTheMockRows() {
         toReviewWithFormat(null)
-        listOf("Waiting for shows", "every 5 min", "Then watching seats", "every 60 s · up to 5 shows", "Seat alert", "Alarm, rings until dismissed", "Format alert", "Notification")
-            .forEach { compose.onNodeWithText(it).assertExists() }
+        val rows = listOf(
+            "Waiting for shows" to "every 5 min",
+            "Then watching seats" to "every 60 s · up to ${app.seatcue.core.watch.WatchEngine.MAX_WATCHED} shows",
+            "Seat alert" to "Alarm, rings until dismissed",
+            "Format alert" to "Notification",
+        )
+        rows.forEach { (k, v) ->
+            assertEquals(k, 1, lineCount("step-review", k))
+            assertEquals(v, 1, lineCount("step-review", v))
+            assertEquals("$k beside $v", centreY(k), centreY(v), 1f)
+        }
+        assertEquals(reviewWatchingValue(Intervals()), rows[1].second)
         compose.onAllNodesWithTag("seg-on").assertCountEquals(0)   // the mock's Review has no progress bar
+    }
+
+    @Test fun reviewWithoutSeatWatchingHidesTheSeatRows() {
+        val vm = toReviewWithFormat(null)
+        vm.setWatchSeats(false); compose.waitForIdle()
+        compose.onNodeWithText("Then watching seats").assertDoesNotExist()
+        compose.onNodeWithText("Seat alert").assertDoesNotExist()
+        compose.onNodeWithText("Waiting for shows").assertExists()
+        compose.onNodeWithText("Format alert").assertExists()
     }
 
     @Test fun walksTheStepsAndSaves() {

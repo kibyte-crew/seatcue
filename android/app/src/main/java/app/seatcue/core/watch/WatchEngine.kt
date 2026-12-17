@@ -266,15 +266,16 @@ class WatchEngine(
         }
     }
 
-    private companion object {
-        val IST: ZoneId = ZoneId.of("Asia/Kolkata")
-        val SHOW_ORDER = compareBy<Show>({ it.startsAt }, { it.venueCode }, { it.sessionId })
+    companion object {
+        /** How many listed shows one alert watches for seats (the earliest ones). */
         const val MAX_WATCHED = 5
-        const val DROP_AFTER_ABSENCES = 3
-        const val NEVER = Long.MAX_VALUE
+        private val IST: ZoneId = ZoneId.of("Asia/Kolkata")
+        private val SHOW_ORDER = compareBy<Show>({ it.startsAt }, { it.venueCode }, { it.sessionId })
+        private const val DROP_AFTER_ABSENCES = 3
+        private const val NEVER = Long.MAX_VALUE
 
         /** Identifies a show across venues (a session id alone need not be unique); also the dedupe key. */
-        fun showKey(show: Show) = "${show.venueCode}:${show.sessionId}"
-        fun s2Key(show: Show) = "S2:${showKey(show)}"
+        private fun showKey(show: Show) = "${show.venueCode}:${show.sessionId}"
+        private fun s2Key(show: Show) = "S2:${showKey(show)}"
     }
 }

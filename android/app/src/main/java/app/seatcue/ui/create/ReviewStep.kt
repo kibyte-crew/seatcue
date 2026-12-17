@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.seatcue.core.watch.WatchEngine
 import app.seatcue.data.Intervals
 import app.seatcue.ui.components.FormatLogos
 import app.seatcue.ui.kit.HairlineCard
@@ -26,6 +27,9 @@ import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 
 private fun every(ms: Long) = if (ms % 60_000 == 0L && ms >= 120_000) "every ${ms / 60_000} min" else "every ${ms / 1000} s"
+
+/** Value of the "Then watching seats" row; the cap is the real one the watcher applies. */
+internal fun reviewWatchingValue(intervals: Intervals) = "${every(intervals.seatMs)} · up to ${WatchEngine.MAX_WATCHED} shows"
 
 /** The sentence the alert will be saved as, the format-fit warnings, the Stage 1 "already open" result, and how and how often it will watch (mock "Review"). */
 @Composable
@@ -59,18 +63,18 @@ fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
                 "Right now",
                 (if (r.shows == 1) "1 show live right now" else "${r.shows} shows live right now") +
                     (state.reviewCoverage?.let { " (${it.checked} of ${it.total} theatre-dates checked)" } ?: ""),
-                valueColor = t.accent, tag = "review-check",
+                valueColor = t.accent, tag = "review-check", maxLines = Int.MAX_VALUE,
             )
             ReviewCheck.None -> KvRow(
                 "Right now",
                 state.reviewCoverage?.let { "No shows yet in the ${it.checked} theatre-dates checked (of ${it.total}) — we'll keep checking" } ?: "No shows yet, we'll keep checking",
-                tag = "review-check",
+                tag = "review-check", maxLines = Int.MAX_VALUE,
             )
-            ReviewCheck.Failed -> KvRow("Right now", "Couldn't check now, we'll keep trying", valueColor = t.warning, tag = "review-check")
+            ReviewCheck.Failed -> KvRow("Right now", "Couldn't check now, we'll keep trying", valueColor = t.warning, tag = "review-check", maxLines = Int.MAX_VALUE)
         }
         KvRow("Waiting for shows", every(intervals.stage1Ms))
         if (d.watchSeats) {
-            KvRow("Then watching seats", "${every(intervals.seatMs)} · up to 5 shows")
+            KvRow("Then watching seats", reviewWatchingValue(intervals))
             KvRow("Seat alert", "Alarm, rings until dismissed")
         }
         KvRow("Format alert", "Notification")
@@ -82,19 +86,19 @@ fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
     if (state.saveFailed) Notice("Couldn't save the alert. Try again.", Modifier.padding(horizontal = SidePad, vertical = 12.dp))
 }
 
-/** One mock `.kv` row: muted key left, bold value right, a hairline under it. A long value wraps in the space beside the key. */
+/** One mock `.kv` row: muted one-line key (never squeezed), bold end-aligned value taking the rest, a hairline under it. Values ellipsize; only the live-check result may wrap, as it can be long. */
 @Composable
-private fun KvRow(label: String, value: String, valueColor: androidx.compose.ui.graphics.Color? = null, tag: String? = null) {
+private fun KvRow(label: String, value: String, valueColor: androidx.compose.ui.graphics.Color? = null, tag: String? = null, maxLines: Int = 1) {
     val t = LocalSeatCueTokens.current
     val line = t.hairline
     Row(
         Modifier.fillMaxWidth().padding(horizontal = SidePad).drawBehind { drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
             .padding(vertical = 7.6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp)
+        Text(label, color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp, maxLines = 1, softWrap = false)
         Text(
-            value, Modifier.weight(1f).then(if (tag != null) Modifier.testTag(tag) else Modifier),
+            value, Modifier.weight(1f).then(if (tag != null) Modifier.testTag(tag) else Modifier), maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             color = Contrast.ensure(valueColor ?: t.text, t.bg), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
         )
     }

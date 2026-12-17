@@ -175,7 +175,7 @@ data class CreateState(
     val theatres: List<Theatre> = emptyList(), val theatresLoading: Boolean = true,
     val theatresFromSearch: Boolean = false, val theatresFailed: Boolean = false, val theatreQuery: String = "",
     val formats: Map<String, TheatreFormats> = emptyMap(),
-    val listedShows: List<Show> = emptyList(), val listedLoading: Boolean = false,
+    val listedShows: List<Show> = emptyList(), val listedLoading: Boolean = false, val listedFailed: Boolean = false,
     val layout: SeatLayout? = null, val layoutLoading: Boolean = false, val layoutFailed: Boolean = false,
     val review: ReviewCheck = ReviewCheck.Idle,
     /** Set when the 12-request cap cut the review check / the listed-shows probe short. */
@@ -502,24 +502,27 @@ class CreateViewModel(
     }
 
     /** Looks for shows of the movie on the selected dates (today when none) at the selected theatres: the "Listed" badges and step 3's list. Best effort. */
+    fun retryListed() = refreshListed()
+
     private fun refreshListed() {
         probeJob?.cancel()
         val d = _state.value.draft
         val city = d.city
-        if (city == null || !d.hasMovie || d.theatres.isEmpty()) { _state.update { it.copy(listedShows = emptyList(), listedLoading = false, listedCoverage = null) }; return }
-        _state.update { it.copy(listedLoading = true) }
+        if (city == null || !d.hasMovie || d.theatres.isEmpty()) { _state.update { it.copy(listedShows = emptyList(), listedLoading = false, listedFailed = false, listedCoverage = null) }; return }
+        _state.update { it.copy(listedLoading = true, listedFailed = false) }
         probeJob = scope.launch {
             delay(probeDebounceMs)
             val spec = d.baseSpec(city).copy(format = null, windows = emptyList(), fixedShow = null)
             val days = d.dates.ifEmpty { setOf(today()) }.sorted().map { it.format(ISO) }
             val all = probePairs(d.theatres.map { it.code }, days)
             val found = ArrayList<Show>()
+            var failures = 0
             for ((venue, date) in all.take(MAX_PROBES)) {
                 try { found += day(venue, date).filter { ShowMatcher.matches(it, spec) } }
-                catch (e: CancellationException) { throw e } catch (e: Exception) { /* a failed probe only drops its badge */ }
+                catch (e: CancellationException) { throw e } catch (e: Exception) { failures++ /* a failed probe only drops its badge, unless nothing was found at all */ }
             }
             val coverage = Coverage(minOf(all.size, MAX_PROBES), all.size).takeIf { all.size > MAX_PROBES }
-            _state.update { it.copy(listedShows = found, listedLoading = false, listedCoverage = coverage) }
+            _state.update { it.copy(listedShows = found, listedLoading = false, listedFailed = failures > 0 && found.isEmpty(), listedCoverage = coverage) }
         }
     }
 
