@@ -108,3 +108,14 @@ class MatchScreenTest {
         compose.onNodeWithContentDescription("G5 wanted").assertDoesNotExist()
     }
 }
+
+class MatchAgoTickTest {
+    @Test fun waitsForTheTextToChange() {
+        assertEquals(5_000L, msUntilAgoChanges(0, 0))        // "just now" holds for 5 s
+        assertEquals(1_000L, msUntilAgoChanges(0, 5_000))    // then the seconds roll each second
+        assertEquals(400L, msUntilAgoChanges(0, 30_600))
+        assertEquals(60_000L, msUntilAgoChanges(0, 60_000))  // minutes
+        assertEquals(30_000L, msUntilAgoChanges(0, 90_000))
+        assertEquals(3_600_000L - 7_200_000L % 3_600_000L, msUntilAgoChanges(0, 7_200_000))
+    }
+}

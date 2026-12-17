@@ -4,28 +4,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
-import app.seatcue.ui.components.FormatLogos
-import app.seatcue.ui.create.screenLabel
-import app.seatcue.ui.create.venueLabel
-import app.seatcue.ui.kit.MockGlow
-import app.seatcue.ui.kit.PrimaryCta
-import app.seatcue.ui.kit.SecondaryCta
-import app.seatcue.ui.kit.SidePad
-import app.seatcue.ui.theme.Contrast
-import coil3.compose.AsyncImage
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -46,13 +27,23 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -60,19 +51,27 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.seatcue.core.model.Show
+import app.seatcue.ui.components.FormatLogos
 import app.seatcue.ui.components.LocalHazeState
 import app.seatcue.ui.components.SeatMap
+import app.seatcue.ui.create.screenLabel
+import app.seatcue.ui.create.venueLabel
+import app.seatcue.ui.kit.MockGlow
+import app.seatcue.ui.kit.PrimaryCta
+import app.seatcue.ui.kit.SecondaryCta
+import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.motion.SkeletonCard
 import app.seatcue.ui.motion.sharedPoster
 import app.seatcue.ui.motion.sharedTitle
+import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
+import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.HazeState
-import kotlinx.coroutines.delay
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 private val DAY_TIME = DateTimeFormatter.ofPattern("EEE d MMM · h:mm a", Locale.ENGLISH)
-private const val TICK_MS = 1_000L
 
 /** The match detail: holds the ViewModel; [MatchContent] is the stateless screen. */
 @Composable
@@ -81,7 +80,7 @@ fun MatchScreen(alertId: Long, onKeepWatching: () -> Unit) {
     val vm: MatchViewModel = viewModel(key = "match-$alertId", factory = MatchViewModel.factory(context, alertId))
     val state by vm.state.collectAsState()
     val poster by vm.poster.collectAsState()
-    val now by rememberNow()
+    val now by rememberNow(state.line.takenAt)
     MatchContent(
         alertId, state, poster, now, onSelect = vm::select, onKeepWatching = onKeepWatching, onBack = onKeepWatching,
         onBook = { url ->
@@ -90,17 +89,34 @@ fun MatchScreen(alertId: Long, onKeepWatching: () -> Unit) {
     )
 }
 
-/** Wall-clock time, refreshed every second while the screen is visible (the "taken 30s ago" seconds roll). */
+/** Wall-clock time, refreshed only when the "taken … ago" text changes (see [msUntilAgoChanges]) while the screen is visible. */
 @Composable
-private fun rememberNow(): State<Long> {
+private fun rememberNow(takenAt: Long?): State<Long> {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val now = remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(lifecycle) {
+    LaunchedEffect(lifecycle, takenAt) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) { now.value = System.currentTimeMillis(); delay(TICK_MS) }
+            now.value = System.currentTimeMillis()
+            if (takenAt != null) while (true) {
+                delay(msUntilAgoChanges(takenAt, now.value))
+                now.value = System.currentTimeMillis()
+            }
         }
     }
     return now
+}
+
+/** Time until `relativeAgo(then, now)` reads differently: "just now" holds to 5 s, then the seconds change every second to a minute, then minutes, hours, days. */
+internal fun msUntilAgoChanges(then: Long, now: Long): Long {
+    val age = (now - then).coerceAtLeast(0)
+    if (age < 5_000) return 5_000 - age
+    val step = when {
+        age < 60_000 -> 1_000L
+        age < 3_600_000 -> 60_000L
+        age < 86_400_000 -> 3_600_000L
+        else -> 86_400_000L
+    }
+    return step - age % step
 }
 
 /** Mock "Screen 7 - Match detail": back link, hero, details, amber freshness card, a read-only seat map; the two actions stay pinned below. */

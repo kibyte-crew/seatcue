@@ -70,6 +70,9 @@ fun orderSeatIds(ids: Collection<String>, layout: SeatLayout?): List<String> {
 private class Good(val layout: SeatLayout, val matched: Set<String>, val taken: List<String>)
 private class Check(val good: Good? = null, val error: String? = null)
 
+/** Debug builds set this (src/debug) to give their own stored alert a seat layout without the network; null in every other build, so Match always fetches the live layout. */
+object MatchLayoutOverride { @Volatile var layoutFor: (suspend (Show) -> SeatLayout?)? = null }
+
 class MatchViewModel(
     private val alertId: Long,
     alerts: Flow<List<AlertView>>,
@@ -170,7 +173,7 @@ class MatchViewModel(
                 val graph = context.applicationContext.appGraph
                 MatchViewModel(
                     alertId, graph.repository.observeAlerts(),
-                    layoutFor = { show -> withContext(Dispatchers.Default) { graph.uiSeatLayoutApi.layout(show.venueCode, show.sessionId) } },
+                    layoutFor = { show -> MatchLayoutOverride.layoutFor?.invoke(show) ?: withContext(Dispatchers.Default) { graph.uiSeatLayoutApi.layout(show.venueCode, show.sessionId) } },
                     posterFor = { spec ->
                         spec.eventCode?.let { graph.lookupApi.movieDetails(City(spec.city, spec.city, spec.regionCode), it).posterUrl }
                     },

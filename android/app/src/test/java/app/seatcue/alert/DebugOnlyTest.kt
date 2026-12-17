@@ -22,4 +22,15 @@ class DebugOnlyTest {
         } catch (e: PackageManager.NameNotFoundException) { false }
         assertEquals(BuildConfig.DEBUG, found)
     }
+
+    /** The debug matched alert (and so its seat-layout hook data) is compiled into the debug variant only. */
+    @Test fun debugMatchedAlertOnlyInDebug() {
+        val found = try { Class.forName("app.seatcue.debug.DebugMatchedAlert"); true } catch (e: ClassNotFoundException) { false }
+        assertEquals(BuildConfig.DEBUG, found)
+    }
+
+    /** Without the debug hook Match fetches the live layout, in every variant. */
+    @Test fun matchLayoutHookIsUnsetByDefault() {
+        org.junit.Assert.assertNull(app.seatcue.ui.match.MatchLayoutOverride.layoutFor)
+    }
 }

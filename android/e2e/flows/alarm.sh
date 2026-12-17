@@ -1,16 +1,15 @@
 #!/bin/bash
-# Alarm and Match, driven with the debug broadcasts only: DEBUG_SEED seeds a past-dated alert (it cannot ring), DEBUG_ALARM rings a fake
-# alarm through the real path (id 999999, G10 + G11). Never saves an alert from the UI. The ring is stopped at the end, whatever happens.
+# Alarm and Match, driven with the debug broadcasts only: DEBUG_ALARM stores one paused, finished-match debug alert (never polled; seat map
+# built in the debug build, so it works offline) and rings it through the real path (G10 + G11). Sliding to open shows its Match screen.
+# Never saves an alert from the UI. The ring is stopped at the end, whatever happens.
 # Pairs 01-alarm with mocks/alarm.png and 02-match with mocks/match.png. Run via: android/e2e/run.sh alarm
 set -e
 H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
 ADB=${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}; SERIAL=${SERIAL:-adb-RZGL11T2CLX-5xmNgf._adb-tls-connect._tcp}
-spec="'{\"city\":\"hyderabad\",\"regionCode\":\"HYD\",\"movieQuery\":\"x\",\"movieTitle\":\"Monsoon Static\",\"eventGroup\":null,\"format\":null,\"languages\":[],\"venueCodes\":[],\"dates\":[\"20200101\"],\"windows\":[],\"fixedShow\":null,\"seats\":{\"count\":2,\"together\":false,\"rows\":null,\"centre\":false,\"category\":null,\"pickedSeatIds\":[\"G10\",\"G11\"],\"watchSeats\":true},\"eventCode\":null}'"
 stop_ring(){ "$A" tapt "Dismiss · stop ringing" >/dev/null 2>&1 || true; }
 trap stop_ring EXIT
 "$A" broadcast DEBUG_CLEAR >/dev/null; sleep 2
-"$A" broadcast DEBUG_SEED --es spec "$spec" >/dev/null; sleep 1
-"$A" broadcast DEBUG_ALARM >/dev/null; sleep 4
+"$A" broadcast DEBUG_ALARM >/dev/null; sleep 5
 "$A" shot 01-alarm@alarm
 # Slide to open: drag the knob (found by its description) across the track, ending near the right screen edge.
 size=$("$ADB" -s "$SERIAL" shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${size%x*}
