@@ -21,5 +21,32 @@ data class Listings(val nowShowing: List<Movie>, val comingSoon: List<Movie>)
 enum class FormatHint { LISTS_FORMAT, NEVER_LISTED, UNKNOWN }
 data class MovieDetails(val posterUrl: String?, val releaseDate: LocalDate?)
 
-/** Shown for a theatre whose chain logo BookMyShow did not give. */
-const val DEFAULT_VENUE_LOGO = "https://assets-in.bmscdn.com/moviesmaster/movies-showtimes/v4/cinema-icon/default.png"
+
+/** What is shown in a theatre's logo slot: BookMyShow's chain logo, or the chain's first letters when there is none. */
+sealed interface TheatreMark {
+    data class Logo(val url: String) : TheatreMark
+    data class Monogram(val letters: String) : TheatreMark
+}
+
+/** Logos learned from showtimes cards: by venue code, and by chain so that venues not in the movie's showtimes get their chain's logo too. */
+data class VenueLogos(val byVenue: Map<String, String> = emptyMap(), val byChain: Map<String, String> = emptyMap())
+
+/** BookMyShow's placeholder tile (a faint grey building on white): never worth showing. */
+fun isDefaultLogo(url: String): Boolean = url.lowercase().let { it.endsWith("default.png") || it.endsWith("default_1.png") }
+
+/** The chain of a venue: the first word of its name, lower-cased, without trailing ":" or ",". */
+fun chainKey(venueName: String): String = venueName.trim().substringBefore(' ').trimEnd(':', ',').lowercase()
+
+private const val ICONS = "https://assets-in.bmscdn.com/moviesmaster/movies-showtimes/v4/cinema-icon/"
+
+/** Chain logos BookMyShow is known to serve (from its showtimes cards), so a first run already has them. */
+val SEED_CHAIN_LOGOS: Map<String, String> = mapOf(
+    "pvr" to "pvr.png", "inox" to "inox.png", "cinepolis" to "cinepolis_1.png", "asian" to "asian.png", "amb" to "amb.png",
+    "prasads" to "prasads.png", "miraj" to "miraj_mirc.png", "aparna" to "aparna-cinemas.png", "aaa" to "aaa.png",
+    "gpr" to "gpr.png", "jp" to "jp-cinemas.png", "movietime" to "movietime.png", "roongta" to "roongta.png",
+    "cineverse" to "cineverse.png", "connplex" to "connplex_cnml.png", "moviemax" to "movie-max.png",
+    "mahalaxmi" to "mahalaxmi_thea.png", "art" to "art_cinev1.png",
+).mapValues { ICONS + it.value }
+
+/** The first two letters of the chain word, upper-cased. */
+fun monogramFor(venueName: String): String = chainKey(venueName).filter { it.isLetterOrDigit() }.take(2).uppercase().ifEmpty { "?" }

@@ -8,12 +8,17 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.seatcue.AppGraph
 import app.seatcue.appGraph
 import app.seatcue.core.bms.City
-import app.seatcue.core.bms.DEFAULT_VENUE_LOGO
 import app.seatcue.core.bms.Edition
 import app.seatcue.core.bms.Listings
 import app.seatcue.core.bms.Movie
 import app.seatcue.core.bms.MovieDetails
+import app.seatcue.core.bms.SEED_CHAIN_LOGOS
 import app.seatcue.core.bms.Theatre
+import app.seatcue.core.bms.TheatreMark
+import app.seatcue.core.bms.VenueLogos
+import app.seatcue.core.bms.chainKey
+import app.seatcue.core.bms.isDefaultLogo
+import app.seatcue.core.bms.monogramFor
 import app.seatcue.core.bms.TheatreList
 import app.seatcue.core.match.FormatChip
 import app.seatcue.core.match.FormatChips
@@ -138,8 +143,8 @@ data class CreateState(
     val posters: Map<String, String?> = emptyMap(),
     val searchResults: List<Movie>? = null, val searching: Boolean = false, val queryError: String? = null,
     val editionLanguages: List<String> = emptyList(), val releaseDate: LocalDate? = null,
-    /** Venue code -> chain logo URL, filled after a movie is chosen. */
-    val venueLogos: Map<String, String> = emptyMap(),
+    /** Logos learned from BookMyShow, filled after a movie is chosen. */
+    val venueLogos: VenueLogos = VenueLogos(),
     val theatres: List<Theatre> = emptyList(), val theatresLoading: Boolean = true,
     val theatresFromSearch: Boolean = false, val theatresFailed: Boolean = false, val theatreQuery: String = "",
     val formats: Map<String, TheatreFormats> = emptyMap(),
@@ -155,7 +160,12 @@ data class CreateState(
     /** The first ten now-showing movies: what the search box offers on focus. */
     val topMovies: List<Movie> get() = listings?.nowShowing.orEmpty().take(10)
 
-    fun logoFor(venueCode: String): String = venueLogos[venueCode] ?: DEFAULT_VENUE_LOGO
+    /** The venue's own logo, else its chain's learned logo, else the built-in chain logo, else the chain's first letters. */
+    fun logoFor(venueCode: String, venueName: String): TheatreMark {
+        val chain = chainKey(venueName)
+        val url = (venueLogos.byVenue[venueCode] ?: venueLogos.byChain[chain] ?: SEED_CHAIN_LOGOS[chain])?.takeUnless(::isDefaultLogo)
+        return if (url != null) TheatreMark.Logo(url) else TheatreMark.Monogram(monogramFor(venueName))
+    }
 
     /** Format chips from the selected theatres whose formats are known (spec 5.7). Each chip's count is "N of [draft.theatres].size". */
     val formatChips: List<FormatChip>
@@ -185,7 +195,7 @@ interface CreateBackend {
     suspend fun movieDetails(city: City, eventCode: String): MovieDetails
     suspend fun editions(city: City, eventCode: String): List<Edition>
     suspend fun cities(): List<City>
-    suspend fun venueLogos(city: City, eventCode: String): Map<String, String>
+    suspend fun venueLogos(city: City, eventCode: String): VenueLogos
     suspend fun theatres(city: City): TheatreList
     suspend fun setDefaultCity(city: City)
     suspend fun theatreFormats(theatre: Theatre): Set<String>
@@ -381,8 +391,8 @@ class CreateViewModel(
             _state.update { if (it.draft.movie == movie) it.copy(editionLanguages = langs) else it }
         }
         scope.launch {
-            val logos = try { backend.venueLogos(city, movie.eventCode) } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyMap() }
-            _state.update { it.copy(venueLogos = it.venueLogos + logos) }
+            val logos = try { backend.venueLogos(city, movie.eventCode) } catch (e: CancellationException) { throw e } catch (e: Exception) { VenueLogos() }
+            _state.update { it.copy(venueLogos = VenueLogos(it.venueLogos.byVenue + logos.byVenue, it.venueLogos.byChain + logos.byChain)) }
         }
         scope.launch {
             val release = try { backend.movieDetails(city, movie.eventCode).releaseDate } catch (e: CancellationException) { throw e } catch (e: Exception) { null }

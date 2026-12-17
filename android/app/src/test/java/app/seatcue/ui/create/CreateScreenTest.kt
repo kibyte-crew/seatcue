@@ -10,7 +10,10 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.unit.dp
 import app.seatcue.core.bms.Theatre
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performSemanticsAction
@@ -244,13 +247,22 @@ class CreateScreenTest {
         assertEquals(1, lineCount("theatre-option", "A very long address line that goes on and on, Moosapet, Hyderabad, Telangana 500018"))
     }
 
-    @Test fun searchFallbackTheatresUseDefaultLogo() {
+    @Test fun searchFallbackTheatresUseMonogram() {
         val b = FakeBackend().apply { theatresFromSearch = true; logos = emptyMap(); screenFormats["A"] = emptySet() }
         val vm = toStep2(b)
-        assertEquals(app.seatcue.core.bms.DEFAULT_VENUE_LOGO, vm.state.value.logoFor("A"))
+        assertEquals(app.seatcue.core.bms.TheatreMark.Monogram("AL"), vm.state.value.logoFor("A", "ALLU Cinemas: Kokapet"))
         pickTheatre("allu")
         compose.onAllNodes(hasTestTag("theatre-row") and hasAnyDescendant(hasTestTag("theatre-logo")), useUnmergedTree = true).assertCountEquals(1)
+        compose.onNode(hasText("AL") and hasAnyAncestor(hasTestTag("theatre-row")), useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Looking up formats…").assertDoesNotExist()
+    }
+
+    @Test fun monogramRendersLegibly() {
+        compose.setContent {
+            SeatCueTheme(Appearance(animations = Motion.REDUCED)) { app.seatcue.ui.components.TheatreLogo(app.seatcue.core.bms.TheatreMark.Monogram("AL")) }
+        }
+        compose.onNodeWithText("AL").assertExists()
+        compose.onNodeWithTag("theatre-logo", useUnmergedTree = true).assertWidthIsEqualTo(32.dp).assertHeightIsEqualTo(32.dp)
     }
 
     @Test fun weekendDateChipOneLine() {

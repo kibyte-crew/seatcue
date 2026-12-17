@@ -187,7 +187,7 @@ class LookupApi(
         }
     }
 
-    private class MovieDay(val key: String, val fetchedAt: Long, val editions: List<Edition>, val logos: Map<String, String>)
+    private class MovieDay(val key: String, val fetchedAt: Long, val editions: List<Edition>, val logos: VenueLogos)
 
     private var movieDay: MovieDay? = null
     private val movieDayLock = Mutex()
@@ -210,7 +210,9 @@ class LookupApi(
             val widgets = body?.get("showtimeWidgets").arr() ?: throw FatalBmsException("unexpected response from the BookMyShow movie API for $eventCode")
             val chips = ArrayList<Edition>().also { collectChips(body?.get("bottomSheetData"), it) }
             val editions = chips.ifEmpty { singleEdition(body?.get("topStickyWidgets"), eventCode) }
-            val logos = LinkedHashMap<String, String>().also { collectLogos(widgets, it) }
+            val byVenue = LinkedHashMap<String, String>(); val byChain = LinkedHashMap<String, String>()
+            collectLogos(widgets, byVenue, byChain)
+            val logos = VenueLogos(byVenue, byChain)
             MovieDay(key, clock(), editions, logos)
         }.also { movieDay = it }
     }
@@ -230,15 +232,20 @@ class LookupApi(
         else -> null
     }
 
-    private fun collectLogos(node: JsonElement?, out: MutableMap<String, String>) {
+    private fun collectLogos(node: JsonElement?, byVenue: MutableMap<String, String>, byChain: MutableMap<String, String>) {
         when (node) {
-            is JsonArray -> node.forEach { collectLogos(it, out) }
+            is JsonArray -> node.forEach { collectLogos(it, byVenue, byChain) }
             is JsonObject -> {
                 if (node["type"].str() == "venue-card") {
-                    val code = node["additionalData"].obj()?.get("venueCode").str()
-                    val logo = findLogoUrl(node["header"])
-                    if (code != null && logo != null) out[code] = logo
-                } else node.values.forEach { collectLogos(it, out) }
+                    val extra = node["additionalData"].obj()
+                    val code = extra?.get("venueCode").str()
+                    val name = extra?.get("venueName").str()
+                    val logo = findLogoUrl(node["header"])?.takeUnless(::isDefaultLogo)
+                    if (logo != null) {
+                        if (code != null) byVenue[code] = logo
+                        if (name != null) byChain[chainKey(name)] = logo
+                    }
+                } else node.values.forEach { collectLogos(it, byVenue, byChain) }
             }
             else -> {}
         }
@@ -254,22 +261,38 @@ class LookupApi(
     suspend fun editions(city: City, eventCode: String, date: String?): List<Edition> = movieDay(city, eventCode, date).editions
 
     private val logoCache = ConcurrentHashMap<String, String>()
+    private val chainLogoCache = ConcurrentHashMap<String, String>()
     private var logosLoaded = false
     private fun logoFile() = cacheDir?.let { File(it, "venue-logos.json") }
 
-    /** Venue code -> chain logo URL for every venue seen so far (kept in memory and on disk), after adding this movie's venues for today. */
-    suspend fun venueLogos(city: City, eventCode: String): Map<String, String> {
+    /** Venue code and chain -> logo URL for everything seen so far (kept in memory and on disk), after adding this movie's venues for today. */
+    suspend fun venueLogos(city: City, eventCode: String): VenueLogos {
         val fresh = movieDay(city, eventCode, null).logos
         synchronized(logoCache) {
             if (!logosLoaded) {
                 logosLoaded = true
-                try { logoFile()?.takeIf { it.exists() }?.let { f -> Json.parseToJsonElement(f.readText()).obj()?.forEach { (k, v) -> v.str()?.let { logoCache.putIfAbsent(k, it) } } } } catch (_: Exception) { }
+                try {
+                    logoFile()?.takeIf { it.exists() }?.let { f ->
+                        val root = Json.parseToJsonElement(f.readText()).obj()
+                        // The first version of the file was the venue map itself; the chain map came with "venues"/"chains".
+                        val venues = root?.get("venues").obj() ?: root.takeIf { it?.containsKey("chains") != true }
+                        venues?.forEach { (k, v) -> v.str()?.takeUnless(::isDefaultLogo)?.let { logoCache.putIfAbsent(k, it) } }
+                        root?.get("chains").obj()?.forEach { (k, v) -> v.str()?.takeUnless(::isDefaultLogo)?.let { chainLogoCache.putIfAbsent(k, it) } }
+                    }
+                } catch (_: Exception) { /* a corrupt cache file is the same as none */ }
             }
-            logoCache.putAll(fresh)
+            logoCache.putAll(fresh.byVenue)
+            chainLogoCache.putAll(fresh.byChain)
             try {
-                logoFile()?.let { f -> f.parentFile?.mkdirs(); f.writeText(JsonObject(logoCache.mapValues { JsonPrimitive(it.value) }).toString()) }
+                logoFile()?.let { f ->
+                    f.parentFile?.mkdirs()
+                    f.writeText(buildJsonObject {
+                        put("venues", JsonObject(logoCache.mapValues { JsonPrimitive(it.value) }))
+                        put("chains", JsonObject(chainLogoCache.mapValues { JsonPrimitive(it.value) }))
+                    }.toString())
+                }
             } catch (_: Exception) { /* the cache is best effort */ }
-            return HashMap(logoCache)
+            return VenueLogos(HashMap(logoCache), HashMap(chainLogoCache))
         }
     }
 

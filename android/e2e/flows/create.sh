@@ -22,7 +22,9 @@ H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
 "$A" shot 06-theatres-empty@create2-theatres
 "$A" tapid theatre-search; sleep 1.5
 "$A" shot 07-theatre-dropdown
-"$A" type "allu"; sleep 1.5
+"$A" type "a"; sleep 1.5
+"$A" shot 07b-theatre-dropdown-a   # many chains: real logos or monograms, never the faint default tile
+"$A" type "llu"; sleep 1.5
 "$A" shot 08-theatre-filtered
 "$A" tapid theatre-option; sleep 2.5
 "$A" shot 09-theatre-chosen
@@ -66,3 +68,10 @@ print("state ok")' || exit 1
 "$A" shot 02b-dates-time@create2-theatres
 tapsc dates-more nocheck; sleep 1
 "$A" shot 10-more-dates
+# More chains ticked, to see their logos in the rows (not a mock state).
+for _ in 1 2 3 4 5 6; do "$A" swipe 700 1000 700 2300 250; done; sleep 0.8
+for Q in asian inox prasads; do
+  "$A" tapid theatre-search; sleep 1; "$A" type "$Q"; sleep 1.5
+  "$A" tapid theatre-option; sleep 2.5
+done
+"$A" shot 11-ticked-chains

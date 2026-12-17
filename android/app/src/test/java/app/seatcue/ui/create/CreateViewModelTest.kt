@@ -7,6 +7,9 @@ import app.seatcue.core.bms.Movie
 import app.seatcue.core.bms.MovieDetails
 import app.seatcue.core.bms.Theatre
 import app.seatcue.core.bms.TheatreList
+import app.seatcue.core.bms.TheatreMark
+import app.seatcue.core.bms.VenueLogos
+import app.seatcue.core.bms.chainKey
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.SeatLayout
 import app.seatcue.core.model.Show
@@ -60,6 +63,7 @@ internal class FakeBackend : CreateBackend {
     var releaseDate: LocalDate = LocalDate.of(2025, 12, 12)
     var theatresFromSearch = false
     var logos: Map<String, String> = mapOf("A" to "https://logos/a.png")
+    var chainLogos: Map<String, String> = emptyMap()
     var found: List<Movie> = listOf(MOVIE)
     var searches = 0
 
@@ -69,7 +73,7 @@ internal class FakeBackend : CreateBackend {
     override suspend fun movieDetails(city: City, eventCode: String) = MovieDetails(null, releaseDate)
     override suspend fun editions(city: City, eventCode: String) = listOf(Edition("ET00100", "2D", "Telugu"), Edition("ET00101", "2D", "Hindi"))
     override suspend fun cities(): List<City> { if (failCities) throw TransientBmsException("down"); return listOf(CITY, City("Mumbai", "mumbai", "MUMBAI")) }
-    override suspend fun venueLogos(city: City, eventCode: String) = logos
+    override suspend fun venueLogos(city: City, eventCode: String) = VenueLogos(logos, chainLogos)
     override suspend fun theatres(city: City): TheatreList { if (failTheatres) throw TransientBmsException("down"); return TheatreList(theatres, theatresFromSearch) }
     override suspend fun setDefaultCity(city: City) { savedCity = city }
     override suspend fun theatreFormats(theatre: Theatre): Set<String> {
@@ -114,15 +118,41 @@ class CreateViewModelTest {
                 kotlinx.coroutines.withTimeout(5000) { while (vm.state.value.editionLanguages.isEmpty()) kotlinx.coroutines.delay(20) }
             }
             assertTrue(vm.state.value.editionLanguages.contains("Telugu"))
-            assertTrue(vm.state.value.logoFor("AMBH").endsWith("/amb.png"))
+            assertEquals(TheatreMark.Logo(CHAIN_ICONS + "amb.png"), vm.state.value.logoFor("AMBH", "AMB Cinemas: Gachibowli"))
         } finally { server.close() }
     }
 
-    @Test fun logoForFallsBackToDefault() = runTest(UnconfinedTestDispatcher()) {
-        val vm = vm(FakeBackend())
+    private val CHAIN_ICONS = "https://assets-in.bmscdn.com/moviesmaster/movies-showtimes/v4/cinema-icon/"
+
+    @Test fun chainKeyFromNames() {
+        assertEquals("pvr", chainKey("PVR: Nexus Mall"))
+        assertEquals("amb", chainKey("AMB Cinemas: Gachibowli"))
+        assertEquals("asian", chainKey("Asian Lakshmikala Cinepride: Moosapet"))
+        assertEquals("inox", chainKey("INOX: GVK One"))
+    }
+
+    @Test fun venueLogoWinsAndDefaultIsNeverUsed() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { logos = mapOf("A" to "https://logos/a.png", "B" to CHAIN_ICONS + "default.png", "C" to CHAIN_ICONS + "Default_1.png") }
+        val vm = vm(b)
         vm.selectMovie(MOVIE)
-        assertEquals("https://logos/a.png", vm.state.value.logoFor("A"))
-        assertEquals(app.seatcue.core.bms.DEFAULT_VENUE_LOGO, vm.state.value.logoFor("ZZ"))
+        assertEquals(TheatreMark.Logo("https://logos/a.png"), vm.state.value.logoFor("A", "ALLU Cinemas: Kokapet"))
+        assertEquals(TheatreMark.Monogram("UK"), vm.state.value.logoFor("C", "UK Cineplex: Nacharam"))
+        assertEquals(TheatreMark.Monogram("AR"), vm.state.value.logoFor("B", "Arjun 70MM: Kukatpally"))
+    }
+
+    @Test fun chainLogoCoversOtherVenues() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { logos = mapOf("PVNX" to "https://logos/x/pvr-special.png"); chainLogos = mapOf("pvr" to "https://logos/x/pvr-special.png") }
+        val vm = vm(b)
+        vm.selectMovie(MOVIE)
+        assertEquals(TheatreMark.Logo("https://logos/x/pvr-special.png"), vm.state.value.logoFor("PVIN", "PVR: Inorbit"))
+    }
+
+    @Test fun seedTableCoversFirstUse() {
+        assertEquals(TheatreMark.Logo(CHAIN_ICONS + "amb.png"), CreateState().logoFor("AMBH", "AMB Cinemas: Gachibowli"))
+    }
+
+    @Test fun monogramForUnknownChain() {
+        assertEquals(TheatreMark.Monogram("AL"), CreateState().logoFor("ALUC", "ALLU Cinemas: Kokapet"))
     }
 
     @Test fun draftRequiresMovieTheatreDate() = runTest(UnconfinedTestDispatcher()) {

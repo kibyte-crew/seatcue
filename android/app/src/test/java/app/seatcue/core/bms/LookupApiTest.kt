@@ -146,11 +146,49 @@ class LookupApiTest {
     @Test fun venueLogosFromShowtimes() = runBlocking {
         serveFixtures()
         val base = "https://assets-in.bmscdn.com/moviesmaster/movies-showtimes/v4/cinema-icon/"
-        val logos = api().venueLogos(hyd, "ET00526528")
+        val logos = api().venueLogos(hyd, "ET00526528").byVenue
         assertEquals(base + "amb.png", logos["AMBH"])
         assertEquals(base + "prasads.png", logos["PRHN"])
         assertEquals(base + "asian.png", logos["ACPM"])
         assertEquals(base + "A.jpg", logos["ALUC"])
+    }
+
+    @Test fun venueLogosLearnChainsAndSkipDefaults() = runBlocking {
+        serveFixtures()
+        val l = api().venueLogos(hyd, "ET00526528")
+        val base = "https://assets-in.bmscdn.com/moviesmaster/movies-showtimes/v4/cinema-icon/"
+        assertEquals(base + "pvr.png", l.byChain["pvr"])
+        assertEquals(base + "inox.png", l.byChain["inox"])
+        assertEquals(base + "asian.png", l.byChain["asian"])
+        assertFalse(l.byChain.values.any(::isDefaultLogo))
+        assertFalse(l.byVenue.values.any(::isDefaultLogo))
+        assertNull(l.byChain["arjun"])
+    }
+
+    private fun oneCard(code: String, name: String, logo: String) = """{"data":{"showtimeWidgets":[{"type":"venue-card","additionalData":{"venueCode":"$code","venueName":"$name"},"header":{"url":"$logo/cinema-icon/x.png"}}]}}"""
+
+    @Test fun learnedChainSurvivesReload() = runBlocking {
+        serveFixtures()
+        val dir = tmp.newFolder()
+        api(dir).venueLogos(hyd, "ET00526528")
+        // A new process: the server now answers a movie with one unrelated venue; the earlier chains come back from disk.
+        serve("/api/movies-data/v5/showtimes-by-event/primary-dynamic", oneCard("XX", "Zed Cinemas: Somewhere", "https://x"))
+        val l = api(dir).venueLogos(hyd, "ET00000002")
+        assertTrue(l.byChain["pvr"]!!.endsWith("/pvr.png"))
+        assertTrue(l.byChain["zed"]!!.endsWith("/x.png"))
+        assertTrue(l.byVenue["AMBH"]!!.endsWith("/amb.png"))
+    }
+
+    @Test fun oldFlatLogoFileStillLoadsAndCorruptOneDoesNot() = runBlocking {
+        val dir = tmp.newFolder()
+        val f = java.io.File(dir, "venue-logos.json")
+        f.writeText("""{"OLD":"https://x/cinema-icon/old.png","DEF":"https://x/cinema-icon/default.png"}""")
+        serve("/api/movies-data/v5/showtimes-by-event/primary-dynamic", oneCard("XX", "Zed Cinemas: Somewhere", "https://x"))
+        val l = api(dir).venueLogos(hyd, "ET00000003")
+        assertEquals("https://x/cinema-icon/old.png", l.byVenue["OLD"])
+        assertNull(l.byVenue["DEF"])
+        f.writeText("{not json")
+        assertEquals("https://x/cinema-icon/x.png", api(dir).venueLogos(hyd, "ET00000003").byVenue["XX"])
     }
 
     @Test fun venueLogosReuseEditionsResponse() = runBlocking {

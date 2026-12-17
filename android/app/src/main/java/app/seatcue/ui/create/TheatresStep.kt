@@ -41,8 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.core.bms.Theatre
 import app.seatcue.core.model.TimeWindow
+import app.seatcue.core.bms.TheatreMark
+import app.seatcue.core.bms.monogramFor
 import app.seatcue.ui.components.FormatLogos
 import app.seatcue.ui.components.FormatMark
+import app.seatcue.ui.components.TheatreLogo
 import app.seatcue.ui.kit.CheckRow
 import app.seatcue.ui.kit.HairlineCard
 import app.seatcue.ui.kit.MockChip
@@ -51,7 +54,6 @@ import app.seatcue.ui.kit.SectionLabel
 import app.seatcue.ui.kit.chipTextColor
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
-import coil3.compose.AsyncImage
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -89,7 +91,7 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
     d.theatres.forEach { th ->
         CheckRow(
             th.name, formatsLine(state.formats[th.code]), true, { vm.toggleTheatre(th.code) },
-            leading = { TheatreLogo(state.logoFor(th.code)) }, modifier = Modifier.testTag("theatre-row"),
+            leading = { TheatreLogo(state.logoFor(th.code, th.name), fallbackLetters = monogramFor(th.name)) }, modifier = Modifier.testTag("theatre-row"),
         )
     }
 
@@ -139,11 +141,6 @@ private fun formatsLine(f: TheatreFormats?): String? = when (f) {
 /** The two-line Dolby marks need more height than the one-line brands to stay legible. */
 private fun markHeight(format: String): Dp = if (FormatLogos.forFormat(format)?.brand in setOf("Dolby Cinema", "Dolby Vision")) 23.dp else 16.dp
 
-@Composable
-private fun TheatreLogo(url: String) {
-    AsyncImage(url, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(24.dp).clip(RoundedCornerShape(5.dp)).testTag("theatre-logo"))
-}
-
 /** Every theatre of the city that is not chosen yet, filtered by the typed text; a lazy list, so the length of the city does not matter. */
 @Composable
 private fun TheatreDropdown(state: CreateState, onPick: (Theatre) -> Unit) {
@@ -160,20 +157,20 @@ private fun TheatreDropdown(state: CreateState, onPick: (Theatre) -> Unit) {
                 }
                 if (state.theatresLoading) item(key = "loading") { Text("Loading theatres…", Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = muted, fontSize = 14.sp) }
                 else if (options.isEmpty()) item(key = "none") { Text("No theatres match", Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = muted, fontSize = 14.sp) }
-                items(options, key = { it.code }) { th -> TheatreOption(th, state.logoFor(th.code)) { onPick(th) } }
+                items(options, key = { it.code }) { th -> TheatreOption(th, state.logoFor(th.code, th.name)) { onPick(th) } }
             }
         }
     }
 }
 
 @Composable
-private fun TheatreOption(th: Theatre, logo: String, onClick: () -> Unit) {
+private fun TheatreOption(th: Theatre, logo: TheatreMark, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
     Row(
         Modifier.fillMaxWidth().testTag("theatre-option").clickable(role = Role.Button, onClick = onClick).padding(horizontal = 15.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TheatreLogo(logo)
+        TheatreLogo(logo, fallbackLetters = monogramFor(th.name))
         Column(Modifier.weight(1f)) {
             Text(th.name, color = t.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (th.address.isNotBlank()) Text(th.address, color = Contrast.ensure(t.muted, t.card), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
