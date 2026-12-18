@@ -15,7 +15,7 @@ case "$*" in
   "shell dumpsys window") echo "  mCurrentFocus=Window{1a2b3c u0 ${FAKE_FOCUS:-none}}";;
   "shell appops get "*) echo "USE_FULL_SCREEN_INTENT: allow";;
   "shell wm size") echo "Physical size: 1080x2400";;
-  "exec-out cat /sdcard/ui.xml") echo '<hierarchy><node content-desc="Slide to open" bounds="[100,200][300,400]"/></hierarchy>';;
+  "exec-out cat /sdcard/ui.xml") echo '<hierarchy><node text="See seats first" bounds="[100,200][300,400]"/></hierarchy>';;
   "exec-out screencap -p") echo PNG;;
   "shell dumpsys activity services "*) echo "no services";;
 esac

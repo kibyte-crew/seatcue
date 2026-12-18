@@ -27,7 +27,7 @@ esac
 cleanup(){
   local rc=$? out
   trap - EXIT
-  "$A" tapt "Dismiss · stop ringing" >/dev/null 2>&1 || true
+  "$A" tapt "Dismiss" >/dev/null 2>&1 || true
   sleep 1
   # Always stop the app (that ends the service, the sound and the notification), whether or not an alarm screen ever appeared.
   a shell am force-stop "$APP" >/dev/null 2>&1 || true
