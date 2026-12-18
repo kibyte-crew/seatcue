@@ -314,14 +314,14 @@ Navigation: a plain horizontal slide (forward: new screen in from the right; bac
 
 - **Header**: "My Alerts" (left, wraps at large text), a settings gear and the city chip ("Hyderabad ▾", plain muted text, opens the city picker). Subtitle: "3 alerts · all healthy", or the problems joined by " · " ("1 failing", "1 stopped", "2 issues", the issue part in amber). When every alert is paused or ended: "5 alerts · none watching".
 - **Setup risk pill**: when setup items that matter are failing, a black capsule centred under the header with an amber dot, a short reason ("Battery restricted", "Notifications off", or "2 setup issues") and an amber "Fix →". The whole pill opens Setup.
-- **Featured alert** (spotlight): a card with the whole portrait poster (2:3) on the left, about a third of the card's width, and details on the right bottom-aligned: status badge, title, a "Sat 13 Dec · 7:30 PM · ALLU Kokapet · Dolby" line (date and time on one line, venue and format on the next; a status detail has no separator and stays one line), then seat crumbs (the seats that opened, else the seats waited for; a marked area is one crumb, "any 2 of 14 marked"). A matched alert's badge reads "MATCH FOUND · 2m ago".
+- **Featured alert** (spotlight): a card with the whole portrait poster (2:3) on the left, about a third of the card's width, and details on the right bottom-aligned: status badge, title, a "Sat 13 Dec · 7:30 PM · ALLU Kokapet · Dolby" line (date and time on one line, venue and format on the next; a status detail has no separator and stays one line), then seat crumbs (the seats that opened, else the seats waited for; a marked area is one crumb, "any 2 of 14 marked"; with more than 6 seats, the first 5 and a "+N" crumb). A matched alert's badge reads "MATCH FOUND · 2m ago".
   - Spotlight choice: the newest match; else a failing or stopped alert; else the alert whose next show is soonest; else the newest active alert. Paused and ended alerts are never featured.
   - **Nothing watched**: when alerts exist but all are paused or ended there is no spotlight. A calm card (eye-off icon, "Nothing is being watched", a line saying the alerts have ended or are paused or ended, and its own "+ Create alert" button) takes its place, the bottom "+ Create alert" pill is hidden, and a small label ("Ended" if all ended, else "Your alerts") sits above the grid, which then lists every alert newest first.
 - **Other alerts**: a 3-column grid of 2:3 poster tiles (14 dp corners), status badge on the poster's top-left, title below (up to 2 lines), newest first. Nothing sits on a tile's artwork except its badge.
 - **Poster fallbacks**: a movie without a portrait uses its banner cropped to 2:3; no art at all uses a generated gradient card (three-stop 165-degree gradients chosen by event code) so tiles never stay blank.
 - **Status badges**: WATCHING, WAITING (WAITING FOR SHOWS in the featured card), MATCH FOUND, PAUSED, FAILING, STOPPED, ENDED.
 - **"+ Create alert"** is the gradient pill at the bottom centre, not a corner FAB. List content has bottom padding so the last tiles scroll clear.
-- **Tap**: an alert with a current match opens Match (5.6); every other alert opens Alert details (5.7). Delete (from details) returns to Home with a snackbar "Alert deleted" and an Undo action.
+- **Tap**: an alert with a current match opens Match (5.6); every other alert opens Alert details (5.7). Delete (from details) returns to Home with an "Alert deleted" bar and an Undo action above the Create pill: a card-colour bar (opaque over the background) with a hairline, 24 dp corners, the message in the text colour and an accent "Undo" with an undo icon (48 dp target); the delete becomes final after 5 s unless Undo is tapped.
 - **Empty state**: title "Create your first alert", the line "Pick a movie and your seats. We watch BookMyShow and ring when they open.", and the same "+ Create alert" pill. (No illustration yet; see section 9.)
 
 ### 5.2 City picker
@@ -337,6 +337,8 @@ Five screens, one flow, a close (✕) at the top-left of step 1 and "‹ Back" o
 - Disabled: the button turns dark with no glow, and a small hint pill at the bottom left says what is missing: "Pick a movie", "Pick a theatre and a date", "Pick a theatre" or "Pick a date".
 - Accessible names: "Next"; at Review a check icon named "Start watching"; while saving a spinner named "Saving…".
 - Step content scrolls clear of the button. Other screens (Setup, Match, Alarm) keep full-width mock buttons.
+
+**Leaving.** ✕ (and "‹ Back" and the system back) on step 1 asks "Discard this alert?" / "Your movie, theatres and dates will be lost." with "Keep editing" and "Discard" (failure colour) when anything has been chosen, including a "Watch again" pre-fill; with nothing chosen it leaves at once. Back between steps never asks.
 
 **Summary crumbs.** A read-only crumb strip shows only choices already made and scrolls horizontally; nothing is cut mid-word. Step 2 shows the movie (+ languages); format, theatres and dates appear from step 3.
 
@@ -368,7 +370,6 @@ Five screens, one flow, a close (✕) at the top-left of step 1 and "‹ Back" o
   - **Drag** to paint a rectangular block: starting on an unmarked seat marks the block; starting on a marked seat unmarks it (erase). The rectangle is selected by drawn column and row position.
   - **Tap a row letter** to mark the whole row (or unmark it if the whole row is already marked).
   - **Clear**: while anything is marked the legend row ends with "<N> marked · Clear" (accent text button, 48 dp touch target). Clear empties the set (as "Any seat" does) and returns Seats needed to its default unless the user changed it. After Clear, the same place in the legend row shows "Undo · cleared <N>" (undo icon, accent text, 48 dp touch target) for 5 s, or the longer time the accessibility settings ask for; Undo restores the marks, the lit preset and Seats needed exactly. TalkBack names: "Clear <N> marked seats", "Undo clearing <N> seats".
-  - **Leaving**: ✕ (and "‹ Back" and the system back) on step 1 asks "Discard this alert?" / "Your movie, theatres and dates will be lost." with "Keep editing" and "Discard" (failure colour) when anything has been chosen, including a "Watch again" pre-fill; with nothing chosen it leaves at once. Back between steps never asks.
 - **Controls** under the map: "Seats needed" with a round − and + stepper (1-6); a "Together" switch (one TalkBack control; the row carries the click); "Include wheelchair-accessible seats" switch (default off); and the preset chips.
 - **Presets** are a segmented "Area | Rows | Category" switch over one panel. Area: Centre, Any seat. Rows: an inline two-handle row-range picker (A to Z letters of the layout's real rows) with the suggested middle rows. Category: the hall's categories in hall order, each with its seat count, in display case (7.5). The switch opens on the group of the currently lit preset, or Area. Without a seat layout, Category is hidden. With a map, a preset **replaces** the marked set (Centre = the layout's centre block, Rows = those rows, Category = that category's seats, Any seat = clear), and a chip shows lit while the marked set equals its area.
 - **Without a map** (no known show, "Any matching show", or no layout): the same controls without the map; the preset chips set the preference flags (Centre, Rows, Category text, Any seat) instead of marking seats.
@@ -390,7 +391,7 @@ Used by Create step 4 (interactive), Match (read-only, matched seats glowing) an
 
 ### 5.6 Match
 
-Reached from Home (a matched alert), the alarm's slide-to-open, and a notification. Back link "‹ My Alerts".
+Reached from Home (a matched alert), the alarm's "See seats first", and a notification. Back link "‹ My Alerts".
 
 - **Hero**: the movie's banner cropped to the hero, with the title bottom-left over a scrim. With no banner (old re-releases): the portrait fitted whole and centred over a darkened, blurred copy of itself (blur on Android 12+, darkened only on Android 11). No art: the gradient.
 - **Show ticket** (accent-tint card, hairline border), in place of a grey details line:
@@ -408,7 +409,7 @@ Every alert without a current match opens here: Watching, Waiting for shows, Fai
 
 **Summary ticket** (same style as the show ticket; replaces the Review sentence):
 - Stub: the dates (contiguous dates as a range "Sat 19-Sun 20", a single date "Sat 19", more than 2 non-contiguous dates "3 dates"); below, the month(s) in date order joined with an en dash ("Dec", "Dec-Jan"), plus the last date's year when it is not the current year ("Dec 2027", "Dec-Jan 2027"); below that, the time window (Any time, Morning, Afternoon, Evening, Night, or "6-9 PM" for Custom).
-- Right: a pin + the first theatre's short label then "+ <next>" or "+N more"; then two labelled lines, a muted "Format" label with the format badge (the line is omitted for Any), and a muted "Seats" label with a seat icon and the seats text ("2 together", "any 2 of 14 marked", "G10, G11", "Any seat", or "Shows only"). The lines wrap rather than clip at large font sizes.
+- Right: a pin + the first theatre's short label then "+ <next>" or "+N more"; then two labelled lines, a muted "Format" label with the format badge (the line is omitted for Any), and a muted "Seats" label with a seat icon and the seats text ("2 together", "any 2 of 14 marked", "G10, G11", "Any seat", or "Shows only"). A value that does not fit beside its label drops under it at its full width; at large font sizes the stub is held to half the ticket's width (its dates wrap) so the right side keeps its room. The lines wrap rather than clip.
 - A fixed-show alert uses that show's own ticket instead.
 
 **Per state:**
@@ -524,7 +525,7 @@ Typography: titles Manrope (700-800, slight negative letter spacing) in Borealis
 - **No button may sit on top of a movie tile's title or artwork** (anywhere, including the Appearance preview). Actions go in their own row below the tile.
 - Poster art: whole portraits on Home (2:3); banner (2:1) cropped on Match and Alert details hero; Create's movie grid keeps portrait tiles.
 - Large text and font scale must not clip: wrap titles, ellipsize chips, let the ticket's right side wrap.
-- **Scrolling content fades, it is never hard-cut or covered**: a scroll area under a pinned header fades out over its top 16 dp once scrolled (`topFadeEdge`), and a floating control (Create's hint and Next, Home's Create pill) or pinned buttons sit on a fade from clear to the screen background (`BottomFade`, drawn in the theme's own `bg`, takes no touches), with enough end padding that the last item scrolls clear.
+- **Scrolling content fades, it is never hard-cut or covered**: a scroll area under a pinned header fades out over its top 16 dp once scrolled (`topFadeEdge`), and where a floating control (Create's hint and Next, Home's Create pill) or pinned buttons sit over a scroll area, the area's bottom edge fades out the same way (`bottomFadeEdge`, an alpha mask, so what is behind shows through: the theme's background, Frost's discs; nothing is painted over it; the fade takes no touches), with enough end padding that the last item scrolls clear. The fade is as tall as the control area: Create, the measured dock plus 24 dp; Home, the pill area; Match, Alert details and Setup, 24 dp above the pinned buttons.
 
 ### 6.4 Appearance settings
 
@@ -598,6 +599,8 @@ A format with several brands ("LASER 4K ATMOS") shows the first known brand by t
 ### 7.2 Chip and badge text
 
 - **Logo plus text.** The text is the display name without the logo brand's own words and their plurals, and without connectors dangling at either end: "HDR BY BARCO" with the Barco logo reads "HDR"; "DOLBY CINEMAS" with the Dolby Cinema logo leaves nothing and is logo-only (the full name is in the accessible description). An unknown format keeps its full text. The ticket badge shows the logo and the format name.
+- **Logo sizing.** In a chip or badge with text, the logo's letters are as tall as the text's capitals and sit on the text's baseline (it follows the user's font scale); the Dolby marks are two-line, so their top line ("Dolby") sits on the baseline and the caption hangs below, and a mark that would hang more than 14 dp under the baseline (large text) is centred instead. Logo-only chips keep today's size (16 dp, the Dolby Cinema and Dolby Vision marks 23 dp); a logo-only badge is 13 dp, the stacked Dolby marks 18 dp. The Barco logo is a 16 dp tile (13 dp in a badge), centred on the text's capitals. A stacked Dolby mark in a badge with text is never smaller than 18 dp; in a chip no mark is taller than the chip's inside (36 dp), so nothing is clipped at large text. The unknown-format icon is 1.15 x the capitals' height.
+- **Badge wrapping.** On the alert-details ticket the badge is a small flow: the logo, then the words, which drop under the logo (up to two lines) when the line is too narrow, so the words are never squeezed to nothing.
 - **Casing.** Display names are title case: all-caps words of 3+ letters become title case ("AIR COOLED" to "Air Cooled"); connectors stay lower case ("by", "with", "and"); digits, symbols and mixed case stay as sent. A keep-caps list stays in capitals: `IMAX`, `4DX`, `RGB`, `LED`, `HDR`, `PCX`, `PXL`, `ICE`, `QSC`, `VIP`, `VVIP`, `DTS`, `XE`, `EPIQ`, `BIGPIX`, `MX4D`. Special forms: "Dolby", "Cinema", "Atmos", "Vision", "Laser", "ScreenX", "Barco".
 - **SCREEN X.** The two-word "SCREEN X" (as INOX sends it) is one format and displays as "ScreenX" with the ScreenX logo.
 - **Sub-lines** keep full names (no logo-word trimming), de-duplicated by normalised text so "HDR By Barco" and "HDR BY Barco" appear once.
