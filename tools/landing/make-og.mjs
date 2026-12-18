@@ -1,11 +1,11 @@
-// Renders docs/assets/og.png (1200x630): the still auditorium frame with the SeatCue lockup.
+// Renders docs/assets/og.jpg (1200x630, JPEG so it stays under WhatsApp's ~300 KB preview limit): the still auditorium frame with the SeatCue lockup.
 // Needs the site served: python3 tools/landing/serve.py 8801 docs
 import { chromium } from 'playwright';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const URL = process.env.URL || 'http://127.0.0.1:8801/index.html';
-const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/assets/og.png');
+const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/assets/og.jpg');
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1200, height: 630 }, reducedMotion: 'reduce', deviceScaleFactor: 1 });
@@ -29,6 +29,6 @@ await page.evaluate(() => {
   hero.appendChild(o);
 });
 await page.waitForTimeout(300);
-await page.screenshot({ path: OUT, clip: { x: 0, y: 0, width: 1200, height: 630 } });
+await page.screenshot({ path: OUT, type: 'jpeg', quality: 82, clip: { x: 0, y: 0, width: 1200, height: 630 } });
 await browser.close();
 console.log('wrote', OUT);
