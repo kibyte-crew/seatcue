@@ -1,7 +1,7 @@
 // Page background below the hero: a Canvas 2D theatre seat map.
 // A neutral torch (with a soft floor-light pool) follows the pointer and leaves an afterglow. Seats flip
 // booked/free over time; free seats open in mint, and every 4th one sends a depth wave (crests are bigger,
-// brighter, lifted and shadowed, with faint rings on the crests). A click or tap sends a wave too.
+// brighter, lifted and shadowed, with faint rings on the crests). A click sends a wave too; touch is ignored.
 // Seats under text are dimmed and never lit or turned mint.
 // Renders below the hero only, at most 60 times a second. It pauses when the tab is hidden, motion is paused
 // or the hero is in view. Reduced motion or paused motion gives one still frame.
@@ -87,10 +87,10 @@ function size() {
 size(); addEventListener('resize', () => { size(); if (isPaused()) draw(0, 0, true); }, { passive: true });
 let hasMouse = false, inside = true;           // a resting mouse keeps the torch; drift is for touch or an absent pointer
 const aim = (x, y) => { tx = x; ty = y; lastMove = performance.now() / 1000; inside = true; };
-addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.pointerType === 'pen') hasMouse = true; aim(e.clientX, e.clientY); }, { passive: true });
+addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; if (e.pointerType === 'mouse' || e.pointerType === 'pen') hasMouse = true; aim(e.clientX, e.clientY); }, { passive: true });
 document.documentElement.addEventListener('pointerleave', () => { inside = false; });
 addEventListener('blur', () => { inside = false; });
-addEventListener('pointerdown', (e) => { aim(e.clientX, e.clientY); if (past) ripples.push({ x: e.clientX, y: e.clientY + scrollY * .3, t0: now, k: 1 }); }, { passive: true });
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') return; aim(e.clientX, e.clientY); if (past) ripples.push({ x: e.clientX, y: e.clientY + scrollY * .3, t0: now, k: 1 }); }, { passive: true });
 
 function draw(t, dt, still) {
   now = t; WLEN = P.len * (MOB ? .6 : 1); RR = P.torchR * (MOB ? .7 : 1);
