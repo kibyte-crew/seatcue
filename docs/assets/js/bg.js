@@ -1,194 +1,198 @@
-// Page background below the hero: crushed velvet with a cursor-driven grazing light plus soft projector
-// shafts from an off-screen source. One fragment shader on a canvas inside .bg, drawn through ticker.js.
-// No WebGL: nothing happens and the CSS blobs stay. Lite path (phones / low-end): 2 octaves, 0.4x, every other frame.
+// Page background below the hero: a Canvas 2D theatre seat map.
+// A neutral torch (with a soft floor-light pool) follows the pointer and leaves an afterglow. Seats flip
+// booked/free over time; free seats open in mint, and every 4th one sends a depth wave (crests are bigger,
+// brighter, lifted and shadowed, with faint rings on the crests). A click or tap sends a wave too.
+// Seats under text are dimmed and never lit or turned mint.
+// Renders below the hero only, at most 60 times a second. It pauses when the tab is hidden, motion is paused
+// or the hero is in view. Reduced motion or paused motion gives one still frame.
 import { addTask } from './ticker.js';
 import { isPaused, onMotionChange } from './motion.js';
-import { ease } from './scroll.js';
 
-const lite = matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4 || navigator.deviceMemory <= 4;
-const STILL = 14, root = document.documentElement;
+const bg = document.querySelector('.bg'), hero = document.getElementById('top'), root = document.documentElement;
+const ARM = [
+  'M20.556 10c.44 0 .832.145 1.094.36c.257.21.35.447.35.64v5a3 3 0 0 1-.879 2.121c-.319.32-.704.555-1.121.703V20a1 1 0 1 1-2 0v-1H6v1a1 1 0 1 1-2 0v-1.176a3 3 0 0 1-1.121-.703A3 3 0 0 1 2 16v-5c0-.193.093-.43.35-.64c.262-.215.654-.36 1.094-.36s.834.145 1.096.36c.257.21.349.447.349.64v1.5c0 .47.23.87.546 1.128c.31.254.695.372 1.065.372h11c.37 0 .755-.118 1.065-.372a1.46 1.46 0 0 0 .546-1.128V11c0-.193.092-.43.349-.64c.262-.215.655-.36 1.096-.36',
+  'M17 3a3 3 0 0 1 3 3v2.041a4 4 0 0 0-.457.092c-.493.13-.957.357-1.35.679c-.66.54-1.082 1.32-1.082 2.188v1H6.89v-1c0-.868-.423-1.649-1.082-2.188a3.6 3.6 0 0 0-1.384-.687A4 4 0 0 0 4 8.041V6a3 3 0 0 1 3-3z',
+].map((d) => new Path2D(d));
 
-const FS = `#ifdef GL_FRAGMENT_PRECISION_HIGH
-precision highp float;
-#else
-precision mediump float;
-#endif
-#define OCT ${lite ? 2 : 4}
-uniform vec2 R,M,Mo;uniform float T,S,E,V;uniform sampler2D Mk;
-float h(vec2 p){p=fract(p*vec2(.1031,.103));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
-float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
-float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<OCT;i++){s+=a*n(p);p=p*2.03+7.1;a*=.5;}return s;}
-float F(vec2 p){p.y+=S*.4;vec2 w=vec2(fb(p+vec2(1.7,9.2)+T*.02),fb(p+vec2(8.3,2.8)-T*.017));return fb(p+2.6*w);}
-void main(){
-vec2 uv=gl_FragCoord.xy/R;float a=R.x/R.y;vec2 q=vec2(uv.x*a,uv.y);
-float dm=length(q-vec2(M.x*a,M.y))/(a*.13),pool=exp(-dm*dm*.5);
-vec2 p=q*1.5+E*pool*(vec2(n(q*6.+T*.7),n(q*6.+9.-T*.6))-.5)*1.1+vec2(0.,V*.12);
-float f=F(p);vec2 g=vec2(F(p+vec2(.02,0.))-f,F(p+vec2(0.,.02))-f)/.02;
-vec3 N=normalize(vec3(-g*vec2(.28,1.)*.9,1.));
-vec3 L=vec3(M.x*a,M.y,.4)-vec3(q,0.);float dl=length(L);L/=dl;
-float at=1./(1.+7.*dl*dl);
-float sp=pow(max(dot(N,normalize(L+vec3(0,0,1))),0.),18.);
-float gz=pow(1.-max(N.z,0.),1.5);
-vec3 am=mix(vec3(.02,.012,.012),vec3(.2,.04,.06),smoothstep(.25,.75,f))*.62+vec3(.55,.1,.15)*gz*.5*(.25+at*.6);
-vec3 po=vec3(.55,.1,.15)*gz*.5*pool+vec3(1.,.55,.45)*sp*(at*.3+pool)*.55+vec3(.5,.1,.14)*pool*.12;
-vec2 d=q-vec2(a*(.2+.12*(M.x-.5))-S*.04,1.55);
-float rel=atan(d.x,-d.y)-(.4+(M.x-.5)*.5+S*.06+V*.1+.05*sin(T*.05));
-float sh=smoothstep(.2,.85,fb(vec2(rel*9.,T*.035)))*.8+.2;
-float I=exp(-rel*rel*3.)*sh*sh*(.6+.8*fb(q*vec2(1.5,2.5)+vec2(T*.015,-T*.03)))*exp(-length(d)*.7);
-vec3 be=am*2.2*I*(.4+gz)+vec3(.95,.82,.65)*I*.15;
-vec3 mk=smoothstep(.1,.55,texture2D(Mk,vec2(uv.x,Mo.x+(1.-uv.y)*Mo.y)).rgb);
-float s=1.-max(mk.g,mk.r*.25);
-vec3 c=vec3(.047,.039,.035)+(am*mix(.26,.78,s)+po*mix(.08,1.25,s*s)+be*mix(.16,1.,s))*(1.-.25*smoothstep(.5,1.2,length(uv-.5)));
-c+=(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*1.5/255.;
-gl_FragColor=vec4(c,1.);}`;
+const LEVELS = 28;                                                   // brightness steps per seat sprite
+// values picked with a tuning panel on 2026-12-18
+const P = { crest: .7, trough: .3, ring: .35, ringW: 2, rings: 3, depth: .5, lift: 7, shade: 1.1, len: 250, speed: 375, life: 1.7, packet: 1.1, every: 4,
+  torchR: 270, torchLight: 1.05, grow: .8, pool: .10, sx: 45, sy: 40, seat: 15, block: 11, mob: .5 };
+const MAXS = 1.8;                                                    // max seat scale under the torch (no push or lift)
+let dpr = Math.min(devicePixelRatio || 1, 2);
+const cv = document.createElement('canvas');
+cv.className = 'bg__seats';
+bg.appendChild(cv);
+const g = cv.getContext('2d');
 
-const bg = document.querySelector('.bg'), hero = document.getElementById('top');
-const boot = () => { try { init(); } catch (e) { console.warn('bg: static fallback', e); } };
-// Nothing is built (no shader compile) until the page is first scrolled past the hero.
-if (bg && hero) new IntersectionObserver((es, io) => { if (es[0].intersectionRatio < .35) { io.disconnect(); boot(); } }, { threshold: [0, .35] }).observe(hero);
-else if (bg) (window.requestIdleCallback || setTimeout)(boot);
-
-function init() {
-  const cv = document.createElement('canvas');
-  cv.className = 'bg__gl';
-  const gl = cv.getContext('webgl', { alpha: false, antialias: false, depth: false });
-  if (!gl) return;
-  const st = document.createElement('style'); // only needed once GL runs; without GL the blobs in site.css stay
-  st.textContent = `.bg__gl{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .9s}
-.bg__blob,.bg__grain{transition:opacity .9s}
-html.bg-gl .bg__gl{opacity:1}
-html.bg-gl .bg__blob,html.bg-gl .cursor-light{opacity:0}
-html.bg-gl .bg__blob{animation-play-state:paused}
-html.bg-gl.bg-lite .bg__grain{display:none}`;
-  document.head.append(st);
-  const sh = (t, s) => {
-    const o = gl.createShader(t);
-    gl.shaderSource(o, s); gl.compileShader(o);
-    if (!gl.getShaderParameter(o, 35713)) throw Error(gl.getShaderInfoLog(o));
-    return o;
-  };
-  let pr, tex, uR, uM, uT, uS, uMo, uE, uV;
-  function setup() { // also re-run after a lost context is restored
-    pr = gl.createProgram();
-    gl.attachShader(pr, sh(35633, 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'));
-    gl.attachShader(pr, sh(35632, FS));
-    gl.linkProgram(pr);
-    if (!gl.getProgramParameter(pr, 35714)) throw Error('link');
-    gl.useProgram(pr);
-    gl.bindBuffer(34962, gl.createBuffer());
-    gl.bufferData(34962, new Float32Array([-1, -1, 3, -1, -1, 3]), 35044);
-    const at = gl.getAttribLocation(pr, 'p');
-    gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, 5126, false, 0, 0);
-    const U = n => gl.getUniformLocation(pr, n);
-    uR = U('R'); uM = U('M'); uT = U('T'); uS = U('S'); uMo = U('Mo'); uE = U('E'); uV = U('V');
-    tex = gl.createTexture();
-    gl.activeTexture(33984); gl.bindTexture(3553, tex);
-    gl.texImage2D(3553, 0, 6408, 1, 1, 0, 6408, 5121, new Uint8Array([0, 0, 0, 255])); // covered until the first build
-    for (const [k, v] of [[10240, 9729], [10241, 9729], [10242, 33071], [10243, 33071]]) gl.texParameteri(3553, k, v);
-    gl.uniform1i(U('Mk'), 0);
-  }
-  setup();
-  bg.prepend(cv); // under the film-grain layer
-  root.classList.toggle('bg-lite', lite);
-
-  // Adaptive text mask: boxes of text and cards (document space) rasterised at 1/16 into a texture; velvet darkens only under them.
-  const mc = document.createElement('canvas'), mx2 = mc.getContext('2d');
-  let mh = 1, bt = 0;
-  function build() {
-    const iw = innerWidth, dh = mh = Math.max(innerHeight, document.documentElement.scrollHeight), sy0 = scrollY;
-    mc.width = Math.ceil(iw / 16); mc.height = Math.ceil(dh / 16);
-    const sx = mc.width / iw, sy = mc.height / dh, B = mc.width + 20;
-    // opaque black; cards add to red, text and pinned columns to green ('lighter' keeps the channels apart)
-    mx2.globalCompositeOperation = 'source-over'; mx2.fillStyle = '#000'; mx2.fillRect(0, 0, mc.width, mc.height);
-    mx2.globalCompositeOperation = 'lighter'; mx2.shadowOffsetX = B;
-    const nar = iw < 600, add = (x, y, w, h, c, d = nar ? 14 : 30, bl = nar ? 4 : 5) => { mx2.shadowBlur = bl; mx2.fillStyle = mx2.shadowColor = c; mx2.fillRect((x - d) * sx - B, (y - d) * sy, (w + 2 * d) * sx, (h + 2 * d) * sy); };
-    const rect = (r, c, d, bl) => add(r.left, r.top + sy0, r.width, r.height, c, d, bl);
-    const sticky = [];
-    const els = [...document.body.querySelectorAll('*')].filter(el => !el.closest('.bg,.house-lights,.nav,.skip-link,script,style'));
-    for (const el of els) {
-      const cs = getComputedStyle(el);
-      if (cs.display === 'none') continue;
-      const r = el.getBoundingClientRect();
-      if (cs.position === 'sticky' && el.parentElement) { // pinned: cover its column over the parent's whole run
-        const pr = el.parentElement.getBoundingClientRect();
-        add(r.left, pr.top + sy0, r.width, pr.height, '#0f0', 40, 8); sticky.push(el); continue;
-      }
-      if (r.width < 40 || r.height < 24 || r.width > iw * 1.5 || r.height > innerHeight * 4) continue;
-      if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || cs.backgroundImage !== 'none' || cs.backdropFilter !== 'none' ||
-        parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) + parseFloat(cs.borderLeftWidth) > 0) rect(r, '#f00', 12, 6);
-    }
-    const wk = document.createTreeWalker(document.body, 4), rg = document.createRange();
-    for (let t; (t = wk.nextNode());) {
-      const el = t.parentElement;
-      if (!t.textContent.trim() || el.closest('.bg,.house-lights,.nav,script,style,.visually-hidden') || sticky.some(s => s.contains(el))) continue;
-      rg.selectNodeContents(t);
-      const r = rg.getBoundingClientRect();
-      if (r.width) rect(r, '#0f0');
-    }
-    gl.activeTexture(33984); gl.bindTexture(3553, tex);
-    gl.texImage2D(3553, 0, 6408, 6408, 5121, mc);
-    if (past && isPaused()) once();
-  }
-  const later = () => { clearTimeout(bt); bt = setTimeout(build, 120); };
-
-  let mx = .5, my = .5, tx = .5, ty = .5, e = 0, sv = 0, sy = scrollY, last = -99, past = !hero, vis = 1, rm = null, pend = null, dead = 0, shown = 0, n = 0, acc = 0;
-  function draw(t, dt) {
-    const k = (lite ? .4 : .5) * Math.min(devicePixelRatio || 1, 2), iw = innerWidth, ih = innerHeight;
-    const W = Math.max(1, Math.round(iw * k)), H = Math.max(1, Math.round(ih * k));
-    if (W !== cv.width || H !== cv.height) { cv.width = W; cv.height = H; gl.viewport(0, 0, W, H); }
-    if (t - last > 6) { tx = .5 + .3 * Math.sin(t * .21); ty = .5 + .2 * Math.sin(t * .17 + 1); } // idle or between touches: slow Lissajous
-    if (dt) {
-      sv = ease(sv, Math.max(-1, Math.min(1, (scrollY - sy) / ih / dt * .3)), dt); sy = scrollY;
-      e = Math.max(e * Math.exp(-dt * 2.5), Math.min(1, Math.abs(sv) * .6));
-      mx = ease(mx, tx, dt); my = ease(my, ty, dt);
-    } else { mx = tx; my = ty; sv = e = 0; }
-    const dh = mh;
-    gl.uniform2f(uR, W, H); gl.uniform2f(uM, mx + sv * .12, my); gl.uniform1f(uT, t); gl.uniform1f(uE, e); gl.uniform1f(uV, sv);
-    gl.uniform1f(uS, scrollY / ih); gl.uniform2f(uMo, scrollY / dh, ih / dh);
-    gl.drawArrays(4, 0, 3);
-    if (!shown) { shown = 1; root.classList.add('bg-gl'); }
-  }
-  const tick = (t, dt) => { acc += dt; if (lite && n++ & 1) return; draw(t, acc); acc = 0; };
-  const once = () => {
-    if (pend || dead) return;
-    pend = addTask(() => { draw(STILL, 0); pend(); pend = null; });
-  };
-  function update() {
-    if (dead) return;
-    const p = isPaused();
-    if (past && vis && !p) { if (!rm) rm = addTask(tick); }
-    else if (rm) { rm(); rm = null; }
-    if (past && vis && p) once();
-  }
-  new IntersectionObserver(es => { vis = es[0].isIntersecting; update(); }).observe(cv);
-  if (hero) new IntersectionObserver(es => { past = es[0].intersectionRatio < .35; update(); }, { threshold: [0, .35] }).observe(hero);
-  onMotionChange(update);
-  build(); later();
-  document.fonts && document.fonts.ready.then(later);
-  addEventListener('load', later); addEventListener('resize', later, { passive: true }); addEventListener('toggle', later, true);
-  new ResizeObserver(later).observe(document.body);
-  const redo = () => { if (past && isPaused()) once(); };
-  addEventListener('resize', redo, { passive: true });
-  addEventListener('scroll', redo, { passive: true });
-  const aim = (x, y, jump) => {
-    if (isPaused()) return;
-    const nx = x / innerWidth, ny = 1 - y / innerHeight;
-    e = Math.max(e, Math.min(1, Math.hypot(nx - tx, ny - ty) * 60));
-    tx = nx; ty = ny; last = performance.now() / 1000;
-    if (jump) e = Math.max(e, .6);
-  };
-  addEventListener('pointermove', ev => aim(ev.clientX, ev.clientY), { passive: true });
-  addEventListener('pointerdown', ev => aim(ev.clientX, ev.clientY, 1), { passive: true });
-  addEventListener('touchmove', ev => aim(ev.touches[0].clientX, ev.touches[0].clientY), { passive: true });
-  cv.addEventListener('webglcontextlost', e => {
-    e.preventDefault(); dead = 1; // the old blobs show until it comes back
-    if (rm) { rm(); rm = null; }
-    if (pend) { pend(); pend = null; }
-    root.classList.remove('bg-gl');
-  });
-  cv.addEventListener('webglcontextrestored', () => {
-    try { setup(); } catch (err) { console.warn('bg: restore failed', err); return; }
-    dead = 0; shown = 0; cv.width = 0; // the next draw re-adds .bg-gl
-    build(); update();
-  });
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const CRIMSON = [150, 38, 56], CRIMSON_LIT = [236, 92, 112], MINT = [116, 228, 201], MINT_DIM = [93, 182, 161];
+function sprite(fill, stroke, alpha, glow) {
+  const pad = glow ? 12 : 2, s = (P.seat * MAXS + pad * 2) * dpr, c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(s);
+  const x = c.getContext('2d'), k = (P.seat * MAXS * dpr) / 24;
+  x.translate(pad * dpr, pad * dpr); x.scale(k, k);
+  if (glow) { x.shadowColor = `rgba(${MINT},.95)`; x.shadowBlur = 12 * dpr / k; }
+  if (fill) { x.fillStyle = `rgba(${fill},${alpha})`; ARM.forEach((p) => x.fill(p)); }
+  if (stroke) { x.strokeStyle = `rgba(${stroke},${alpha})`; x.lineWidth = 1.6 / (k / dpr); ARM.forEach((p) => x.stroke(p)); }
+  return { c, pad };
 }
+let booked = [], free = [], mint, shadow;
+function buildSprites() {
+booked = []; free = [];
+for (let i = 0; i < LEVELS; i++) {
+  const t = i / (LEVELS - 1), a = (0.24 + 0.76 * t).toFixed(3);
+  booked.push(sprite(mix(CRIMSON, CRIMSON_LIT, Math.pow(t, 1.2)), null, a));
+  free.push(sprite(null, mix(MINT_DIM, MINT, Math.pow(t, 1.1)), (0.22 + 0.7 * t).toFixed(3)));
+}
+mint = sprite(MINT, null, 1, true);
+shadow = document.createElement('canvas'); shadow.width = shadow.height = Math.ceil(40 * dpr);
+{ const x = shadow.getContext('2d'), r = 20 * dpr, gr = x.createRadialGradient(r, r, 0, r, r, r); gr.addColorStop(0, 'rgba(0,0,0,.75)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, r * 2, r * 2); }
+}
+buildSprites();
+
+const hash = (x, y, s = 0) => { let h = (x * 374761393 + y * 668265263 + s * 2246822519) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+let W = 0, H = 0, tx = innerWidth * .5, ty = innerHeight * .5, px = tx, py = ty, lastMove = -99, acc = 0, rm = null, past = !hero, vis = !document.hidden;
+let pairN = 0, pairs = [], nextPair = .6, ripples = [], now = 0;
+// text protection: document-space occupancy of text boxes, so seats under words stay dim
+const OB = 8; let occ = new Uint8Array(0), occCols = 0, occRows = 0;
+function buildOcc() {
+  occCols = Math.ceil(innerWidth / OB) + 1; occRows = Math.ceil(document.documentElement.scrollHeight / OB) + 1;
+  occ = new Uint8Array(occCols * occRows);
+  const mark = (r) => {
+    if (!r.width || !r.height) return;
+    const x0 = Math.max(0, Math.floor((r.left - 8) / OB)), x1 = Math.min(occCols - 1, Math.ceil((r.right + 8) / OB));
+    const y0 = Math.max(0, Math.floor((r.top + scrollY - 6) / OB)), y1 = Math.min(occRows - 1, Math.ceil((r.bottom + scrollY + 6) / OB));
+    for (let y = y0; y <= y1; y++) occ.fill(1, y * occCols + x0, y * occCols + x1 + 1);
+  };
+  const wk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.nodeValue.trim() && !n.parentElement.closest('.hero,.bg,script,style,[hidden]') ? 1 : 2 });
+  const rg = document.createRange();
+  for (let n; (n = wk.nextNode());) { rg.selectNodeContents(n); for (const r of rg.getClientRects()) mark(r); }
+}
+const covered = (x, y) => { const cx = Math.floor(x / OB), cy = Math.floor((y + scrollY) / OB); return cx >= 0 && cx < occCols && cy >= 0 && cy < occRows && occ[cy * occCols + cx] === 1; };
+let ob; const laterOcc = () => { clearTimeout(ob); ob = setTimeout(buildOcc, 150); };
+addEventListener('load', laterOcc); addEventListener('resize', laterOcc, { passive: true }); addEventListener('toggle', laterOcc, true);
+document.fonts && document.fonts.ready.then(laterOcc); new ResizeObserver(laterOcc).observe(document.body);
+const glow = new Map();      // afterglow per seat key "c,wy" -> light 0..1
+const flips = new Map();     // seats that flipped state -> { free, t0 }
+
+let WLEN = 92, MOB = false, Z = 1, sx = 0, sy = 0, ox = 0, NC = 0, RR = 0;               // NC = number of seat columns drawn
+const aisle = (c) => ((c % (P.block + 1)) + P.block + 1) % (P.block + 1) === P.block;
+const colX = (c) => ox + c * sx + sx * .5;
+function size() {
+  W = innerWidth; H = innerHeight; MOB = W < 768; Z = MOB ? P.mob : 1; sx = P.sx * Z; sy = P.sy * Z; 
+  const n = Math.floor(W / sx); ox = (W - n * sx) / 2; NC = n + 1;
+  const d = Math.min(devicePixelRatio || 1, 2); if (d !== dpr) { dpr = d; buildSprites(); }
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+size(); addEventListener('resize', () => { size(); if (isPaused()) draw(0, 0, true); }, { passive: true });
+let hasMouse = false, inside = true;           // a resting mouse keeps the torch; drift is for touch or an absent pointer
+const aim = (x, y) => { tx = x; ty = y; lastMove = performance.now() / 1000; inside = true; };
+addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.pointerType === 'pen') hasMouse = true; aim(e.clientX, e.clientY); }, { passive: true });
+document.documentElement.addEventListener('pointerleave', () => { inside = false; });
+addEventListener('blur', () => { inside = false; });
+addEventListener('pointerdown', (e) => { aim(e.clientX, e.clientY); if (past) ripples.push({ x: e.clientX, y: e.clientY + scrollY * .3, t0: now, k: 1 }); }, { passive: true });
+
+function draw(t, dt, still) {
+  now = t; WLEN = P.len * (MOB ? .6 : 1); RR = P.torchR * (MOB ? .7 : 1);
+  const par = scrollY * 0.3;                       // parallax: the seat map drifts slower than the page
+  if (!still) {
+    if ((!hasMouse || !inside) && t - lastMove > 4) { tx = W * (.5 + .34 * Math.sin(t * .23)); ty = H * (.5 + .3 * Math.sin(t * .31 + 1.3)); }
+    const far = Math.hypot(tx - px, ty - py) > 120;   // catch up fast when the torch is far from the cursor
+    const k = 1 - Math.exp(-dt * (far ? 24 : 12)); px += (tx - px) * k; py += (ty - py) * k;
+    if (t > nextPair && pairs.length < 7) {         // a pair opens: mint, and every Nth sends a depth wave
+      const c = Math.floor(Math.random() * (NC - 1)), wy = Math.floor((par + H * (.15 + Math.random() * .7)) / sy);
+      const cc = aisle(c + 1) || aisle(c) ? Math.max(0, c - 1) : c;
+      const py0 = wy * sy - par + sy * .5;
+      if (covered(colX(cc), py0) || covered(colX(cc + 1), py0)) { nextPair = t + .3; } else {
+      const one = Math.random() < .35;   // some single free seats, mostly pairs
+      pairs.push({ c: cc, wy, t0: t, one, life: 2.4 + Math.random() * 1.6 });
+      if (++pairN % P.every === 0) ripples.push({ x: colX(cc) + sx * .5, y: wy * sy + sy * .5, t0: t, k: 1 });
+      nextPair = t + .35 + Math.random() * .55; }
+    }
+    if (Math.random() < dt * 9) {                   // the map is live: a few seats flip booked/free each second
+      const c = Math.floor(Math.random() * NC), wy = Math.floor((par + Math.random() * H) / sy);
+      flips.set(`${c},${wy}`, { t0: t, free: hash(c, wy) >= .34 });
+    }
+  }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+
+  // floor light pool under the torch: a soft neutral spill that makes the torch read as a light
+  if (!still) {
+    const pool = g.createRadialGradient(px, py, 0, px, py, RR * 1.15);
+    pool.addColorStop(0, `rgba(235,235,240,${P.pool})`); pool.addColorStop(.45, `rgba(235,235,240,${P.pool * .45})`); pool.addColorStop(1, 'rgba(235,235,240,0)');
+    g.fillStyle = pool; g.fillRect(px - RR * 1.2, py - RR * 1.2, RR * 2.4, RR * 2.4);
+  }
+
+  if (!still) for (const rp of ripples) {         // faint lines on the crests of the packet
+    const tau = t - rp.t0, front = tau * P.speed, fade = 1 - tau / P.life;
+    for (let n = 0; n < P.rings; n++) { const rad = front - n * WLEN; if (rad <= 4) continue;
+      const q = (rad - front) / (WLEN * P.packet), a = Math.min(1, P.ring * Math.exp(-q * q) * fade * rp.k);
+      g.strokeStyle = `rgba(116,228,201,${a.toFixed(3)})`; g.lineWidth = P.ringW; g.beginPath(); g.arc(rp.x, rp.y - par, rad, 0, 6.2832); g.stroke(); }
+  }
+  const off = par % sy, r0 = Math.floor(par / sy);
+  const cols = NC, rows = Math.ceil(H / sy) + 2, decay = Math.exp(-dt * 1.6);
+  for (const [key, v] of glow) { const nv = v * decay; if (nv < .02) glow.delete(key); else glow.set(key, nv); }
+  ripples = ripples.filter((r) => t - r.t0 < P.life);
+  pairs = pairs.filter((p) => t - p.t0 < p.life + 1);
+
+  for (let r = 0; r < rows; r++) {
+    const wy = r0 + r, y = r * sy - off + sy * .5;
+    for (let c = -1; c < cols; c++) {
+      if (aisle(c)) continue;
+      const x = colX(c), key = `${c},${wy}`, h = hash(c, wy);
+      // state: base map + live flips (crossfade over .6 s)
+      let isFree = h < .34, flipA = 1;
+      const fl = flips.get(key);
+      if (fl) { const a = (t - fl.t0) / .6; if (a >= 1) { flips.delete(key); } else { flipA = a; isFree = fl.free; } }
+      // light: per-seat variance + house-light wave + torch + afterglow + depth waves
+      const wave = still ? .35 : .5 + .5 * Math.sin(x / 210 + y / 260 + t * .6 - par / 220);
+      let l = .05 + h * .12 + .22 * wave * wave, sc = 1, dx = 0, dy = 0, f = 0, zz = 0;
+      const prot = covered(x, y);
+      if (prot) l *= .55;
+      if (!still && !prot) {
+        const ddx = x - px, ddy = y - py, d = Math.hypot(ddx, ddy);
+        if (d < RR) f = (1 - d / RR) ** 1.6;
+        const gv = glow.get(key) || 0; if (f > gv) glow.set(key, f);
+        const lit = Math.max(f, gv * .8);
+        l += lit * P.torchLight; sc = 1 + P.grow * Math.max(f, gv * .45);
+        let z = 0;                                   // depth wave: crests rise toward you (bigger, brighter), troughs sink (smaller, dimmer)
+        for (const rp of ripples) {
+          const tau = t - rp.t0, d = Math.hypot(x - rp.x, (wy * sy + sy * .5) - rp.y), front = tau * P.speed;
+          const q = (d - front) / (WLEN * P.packet), amp = Math.exp(-q * q) * (1 - tau / P.life) * rp.k;
+          if (amp > .02 && d < front + WLEN) z += amp * Math.cos(6.2832 * (d - front) / WLEN);
+        }
+        if (z) { z = Math.max(-1, Math.min(1, z)); zz = z; sc *= 1 + P.depth * z; l += z > 0 ? z * P.crest : z * P.trough; dy = -z * P.lift * Z; }
+      }
+      let pa = 0;
+      for (const p of pairs) if (wy === p.wy && (c === p.c || (!p.one && c === p.c + 1))) { const a = t - p.t0; pa = Math.max(pa, a < .3 ? a / .3 : a < p.life ? 1 : Math.max(0, 1 - (a - p.life) / .7)); }
+      if (still && wy === r0 + Math.floor(rows * .4) && (c === Math.floor(cols * .66) || c === Math.floor(cols * .66) + 1)) pa = 1;
+      if (prot) pa = 0;                          // never light a mint seat under text
+      sc = Math.max(.45, Math.min(MAXS, sc));
+      const size = P.seat * Z * sc, scale = size / (P.seat * MAXS);
+      if (pa > 0) {
+        const ms = P.seat * Z * 1.25, sk = ms / (P.seat * MAXS);
+        g.globalAlpha = pa; g.drawImage(mint.c, x - ms / 2 - mint.pad * sk, y - ms / 2 - mint.pad * sk, mint.c.width / dpr * sk, mint.c.height / dpr * sk); g.globalAlpha = 1;
+        if (pa >= 1) continue;
+      }
+      const lv = Math.round(Math.max(0, Math.min(1, l)) * (LEVELS - 1));
+      const sp = (isFree ? free : booked)[lv];
+      if (flipA < 1) g.globalAlpha = .35 + .65 * flipA;
+      if (zz > .05) { const sw = P.seat * Z * (1.3 + .6 * zz), sh = sw * .55; g.globalAlpha = Math.min(1, zz * P.shade); g.drawImage(shadow, x - sw / 2, y + P.seat * Z * .35 - sh / 2, sw, sh); g.globalAlpha = 1; }
+      g.drawImage(sp.c, x + dx - size / 2 - sp.pad * scale, y + dy - size / 2 - sp.pad * scale, sp.c.width / dpr * scale, sp.c.height / dpr * scale);
+      if (flipA < 1) g.globalAlpha = 1;
+    }
+  }
+}
+
+let occT = 0;
+const tick = (t, dt) => { if (t - occT > 1.5) { occT = t; buildOcc(); } acc += dt; if (acc < 1 / 60 - 0.001) return; draw(t, Math.min(acc, .1)); acc = 0; };
+function update() {
+  root.classList.toggle('sf-on', past);
+  const run = past && vis && !isPaused();
+  if (run && !rm) rm = addTask(tick); else if (!run && rm) { rm(); rm = null; }
+  if (past && isPaused()) draw(0, 0, true);
+}
+if (hero) new IntersectionObserver((es) => { past = es[0].intersectionRatio < .35; update(); }, { threshold: [0, .35] }).observe(hero);
+document.addEventListener('visibilitychange', () => { vis = !document.hidden; update(); });
+onMotionChange(update);
+update();

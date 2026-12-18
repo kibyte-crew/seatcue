@@ -33,6 +33,9 @@ code{font-family:var(--font-mono)}
 .cursor-light{position:absolute;left:-280px;top:-280px;width:560px;height:560px;border-radius:50%;background:radial-gradient(closest-side,color-mix(in oklab,var(--mint) 11%,transparent),transparent);opacity:0;transition:opacity .5s;will-change:transform}
 html.cl-on .cursor-light{opacity:1}
 html.hero-in-view .cursor-light{opacity:0}
+.bg__seats{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .8s}
+html.sf-on .bg__seats{opacity:1}
+html.sf-on .bg__blob,html.sf-on .cursor-light{opacity:0;transition:opacity .8s}
 .house-lights{opacity:0;background:radial-gradient(ellipse 50% 70% at 50% 0%,color-mix(in oklab,var(--amber) 24%,transparent),transparent),radial-gradient(ellipse 50% 50% at 50% 40%,color-mix(in oklab,var(--mint) 10%,transparent),transparent),var(--house-lift)}
 .motion-paused .bg__blob,.motion-paused .bg__grain{animation:none}
 .motion-paused .cursor-light{display:none}
