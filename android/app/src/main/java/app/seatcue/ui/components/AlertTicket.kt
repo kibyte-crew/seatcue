@@ -11,12 +11,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,10 +155,7 @@ fun AlertTicket(
         datesSpoken(dates) + yearSpoken(dates, today), if (window == "Any time") "any time" else window.replace("–", " to "), venuesSpoken, formatText.orEmpty(), seats,
     ).filter { it.isNotBlank() }.joinToString(", ")
     TicketFrame(description, "alert-ticket", modifier.alpha(if (muted) 0.55f else 1f), stubMaxShare = 0.5f, stub = {
-        Text(
-            dateLine, Modifier.testTag("ticket-dates"), color = accent, fontFamily = t.titleFamily, fontSize = 22.sp, lineHeight = 24.sp,
-            fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp,
-        )
+        FittedDateLine(dateLine, accent, t.titleFamily)
         if (monthLine.isNotEmpty()) Text(monthLine, Modifier.testTag("ticket-month"), color = Contrast.ensure(t.text, t.bg), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Text(window, Modifier.padding(top = 4.dp).testTag("ticket-window"), color = Contrast.ensure(t.muted, t.bg), fontSize = 12.sp)
     }, right = {
@@ -181,4 +184,19 @@ private fun LabelledLine(label: String, muted: Color, value: @Composable () -> U
         Text(label, color = muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
         value()
     }
+}
+
+/**
+ * The stub's date line on one line: the largest size from 22 down to 15 sp that fits the stub width. Only if even 15 sp does not fit (huge font
+ * scale) does a range break, and only right after the dash.
+ */
+@Composable
+private fun FittedDateLine(text: String, color: Color, family: FontFamily) {
+    var size by remember(text) { mutableIntStateOf(22) }
+    var broken by remember(text) { mutableStateOf(false) }
+    Text(
+        if (broken) text.replace("–", "–\n") else text, Modifier.testTag("ticket-dates"), color = color, fontFamily = family, fontWeight = FontWeight.ExtraBold,
+        letterSpacing = (-0.4).sp, fontSize = size.sp, lineHeight = (size + 2).sp, softWrap = false, maxLines = if (broken) 2 else 1,
+        onTextLayout = { if (it.didOverflowWidth && !broken) { if (size > 15) size-- else broken = "–" in text } },
+    )
 }

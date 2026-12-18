@@ -149,6 +149,35 @@ class AlertTicketTest {
         compose.onNodeWithText("Seats", useUnmergedTree = true).assertExists()
     }
 
+    private fun datesLayout(scale: Float, spec: AlertSpec = ticketSpec(dates = listOf("20271219", "20271220"))): TextLayoutResult {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = scale)) {
+                SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                    AlertTicket(spec, mapOf("V1" to "ALLU Cinemas: Kokapet", "V2" to "PVR Nexus Mall"), Modifier.width(360.dp), today = LocalDate.of(2026, 12, 18))
+                }
+            }
+        }
+        compose.waitForIdle()
+        val node = compose.onNodeWithTag("ticket-dates", useUnmergedTree = true).fetchSemanticsNode()
+        val layout = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!(layout)
+        return layout[0]
+    }
+
+    @Test fun dateRangeStaysOnOneLineOnAPhone() {
+        val l = datesLayout(1f)
+        assertEquals(1, l.lineCount)
+        assertTrue("not clipped", !l.didOverflowWidth && !l.didOverflowHeight)
+    }
+
+    @Test fun dateRangeAtFontScale2IsOneLineOrBreaksAfterTheDash() {
+        val l = datesLayout(2f)
+        if (l.lineCount != 1) {
+            assertEquals(2, l.lineCount)
+            assertEquals("–", l.layoutInput.text.text.substring(l.getLineStart(0), l.getLineEnd(0)).trimEnd().takeLast(1))
+        }
+    }
+
     @Test fun ticketWrapsAtFontScale2() {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
