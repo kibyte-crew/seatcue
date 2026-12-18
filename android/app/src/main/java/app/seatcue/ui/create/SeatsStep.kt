@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -54,6 +55,10 @@ import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.motion.SkeletonCard
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
+import kotlinx.coroutines.delay
+
+/** How long "Undo · cleared N" stays after a Clear (owner, 5.4.1). */
+internal const val UNDO_MS = 5_000L
 
 /** The mock's 15 dp of padding around the seat map. */
 private val MapPad = 15.dp
@@ -65,12 +70,17 @@ private val MapPad = 15.dp
 @Composable
 fun SeatsStep(state: CreateState, vm: CreateViewModel) {
     val d = state.draft
+    // "Undo · cleared N" in the legend lasts 5 s, or the longer time the user's accessibility settings ask for; a new Clear restarts it
+    val timeout = LocalAccessibilityManager.current
+        ?.calculateRecommendedTimeoutMillis(UNDO_MS, containsIcons = false, containsText = true, containsControls = true) ?: UNDO_MS
+    LaunchedEffect(state.cleared) { if (state.cleared != null) { delay(timeout); vm.dismissUndo() } }
     val layout = state.layout
     if (d.watchSeats && d.fixedShow != null) when {
         state.layoutLoading -> SkeletonCard(Modifier.padding(horizontal = SidePad).testTag("skeleton"))
         layout != null -> SeatMap(
             layout, marked = d.pickedSeatIds, matched = emptySet(), onSeatTap = { vm.toggleSeat(it.id) }, onRowTap = vm::toggleRow, onPaint = vm::paint,
             modifier = Modifier.padding(horizontal = MapPad).testTag("seat-map"), reveal = false, onClear = vm::clearMarks,
+            cleared = state.cleared?.marks?.size, onUndo = vm::undoClear,
         )
         state.layoutSoldOut -> Notice("BookMyShow marked this show as sold out, so the seat layout is unavailable right now.", Modifier.padding(horizontal = SidePad))
         state.layoutFailed -> Notice("Couldn't load the seat map. The controls below still work.", Modifier.padding(horizontal = SidePad))

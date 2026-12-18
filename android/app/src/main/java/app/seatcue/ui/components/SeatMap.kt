@@ -108,7 +108,7 @@ private class DpDims(val cellW: Dp, val cellH: Dp, val labelW: Dp, val sectionH:
  * Touch (the rule, see [seatMapGestures]): one finger that starts on a seat taps it, or drags a block that is marked ([onPaint] with true) or,
  * when the first seat was already marked, erased (false); a finger that starts anywhere else scrolls the page; two fingers pinch-zoom and pan
  * (when [zoomable]). A tap on a row letter calls [onRowTap] with the row's index in layout order. Taps and drags work at every zoom.
- * With [onClear] the legend row also offers "N marked · Clear" while seats are marked. A drag shows a live rectangle that is drawn, not composed. The map opens fitted to the width (never above 1x) and zooms up to 2.5x.
+ * With [onClear] the legend row also offers "N marked · Clear" while seats are marked, and after a Clear (while [cleared] is the number of seats cleared) "Undo · cleared N", which calls [onUndo]. A drag shows a live rectangle that is drawn, not composed. The map opens fitted to the width (never above 1x) and zooms up to 2.5x.
  */
 @Composable
 fun SeatMap(
@@ -116,6 +116,7 @@ fun SeatMap(
     onSeatTap: ((Seat) -> Unit)? = null, onRowTap: ((Int) -> Unit)? = null, onPaint: ((Set<String>, Boolean) -> Unit)? = null,
     zoomable: Boolean = true, modifier: Modifier = Modifier,
     reveal: Boolean = true, rippleFrom: Set<String> = matched, legend: Boolean = true, onClear: (() -> Unit)? = null,
+    cleared: Int? = null, onUndo: (() -> Unit)? = null,
 ) {
     SideEffect { seatMapComposeProbe?.invoke("map") }
     val density = LocalDensity.current
@@ -173,7 +174,7 @@ fun SeatMap(
                 }
             }
         }
-        if (legend) SeatLegend(palette, marked.size, onClear)
+        if (legend) SeatLegend(palette, marked.size, onClear, cleared, onUndo)
     }
 }
 

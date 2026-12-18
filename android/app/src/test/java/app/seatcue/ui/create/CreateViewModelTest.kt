@@ -1143,6 +1143,23 @@ class CreateViewModelTest {
         app.seatcue.core.model.SeatPreference(3, true, RowRange("D", "H"), true, "Gold", null, true, includeAccessible = true), "ET00100",
     )
 
+    @Test fun emptyDraftHasNoChoices() { assertFalse(Draft().hasChoices); assertFalse(Draft(city = CITY).hasChoices) }
+    @Test fun movieOnlyHasChoices() {
+        assertTrue(Draft(movie = Movie("ET1", "G1", "Monsoon", null), movieQuery = "Monsoon").hasChoices)
+        assertTrue(Draft(movieQuery = "monsoon").hasChoices)
+        assertFalse("a query with no letter or digit is not a movie", Draft(movieQuery = "?!").hasChoices)
+    }
+    @Test fun dateOnlyHasChoices() { assertTrue(Draft(dates = setOf(SAT)).hasChoices) }
+    @Test fun seatFieldsCountAsChoices() {
+        assertTrue(Draft(together = true).hasChoices); assertTrue(Draft(seatsNeeded = 3).hasChoices); assertTrue(Draft(watchSeats = false).hasChoices)
+        assertTrue(Draft(pickedSeatIds = setOf("G1")).hasChoices); assertTrue(Draft(category = "Gold").hasChoices)
+    }
+    @Test fun watchAgainDraftHasChoices() = runTest(UnconfinedTestDispatcher()) {
+        val vm = vm(FakeBackend())
+        vm.prefill(endedSpec)
+        assertTrue(vm.draft.hasChoices)
+    }
+
     @Test fun watchAgainPrefillsCreateWithoutDates() = runTest(UnconfinedTestDispatcher()) {
         val b = FakeBackend()
         val vm = vm(b)

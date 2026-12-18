@@ -915,41 +915,40 @@ class CreateScreenTest {
         assertTrue(vm.state.value.draft.pickedSeatIds.isEmpty())
         compose.onNodeWithTag("seats-needed").assertTextEquals("2")
         compose.onAllNodesWithTag("clear-marks").assertCountEquals(0)
-        compose.onNodeWithTag("undo-pill").assertExists()
-        compose.onNodeWithText("Cleared ${marks.size} seats · ", substring = true).assertExists()
-        compose.onNodeWithTag("undo-clear").performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
+        compose.onNodeWithTag("legend-undo").assertExists()
+        compose.onNodeWithTag("legend-undo").assertTextEquals("Undo · cleared ${marks.size}")
+        compose.onNodeWithTag("legend-undo").performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
         assertEquals(marks, vm.state.value.draft.pickedSeatIds)
         compose.onNodeWithTag("seats-needed").assertTextEquals("6")
         compose.onNodeWithTag("chip-category-PLATINUM").assertIsSelected()
-        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+        compose.onAllNodesWithTag("legend-undo").assertCountEquals(0)
     }
 
     @Test fun undoDismissedByNewMark() {
         val vm = seatsScreen(fixedShow = true)
         vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
         tap("clear-marks")
-        compose.onNodeWithTag("undo-pill").assertExists()
+        compose.onNodeWithTag("legend-undo").assertExists()
         vm.toggleSeat("H1"); compose.waitForIdle()
-        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+        compose.onAllNodesWithTag("legend-undo").assertCountEquals(0)
         assertEquals(setOf("H1"), vm.state.value.draft.pickedSeatIds)
     }
 
-    @Test fun undoPillTimesOut() {
+    @Test fun undoTimesOut() {
         val vm = seatsScreen(fixedShow = true)
         vm.paint(setOf("G10", "G11", "G12"), true); compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("clear-marks").performSemanticsAction(SemanticsActions.OnClick)
         compose.mainClock.advanceTimeByFrame()
-        compose.onNodeWithTag("undo-pill").assertExists()
+        compose.onNodeWithTag("legend-undo").assertExists()
         compose.mainClock.advanceTimeBy(UNDO_MS - 100)
-        compose.onNodeWithTag("undo-pill").assertExists()
+        compose.onNodeWithTag("legend-undo").assertExists()
         assertTrue(vm.state.value.cleared != null)
         compose.mainClock.advanceTimeBy(200)
-        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+        compose.onAllNodesWithTag("legend-undo").assertCountEquals(0)
         assertEquals("the clear stays", null, vm.state.value.cleared)
         assertTrue(vm.state.value.draft.pickedSeatIds.isEmpty())
         assertEquals(5_000L, UNDO_MS)
-        assertTrue("fades in at most 150 ms", UNDO_FADE_MS <= 150)
     }
 
     @Test fun aSecondClearRestartsTheFiveSeconds() {
@@ -958,35 +957,54 @@ class CreateScreenTest {
         compose.mainClock.autoAdvance = false
         compose.onNodeWithTag("clear-marks").performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(3_000)
-        compose.onNodeWithTag("undo-clear").performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeByFrame()      // undo, then clear again
+        compose.onNodeWithTag("legend-undo").performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeByFrame()      // undo, then clear again
         compose.onNodeWithTag("clear-marks").performSemanticsAction(SemanticsActions.OnClick); compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(3_000)
-        compose.onNodeWithTag("undo-pill").assertExists()   // 6 s after the first clear, 3 s after the second
+        compose.onNodeWithTag("legend-undo").assertExists()   // 6 s after the first clear, 3 s after the second
         compose.mainClock.advanceTimeBy(2_100)
-        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+        compose.onAllNodesWithTag("legend-undo").assertCountEquals(0)
     }
 
-    @Test fun undoPillIsAtTheBottomStartAndNeverOnTheOrb() {
+    @Test fun clearShowsUndoInLegend() {
         val vm = seatsScreen(fixedShow = true)
         vm.paint((1..14).map { "G$it" }.toSet(), true); compose.waitForIdle()
         tap("clear-marks")
-        val pill = compose.onNodeWithTag("undo-pill").getUnclippedBoundsInRoot()
-        val orb = compose.onNodeWithTag("next").getUnclippedBoundsInRoot()
-        val root = compose.onRoot().getUnclippedBoundsInRoot()
-        assertTrue("start of the screen: ${pill.left}", pill.left < root.width / 4)
-        assertTrue("left of the orb: ${pill.right} vs ${orb.left}", pill.right <= orb.left)
-        assertTrue("on the orb's band, at the bottom: ${pill.bottom} vs ${orb.bottom}", pill.bottom <= orb.bottom + 1.dp && pill.top >= orb.top - 8.dp)
-        assertTrue(pill.height >= 48.dp)
-        assertTrue(compose.onNodeWithTag("undo-clear").fetchSemanticsNode().touchBoundsInRoot.height / compose.density.density >= 47.9f)
+        compose.onNodeWithTag("legend-undo").assertTextEquals("Undo · cleared 14")
+        compose.onNodeWithTag("legend-undo").assertContentDescriptionEquals("Undo clearing 14 seats")
+        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)   // no bottom-start pill any more
+        compose.onAllNodesWithTag("clear-marks").assertCountEquals(0)
+        val undo = compose.onNodeWithTag("legend-undo")
+        val map = compose.onNodeWithTag("seat-map").getUnclippedBoundsInRoot()
+        val u = undo.getUnclippedBoundsInRoot()
+        assertTrue("under the map: ${u.top} vs ${map.bottom}", u.bottom >= map.bottom)
+        assertTrue("48 dp tall: ${u.height}", u.height >= 48.dp)
+        assertTrue(undo.fetchSemanticsNode().touchBoundsInRoot.height / compose.density.density >= 47.9f)
+        undo.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button))
     }
 
-    @Test fun undoPillNeedsTheSeatsStep() {
+    @Test fun legendUndoRestoresMarksPresetAndNeeded() = clearThenUndoThroughTheScreen()
+
+    @Test fun legendUndoGoneAfter5s() {
+        val vm = seatsScreen(fixedShow = true)
+        vm.paint(setOf("G10", "G11", "G12"), true); compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("clear-marks").performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.advanceTimeByFrame()
+        compose.onNodeWithTag("legend-undo").assertExists()
+        compose.mainClock.advanceTimeBy(5_100)
+        compose.onAllNodesWithTag("legend-undo").assertCountEquals(0)
+        assertEquals(null, vm.state.value.cleared)
+        compose.onAllNodesWithTag("clear-marks").assertCountEquals(0)   // nothing marked: no "N marked" either
+        assertTrue(vm.state.value.draft.pickedSeatIds.isEmpty())
+    }
+
+    @Test fun undoNeedsTheSeatsStep() {
         val vm = seatsScreen(fixedShow = true)
         vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
         tap("clear-marks")
         click("next"); compose.waitForIdle()
         compose.onNodeWithTag("step-title").assertTextEquals("Review")
-        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+        compose.onAllNodesWithTag("legend-undo").assertCountEquals(0)
     }
 
     // ---- Round 5: Clear at large text, undo for TalkBack ----
@@ -1059,11 +1077,11 @@ class CreateScreenTest {
         }
     }
 
-    @Test fun undoPillIsLiveRegion() {
+    @Test fun undoIsLiveRegion() {
         val vm = seatsScreen(fixedShow = true)
         vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
         tap("clear-marks")
-        compose.onNodeWithTag("undo-pill").assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        compose.onNodeWithTag("legend-undo").assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
     @Test fun undoTimeoutUsesAccessibilityRecommendation() {
@@ -1080,11 +1098,11 @@ class CreateScreenTest {
         compose.onNodeWithTag("clear-marks").performSemanticsAction(SemanticsActions.OnClick)
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeBy(6_000)
-        compose.onNodeWithTag("undo-pill").assertExists()
+        compose.onNodeWithTag("legend-undo").assertExists()
         compose.mainClock.advanceTimeBy(13_800)   // 19.8 s
-        compose.onNodeWithTag("undo-pill").assertExists()
+        compose.onNodeWithTag("legend-undo").assertExists()
         compose.mainClock.advanceTimeBy(400)      // 20.2 s
-        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)
+        compose.onAllNodesWithTag("legend-undo").assertCountEquals(0)
         assertTrue("asked the accessibility manager: $asked", asked.isNotEmpty())
         assertEquals("the clear stays", null, vm.state.value.cleared)
     }
@@ -1098,11 +1116,11 @@ class CreateScreenTest {
             val vm = seatsScreen(fixedShow = true)
             vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
             tap("clear-marks")
-            compose.onNodeWithTag("undo-clear").assertIsFocused()
+            compose.onNodeWithTag("legend-undo").assertIsFocused()
             // a second time: Undo, then Clear again, takes the focus again
-            compose.onNodeWithTag("undo-clear").performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
+            compose.onNodeWithTag("legend-undo").performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
             tap("clear-marks")
-            compose.onNodeWithTag("undo-clear").assertIsFocused()
+            compose.onNodeWithTag("legend-undo").assertIsFocused()
         } finally { shadow.setEnabled(false); shadow.setTouchExplorationEnabled(false) }
     }
 
@@ -1114,7 +1132,7 @@ class CreateScreenTest {
             val vm = seatsScreen(fixedShow = true)
             vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
             tap("clear-marks")
-            compose.onNodeWithTag("undo-clear").assertIsNotFocused()
+            compose.onNodeWithTag("legend-undo").assertIsNotFocused()
         } finally { shadow.setEnabled(false) }
     }
 
@@ -1122,7 +1140,7 @@ class CreateScreenTest {
         val vm = seatsScreen(fixedShow = true)
         vm.paint(setOf("G10", "G11"), true); compose.waitForIdle()
         tap("clear-marks")
-        compose.onNodeWithTag("undo-clear").assertIsNotFocused()
+        compose.onNodeWithTag("legend-undo").assertIsNotFocused()
     }
 
     @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
@@ -1134,18 +1152,81 @@ class CreateScreenTest {
                 markExactly(vm, n)
                 tap("clear-marks")
                 val why = "at ${scale}x with $n cleared"
-                val undo = hasText("Undo") and hasAnyAncestor(hasTestTag("undo-pill"))
-                val layout = textLayout(undo)
-                assertWhole(layout, "Undo $why")
-                val pill = compose.onNodeWithTag("undo-pill").getUnclippedBoundsInRoot()
-                val orb = compose.onNodeWithTag("next").getUnclippedBoundsInRoot()
-                val ub = compose.onNode(undo, useUnmergedTree = true).getUnclippedBoundsInRoot()
-                assertTrue("Undo sits inside the pill $why: ${ub.left}..${ub.right} vs ${pill.left}..${pill.right}", ub.left >= pill.left && ub.right <= pill.right)
-                assertTrue("the pill stays left of the orb $why: ${pill.right} vs ${orb.left}", pill.right <= orb.left)
-                assertTrue("the whole sentence is still there $why", compose.onAllNodes(hasText("Cleared", substring = true) and hasAnyAncestor(hasTestTag("undo-pill")), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+                val undo = hasText("Undo · cleared", substring = true) and hasAnyAncestor(hasTestTag("legend-undo"))
+                assertWhole(textLayout(undo), "Undo $why")
+                val btn = compose.onNodeWithTag("legend-undo").getUnclippedBoundsInRoot()
+                val root = compose.onRoot().getUnclippedBoundsInRoot()
+                assertTrue("Undo stays on the screen $why: ${btn.left}..${btn.right}", btn.left >= 0.dp && btn.right <= root.width)
+                assertTrue("48 dp tall $why: ${btn.height}", btn.height >= 48.dp)
+                compose.onNodeWithTag("legend-undo").assertTextEquals("Undo · cleared $n")
                 vm.undoClear(); compose.waitForIdle()
             }
         }
+    }
+
+    // ---- Leaving a half-made alert ----
+
+    private fun backOnStepOne() { compose.runOnIdle { backDispatcher!!.onBackPressed() }; compose.waitForIdle() }
+
+    @Test fun backOnStep1WithChoicesAsks() {
+        val vm = setScreen(FakeBackend())
+        vm.selectMovie(MOVIE); compose.waitForIdle()
+        backOnStepOne()
+        assertEquals(0, exited)
+        compose.onNodeWithText("Discard this alert?").assertExists()
+        compose.onNodeWithText("Your movie, theatres and dates will be lost.").assertExists()
+        compose.onNodeWithText("Keep editing").assertExists()
+        compose.onNodeWithText("Discard").assertExists()
+    }
+
+    @Test fun closeButtonOnStep1WithChoicesAsksToo() {
+        val vm = setScreen(FakeBackend())
+        vm.selectMovie(MOVIE); compose.waitForIdle()
+        compose.onNodeWithText("✕").performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
+        assertEquals(0, exited)
+        compose.onNodeWithText("Discard this alert?").assertExists()
+    }
+
+    @Test fun keepEditingStays() {
+        val vm = setScreen(FakeBackend())
+        vm.selectMovie(MOVIE); compose.waitForIdle()
+        backOnStepOne()
+        compose.onNodeWithText("Keep editing").performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
+        assertEquals(0, exited)
+        compose.onAllNodesWithText("Discard this alert?").assertCountEquals(0)
+        assertEquals(MOVIE, vm.state.value.draft.movie)
+    }
+
+    @Test fun backWhileTheDialogIsUpKeepsEditing() {
+        val vm = setScreen(FakeBackend())
+        vm.selectMovie(MOVIE); compose.waitForIdle()
+        backOnStepOne(); backOnStepOne()
+        assertEquals(0, exited)
+        compose.onAllNodesWithText("Discard this alert?").assertCountEquals(0)
+    }
+
+    @Test fun discardExits() {
+        val vm = setScreen(FakeBackend())
+        vm.selectMovie(MOVIE); compose.waitForIdle()
+        backOnStepOne()
+        compose.onNodeWithText("Discard").performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
+        assertEquals(1, exited)
+    }
+
+    @Test fun backWithNothingChosenExitsAtOnce() {
+        setScreen(FakeBackend())
+        backOnStepOne()
+        assertEquals(1, exited)
+        compose.onAllNodesWithText("Discard this alert?").assertCountEquals(0)
+    }
+
+    @Test fun backBetweenStepsDoesNotAsk() {
+        val vm = setScreen(FakeBackend())
+        vm.selectMovie(MOVIE); vm.next(); compose.waitForIdle()
+        backOnStepOne()
+        assertEquals(0, exited)
+        compose.onAllNodesWithText("Discard this alert?").assertCountEquals(0)
+        compose.onNodeWithTag("step-title").assertExists()
     }
 
     @Test fun segmentsAndChipsHaveATouchTargetOf48dp() {

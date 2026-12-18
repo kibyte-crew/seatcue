@@ -13,7 +13,19 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import android.content.Context
+import android.view.accessibility.AccessibilityManager
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import app.seatcue.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
@@ -89,11 +101,12 @@ internal fun ScreenArc(accent: Color, muted: Color) {
  * "free / booked / wanted" under the map (mock: swatches 13.7 x 12.2 dp, 11.4 sp muted text, 12 dp apart). No "matched" item, centred.
  *
  * When the map can be cleared ([onClear]) the row is [ClearableLegend]: the legend at the start, and while [markedCount] seats are marked
- * "<N> marked · Clear" pinned to the end, an accent text button with a 48 dp touch target.
+ * "<N> marked · Clear" pinned to the end, an accent text button with a 48 dp touch target. After a Clear that button is "Undo · cleared <N>" (an undo icon
+ * and accent text, same place and size) until the undo times out or is used.
  */
 @Composable
-internal fun SeatLegend(p: SeatPalette, markedCount: Int = 0, onClear: (() -> Unit)? = null) {
-    if (onClear != null) { ClearableLegend(p, markedCount, onClear); return }
+internal fun SeatLegend(p: SeatPalette, markedCount: Int = 0, onClear: (() -> Unit)? = null, cleared: Int? = null, onUndo: (() -> Unit)? = null) {
+    if (onClear != null) { ClearableLegend(p, markedCount, onClear, cleared, onUndo); return }
     Row(
         Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
@@ -122,7 +135,7 @@ private fun LegendItems(p: SeatPalette) {
     }
 }
 
-private enum class LegendPart { Legend, Button, Widest }
+private enum class LegendPart { Legend, Button, Widest, WidestUndo }
 
 /**
  * The legend row of a map that can be cleared. The legend stays where it is whether or not seats are marked, and "Clear" is pinned to the end of the
@@ -131,8 +144,10 @@ private enum class LegendPart { Legend, Button, Widest }
  * not fit (large text, a narrow screen) it goes on a line of its own under the legend, still at the end, and that line is kept (empty) while nothing is marked.
  */
 @Composable
-private fun ClearableLegend(p: SeatPalette, markedCount: Int, onClear: () -> Unit) {
+private fun ClearableLegend(p: SeatPalette, markedCount: Int, onClear: () -> Unit, cleared: Int?, onUndo: (() -> Unit)?) {
     val widest = "9".repeat(maxOf(3, markedCount.toString().length))
+    val widestCleared = "9".repeat(maxOf(2, cleared?.toString()?.length ?: 0))
+    val context = LocalContext.current
     Layout(
         content = {
             Row(Modifier.layoutId(LegendPart.Legend), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { LegendItems(p) }
@@ -140,7 +155,19 @@ private fun ClearableLegend(p: SeatPalette, markedCount: Int, onClear: () -> Uni
             Row(Modifier.layoutId(LegendPart.Widest).clearAndSetSemantics { }.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 MarkedPrefix(widest); ClearWord()
             }
-            if (markedCount > 0) {
+            if (cleared != null) Row(Modifier.layoutId(LegendPart.WidestUndo).clearAndSetSemantics { }.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) { UndoLabel(widestCleared) }
+            if (cleared != null && onUndo != null) {
+                val seats = "$cleared ${if (cleared == 1) "seat" else "seats"}"
+                val undoFocus = remember { FocusRequester() }
+                LaunchedEffect(cleared) { if (context.touchExplorationOn()) undoFocus.requestFocus() }
+                Row(
+                    // canFocus: a clickable takes focus only from a keyboard, and TalkBack is in touch mode
+                    Modifier.layoutId(LegendPart.Button).heightIn(min = 48.dp).focusRequester(undoFocus).focusProperties { canFocus = true }
+                        .clickable(role = Role.Button, onClick = onUndo).padding(start = 6.dp).testTag("legend-undo")
+                        .semantics(mergeDescendants = true) { contentDescription = "Undo clearing $seats"; liveRegion = LiveRegionMode.Polite },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { UndoLabel("$cleared") }
+            } else if (markedCount > 0) {
                 Row(
                     Modifier.layoutId(LegendPart.Button).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClear).padding(start = 6.dp).testTag("clear-marks")
                         .semantics(mergeDescendants = true) { contentDescription = "Clear $markedCount marked ${if (markedCount == 1) "seat" else "seats"}" },
@@ -156,9 +183,10 @@ private fun ClearableLegend(p: SeatPalette, markedCount: Int, onClear: () -> Uni
         val w = c.maxWidth
         val gap = 8.dp.roundToPx(); val buttonH = 48.dp.roundToPx(); val top = 9.dp.roundToPx()
         val legend = measurables.first { it.layoutId == LegendPart.Legend }.measure(Constraints(maxWidth = w))
-        val widest = measurables.first { it.layoutId == LegendPart.Widest }.measure(Constraints())
+        // while "Undo · cleared N" is shown the room it needs counts, not the room "N marked · Clear" would
+        val widestW = (measurables.firstOrNull { it.layoutId == LegendPart.WidestUndo } ?: measurables.first { it.layoutId == LegendPart.Widest }).measure(Constraints()).width
         val button = measurables.firstOrNull { it.layoutId == LegendPart.Button }?.measure(Constraints(maxWidth = w))
-        val beside = legend.width + gap + widest.width <= w
+        val beside = legend.width + gap + widestW <= w
         val height = if (beside) maxOf(buttonH, legend.height) else top + legend.height + buttonH
         layout(w, height) {
             if (beside) {
@@ -175,6 +203,19 @@ private fun ClearableLegend(p: SeatPalette, markedCount: Int, onClear: () -> Uni
 @Composable
 private fun MarkedPrefix(count: String, modifier: Modifier = Modifier) =
     Text("$count marked · ", modifier, color = LocalSeatCueTokens.current.muted, fontSize = 11.4.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+/** "Undo · cleared 14": the undo icon and the words, one line (a long count gives way before "Undo" does). */
+@Composable
+private fun UndoLabel(count: String) {
+    val t = LocalSeatCueTokens.current
+    val colour = Contrast.ensure(t.accent, t.bg)
+    Icon(painterResource(R.drawable.ic_undo), null, Modifier.size(14.dp), tint = colour)
+    Spacer(Modifier.width(4.dp))
+    Text("Undo · cleared $count", color = colour, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** TalkBack, not just any accessibility service (a password manager or keyboard helper is "enabled" too and must not have the focus moved). */
+private fun Context.touchExplorationOn() = (getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager)?.isTouchExplorationEnabled == true
 
 @Composable
 private fun ClearWord() {

@@ -92,7 +92,10 @@ fun CreateContent(
     val motion = rememberMotionEnabled()
     val slide = rememberSlideMotion()
     val picking = remember { mutableStateOf(false) }
-    BackHandler { if (!vm.back()) onExit() }
+    // Leaving from the first step with something chosen asks first ("Watch again" opens pre-filled, so it asks too); with nothing chosen it just leaves.
+    var confirmLeave by remember { mutableStateOf(false) }
+    val back = { if (!vm.back()) { if (vm.state.value.draft.hasChoices) confirmLeave = true else onExit() } }
+    BackHandler { back() }
     // The save plays a light sweep over the screen, then hands over to Home (where the new card springs in).
     LaunchedEffect(state.saved) { if (state.saved) { if (motion) delay(900); onDone() } }
 
@@ -115,7 +118,7 @@ fun CreateContent(
                 StepScaffold(
                     step = if (review) null else step.ordinal + 1, title = STEP_TITLES.getValue(step),
                     subtitle = if (review) "Read it back once" else if (step == Step.SEATS) "Step 4 of 4 · tap seats or drag a block" else "Step ${step.ordinal + 1} of 4",
-                    backLabel = if (step == Step.MOVIE) "✕" else "‹ Back", onBack = { if (!vm.back()) onExit() },
+                    backLabel = if (step == Step.MOVIE) "✕" else "‹ Back", onBack = { back() },
                     crumbs = when (step) { Step.MOVIE -> emptyList(); Step.THEATRES -> movieCrumbs(state.draft); Step.SHOW -> showCrumbs(state.draft); Step.REVIEW -> emptyList(); Step.SEATS -> seatsCrumbs(state.draft) },
                     showCta = false,
                     topEnd = if (step == Step.MOVIE) ({ CityChip(state.draft.city?.name) { picking.value = true; vm.loadCities() } }) else null,
@@ -142,9 +145,9 @@ fun CreateContent(
             tag = if (review) "start-watching" else "next", hint = state.missingHint(),
             onClick = { if (review) vm.save() else vm.next() }, modifier = Modifier.align(Alignment.BottomCenter),
         )
-        if (state.step == Step.SEATS) UndoPill(state.cleared, vm::undoClear, vm::dismissUndo, Modifier.align(Alignment.BottomStart))
         CitySheetHost(picking, state.draft.city, { state.cities }, vm::retryCities) { picking.value = false; vm.changeCity(it) }
         LightSweep(state.saved, Modifier.fillMaxSize())
+        if (confirmLeave) DiscardDialog(onKeepEditing = { confirmLeave = false }, onDiscard = { confirmLeave = false; onExit() })
     }
 }
 

@@ -367,7 +367,8 @@ Five screens, one flow, a close (✕) at the top-left of step 1 and "‹ Back" o
   - **Tap** a seat to toggle it.
   - **Drag** to paint a rectangular block: starting on an unmarked seat marks the block; starting on a marked seat unmarks it (erase). The rectangle is selected by drawn column and row position.
   - **Tap a row letter** to mark the whole row (or unmark it if the whole row is already marked).
-  - **Clear**: while anything is marked the legend row ends with "<N> marked · Clear" (accent text button, 48 dp touch target). Clear empties the set (as "Any seat" does) and returns Seats needed to its default unless the user changed it. A pill "Cleared <N> seats · Undo" shows for 5 s at the bottom start (fade at most 150 ms); Undo restores the marks, the lit preset and Seats needed exactly. TalkBack name: "Clear <N> marked seats".
+  - **Clear**: while anything is marked the legend row ends with "<N> marked · Clear" (accent text button, 48 dp touch target). Clear empties the set (as "Any seat" does) and returns Seats needed to its default unless the user changed it. After Clear, the same place in the legend row shows "Undo · cleared <N>" (undo icon, accent text, 48 dp touch target) for 5 s, or the longer time the accessibility settings ask for; Undo restores the marks, the lit preset and Seats needed exactly. TalkBack names: "Clear <N> marked seats", "Undo clearing <N> seats".
+  - **Leaving**: ✕ (and "‹ Back" and the system back) on step 1 asks "Discard this alert?" / "Your movie, theatres and dates will be lost." with "Keep editing" and "Discard" (failure colour) when anything has been chosen, including a "Watch again" pre-fill; with nothing chosen it leaves at once. Back between steps never asks.
 - **Controls** under the map: "Seats needed" with a round − and + stepper (1-6); a "Together" switch (one TalkBack control; the row carries the click); "Include wheelchair-accessible seats" switch (default off); and the preset chips.
 - **Presets** are a segmented "Area | Rows | Category" switch over one panel. Area: Centre, Any seat. Rows: an inline two-handle row-range picker (A to Z letters of the layout's real rows) with the suggested middle rows. Category: the hall's categories in hall order, each with its seat count, in display case (7.5). The switch opens on the group of the currently lit preset, or Area. Without a seat layout, Category is hidden. With a map, a preset **replaces** the marked set (Centre = the layout's centre block, Rows = those rows, Category = that category's seats, Any seat = clear), and a chip shows lit while the marked set equals its area.
 - **Without a map** (no known show, "Any matching show", or no layout): the same controls without the map; the preset chips set the preference flags (Centre, Rows, Category text, Any seat) instead of marking seats.
@@ -475,7 +476,8 @@ These strings are part of the product and are asserted by tests; change them del
 | Ongoing notification | Watching 3 alerts · 1 failing · 1 stopped |
 | Follow-up | 4 more seats opened · middle rows H, J |
 | Setup title / subtitle | Keep watching in the background / Once per phone. Skipping any of these can miss an alert. |
-| Clear | <N> marked · Clear; Cleared <N> seats · Undo |
+| Clear | <N> marked · Clear; Undo · cleared <N> |
+| Leaving Create | Discard this alert? / Your movie, theatres and dates will be lost. / Keep editing / Discard |
 | Step 4 subtitle | Step 4 of 4 · tap seats or drag a block |
 
 ---

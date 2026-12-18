@@ -97,6 +97,13 @@ data class Draft(
         get() = NAMED_CHIPS.filter { it.first in timeChips }.map { it.second } + listOfNotNull(custom.takeIf { TimeChip.CUSTOM in timeChips })
     val theatreNames: Map<String, String> get() = theatres.associate { it.code to it.name }
 
+    /** Whether the user has chosen anything (the city alone, which starts as their default, is not a choice): leaving then asks first. */
+    val hasChoices: Boolean
+        get() = movie != null || hasMovie || languages.isNotEmpty() || theatres.isNotEmpty() || format != null || dates.isNotEmpty() ||
+            timeChips.isNotEmpty() || custom != null || fixedShow != null ||
+            seatsNeeded != DEFAULT_SEATS_NEEDED || neededTouched || together || centre || rows != null || category != null ||
+            pickedSeatIds.isNotEmpty() || !watchSeats || includeAccessible
+
     /** Marks only mean something on a fixed show's map. */
     private val marked: Set<String>? get() = pickedSeatIds.takeIf { it.isNotEmpty() && fixedShow != null }
 
