@@ -286,7 +286,7 @@ Messages (every one has a **Book** action to the booking URL):
 The alarm:
 
 - A full-screen `AlarmActivity` over the lock screen plus `AlarmService` (its own foreground service, because the watch service stops itself when no alert is active and an alarm can be an alert's last act). It loops the default alarm ringtone on the **alarm stream** with vibration.
-- It rings until the user slides to open, dismisses, or taps Stop in the notification, or for at most **5 minutes**, after which the notification stays and goes silent.
+- It rings until the user slides to book, taps "See seats first" or "Dismiss", or taps Stop in the notification, or for at most **5 minutes**, after which the notification stays and goes silent.
 - A second alarm while one rings updates the text; there is never a double ring.
 - After it is dismissed the alert keeps watching.
 - The alarm rings on the alarm volume; if that is zero silent mode will not help. Samsung and Android 14+ need "Full screen notifications" allowed, and the `seat_alarm` channel's "Override Do Not Disturb" left on.
@@ -422,14 +422,14 @@ Every alert without a current match opens here: Watching, Waiting for shows, Fai
 
 ### 5.8 Alarm
 
-A full-screen activity over the lock screen on a darker background (`#050807`) with two static radial glows. Top to bottom:
-- A ring (halo) around the seat count, large number in the accent colour.
+A full-screen activity over the lock screen on a darker background (`#050807`) with two static radial glows. The content block is centred in the space above the slider (it scrolls when text is large); no fixed top or bottom gaps. Top to bottom:
+- A 120 dp ring around the seat count, large number in the accent colour. Its static glow reaches at most 20 dp past the ring, and the title starts at least 28 dp below the ring.
 - "Seats are open" (title).
 - The movie line (movie only; the ticket carries the format).
 - The show ticket (5.6) under it.
 - Seat badges, one per seat id ("G10", "G11"), accent fill, rounded top corners.
-- A slide-to-open track at the bottom ("Slide to open") with a gradient knob; sliding stops the ring and opens Match.
-- A text link "Dismiss · stop ringing", which stops the ring and closes.
+- A full-pill slide track at the bottom (64 dp high, "Slide to book" followed by three faint chevrons). The 56 dp knob has an equal 4 dp inset on every side, the primary gradient and a right-arrow icon. Sliding stops the ring and opens the show's booking URL the same way Match's "Book on BookMyShow" does (BookMyShow app if installed, else the browser). On a locked phone the ring stops at once, the system asks to unlock, and the booking page opens only after the unlock; if the unlock is cancelled the alarm screen stays with its links. If no app can open the URL, Match opens instead. TalkBack: the knob exposes a "Book on BookMyShow" action.
+- Under the track two text links, each at least 48 dp tall: "See seats first" (stops the ring and opens Match) and "Dismiss" (stops the ring and closes).
 - Alarm style (Appearance): Theme or High contrast ("hardest to miss").
 
 ### 5.9 Setup checklist (first run, and from Settings or the Home pill)
@@ -458,8 +458,10 @@ These strings are part of the product and are asserted by tests; change them del
 | Where | Text |
 |---|---|
 | Seat alarm title | Seats are open |
-| Alarm dismiss link | Dismiss · stop ringing |
-| Alarm slide track | Slide to open |
+| Alarm dismiss link | Dismiss |
+| Alarm see-seats link | See seats first |
+| Alarm slide track | Slide to book |
+| Alarm slide TalkBack action | Book on BookMyShow |
 | Sold-out notice | BookMyShow marked this show as sold out, so the seat layout is unavailable right now. |
 | Step 3 default card | Any matching show |
 | Step 3 section | OR A SHOW ALREADY LISTED |
@@ -657,7 +659,7 @@ Needs notifications allowed, battery Unrestricted, and one alert active for the 
 | Force-stop | watching stays stopped until the app is opened (Android's rule) |
 | No active alerts | notification, service, wake lock and alarms all gone |
 | Failing label | airplane mode about 10 min: "1 failing" after 5 failed polls, recovers with the network |
-| Alarm: locked, silent, DND | screen wakes, rings, vibrates; slide opens Match; auto-stops at 5 min; Dismiss and Stop work; a second alarm gives one ring |
+| Alarm: locked, silent, DND | screen wakes, rings, vibrates; slide books on BookMyShow; See seats first opens Match; auto-stops at 5 min; Dismiss and Stop work; a second alarm gives one ring |
 | OEM battery killers | repeat the screen-off checks overnight with the phone's strictest battery manager and note what each brand needs |
 
 Record phone model, Android version and date next to results.

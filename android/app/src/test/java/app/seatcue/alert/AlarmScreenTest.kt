@@ -17,7 +17,18 @@ import app.seatcue.data.Appearance
 import app.seatcue.data.Motion
 import app.seatcue.ui.theme.SeatCueTheme
 import app.seatcue.ui.theme.forAlarm
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,15 +42,25 @@ class AlarmScreenTest {
     private val start = java.time.LocalDateTime.of(2099, 12, 13, 19, 30).atZone(java.time.ZoneId.of("Asia/Kolkata")).toInstant()
     private val content = AlarmContent(7, "t", "b", "Monsoon Static", start.toEpochMilli(), "ALLU Cinemas: Kokapet", "SCREEN 1", "DOLBY CINEMA", listOf("G10", "G11"), "u")
 
-    private fun show(style: AlarmStyle, motion: Motion, onOpen: () -> Unit = {}, c: AlarmContent = content, onDismiss: () -> Unit = {}) {
+    private fun show(
+        style: AlarmStyle, motion: Motion, onBook: () -> Unit = {}, c: AlarmContent = content, onDismiss: () -> Unit = {}, onSeeSeats: () -> Unit = {},
+        fontScale: Float = 1f,
+    ) {
         rule.mainClock.autoAdvance = false
-        rule.setContent { SeatCueTheme(Appearance(animations = motion, alarmStyle = style).forAlarm()) { AlarmScreen(c, style, onOpen, onDismiss, now = { start.minusSeconds(2 * 3600 + 600) }) } }
+        rule.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
+                SeatCueTheme(Appearance(animations = motion, alarmStyle = style).forAlarm()) {
+                    AlarmScreen(c, style, onBook, onSeeSeats, onDismiss, now = { start.minusSeconds(2 * 3600 + 600) })
+                }
+            }
+        }
         rule.mainClock.advanceTimeBy(1500)
     }
 
     @Test fun themedAlarmShowsCountSeatsAndKnobWithMotionOn() {
         show(AlarmStyle.THEME, Motion.FULL)
-        rule.onNodeWithText("2").assertExists(); rule.onNodeWithText("G10").assertExists(); rule.onNodeWithContentDescription("Slide to open").assertExists()
+        rule.onNodeWithText("2").assertExists(); rule.onNodeWithText("G10").assertExists(); rule.onNodeWithContentDescription("Slide to book").assertExists()
     }
 
     @Test fun highContrastAndReducedStillWork() {
@@ -47,19 +68,18 @@ class AlarmScreenTest {
         rule.onNodeWithText("G11").assertExists()
     }
 
-    @Test fun slideToOpenStillOpensTheMatch() {
-        var opened = 0
-        show(AlarmStyle.THEME, Motion.FULL, onOpen = { opened++ })
-        rule.onNodeWithContentDescription("Slide to open").performTouchInput { down(center); moveBy(Offset(2000f, 0f)); up() }
-        assertEquals(1, opened)
+    @Test fun slidingBooks() {
+        var booked = 0
+        show(AlarmStyle.THEME, Motion.FULL, onBook = { booked++ })
+        rule.onNodeWithContentDescription("Slide to book").performTouchInput { down(center); moveBy(Offset(2000f, 0f)); up() }
+        assertEquals(1, booked)
     }
 
     @Test fun alarmShowsMockTexts() {
         show(AlarmStyle.THEME, Motion.FULL)
         rule.onNodeWithTag("alarm-count").assertTextEquals("2")
-        for (t in listOf("Seats are open", "Monsoon Static", "Slide to open", "Dismiss · stop ringing", "G10", "G11"))
+        for (t in listOf("Seats are open", "Monsoon Static", "Slide to book", "See seats first", "Dismiss", "G10", "G11"))
             rule.onNodeWithText(t).assertExists()
-        rule.onNodeWithText("›").assertExists()
     }
 
     @Test fun alarmUsesTicketAndMovieOnlyLine() {
@@ -104,17 +124,80 @@ class AlarmScreenTest {
         rule.onNodeWithTag("alarm-area").assertDoesNotExist()
     }
 
-    @Test fun slideHasATalkBackAlternative() {
-        var opened = 0
-        show(AlarmStyle.THEME, Motion.FULL, onOpen = { opened++ })
-        rule.onNodeWithContentDescription("Slide to open").performSemanticsAction(SemanticsActions.OnClick)
-        assertEquals(1, opened)
+    @Test fun slideLabelIsSlideToBook() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        rule.onNodeWithText("Slide to book").assertExists()
+        rule.onNodeWithText("Slide to open").assertDoesNotExist()
     }
 
-    @Test fun dismissStopsTheRing() {
-        var dismissed = 0
-        show(AlarmStyle.THEME, Motion.FULL, onDismiss = { dismissed++ })
-        rule.onNodeWithText("Dismiss · stop ringing").performClick()
-        assertEquals(1, dismissed)
+    @Test fun sliderActionBooks() {
+        var booked = 0
+        show(AlarmStyle.THEME, Motion.FULL, onBook = { booked++ })
+        val node = rule.onNodeWithContentDescription("Slide to book").fetchSemanticsNode()
+        val action = node.config[SemanticsActions.CustomActions].single { it.label == "Book on BookMyShow" }
+        rule.runOnUiThread { action.action() }
+        assertEquals(1, booked)
+    }
+
+    @Test fun seeSeatsFirstCallsOnSeeSeats() {
+        var seats = 0; var dismissed = 0
+        show(AlarmStyle.THEME, Motion.FULL, onSeeSeats = { seats++ }, onDismiss = { dismissed++ })
+        rule.onNodeWithText("See seats first").performClick()
+        assertEquals(1, seats); assertEquals(0, dismissed)
+    }
+
+    @Test fun dismissLinkCallsOnDismiss() {
+        var seats = 0; var dismissed = 0
+        show(AlarmStyle.THEME, Motion.FULL, onSeeSeats = { seats++ }, onDismiss = { dismissed++ })
+        rule.onNodeWithText("Dismiss").performClick()
+        assertEquals(1, dismissed); assertEquals(0, seats)
+    }
+
+    @Test fun linksAreAtLeast48dpTall() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        for (t in listOf("See seats first", "Dismiss")) rule.onNodeWithText(t).assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test fun titleClearOfRing() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        val ring = rule.onNodeWithTag("alarm-ring").getUnclippedBoundsInRoot()
+        val title = rule.onNodeWithTag("alarm-title").getUnclippedBoundsInRoot()
+        assertTrue("gap ${title.top - ring.bottom}", title.top - ring.bottom >= 28.dp)
+        rule.onNodeWithTag("alarm-ring").assertHeightIsEqualTo(120.dp)
+    }
+
+    @Test fun haloWithin20dp() {
+        assertTrue(haloReach() <= 20.dp)
+    }
+
+    @Test fun knobInsetEqualOnAllSides() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        val track = rule.onNodeWithTag("slide-track").getUnclippedBoundsInRoot()
+        val knob = rule.onNodeWithTag("slide-knob").getUnclippedBoundsInRoot()
+        rule.onNodeWithTag("slide-track").assertHeightIsEqualTo(64.dp)
+        rule.onNodeWithTag("slide-knob").assertHeightIsEqualTo(56.dp)
+        for ((name, v) in listOf("left" to knob.left - track.left, "top" to knob.top - track.top, "bottom" to track.bottom - knob.bottom))
+            assertEquals(name, 4f, v.value, 0.5f)
+    }
+
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-xxhdpi")
+    @Test fun alarmFitsAtFontScale2() {
+        show(AlarmStyle.THEME, Motion.FULL, fontScale = 2f)
+        val root = rule.onRoot().getUnclippedBoundsInRoot()
+        val track = rule.onNodeWithTag("slide-track").getUnclippedBoundsInRoot()
+        assertTrue("slider on screen", track.left >= root.left && track.right <= root.right && track.top >= 0.dp && track.bottom <= root.bottom)
+        val texts = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes()
+            .filter { !it.boundsInRoot.isEmpty }
+        for (i in texts.indices) for (j in i + 1 until texts.size) {
+            val o = texts[i].boundsInRoot.intersect(texts[j].boundsInRoot)
+            assertTrue("text overlap ${texts[i].config[SemanticsProperties.Text]} / ${texts[j].config[SemanticsProperties.Text]}", o.width <= 1f || o.height <= 1f)
+        }
+    }
+
+    @Test fun slideHasATalkBackAlternative() {
+        var booked = 0
+        show(AlarmStyle.THEME, Motion.FULL, onBook = { booked++ })
+        rule.onNodeWithContentDescription("Slide to book").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, booked)
     }
 }

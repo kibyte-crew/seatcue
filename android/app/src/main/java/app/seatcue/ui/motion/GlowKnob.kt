@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,45 +33,52 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.seatcue.R
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
- * Slide-to-open track. Past 80% of the travel on release it calls [onComplete]; otherwise the knob springs back (snaps under
- * reduced motion). While dragging, a glowing trail follows the knob ([glow] false drops the colour glow and keeps a plain
- * [accent] trail, for the high-contrast alarm), with a haptic tick when the knob crosses the commit point.
+ * Slide track, a full pill. Past 80% of the travel on release it calls [onComplete]; otherwise the knob springs back (snaps under
+ * reduced motion). The knob sits [inset] from the track on every side, carries an arrow, and the [label] is followed by three
+ * faint chevrons. While dragging, a glowing trail follows the knob ([glow] false drops the colour glow and keeps a plain
+ * [accent] trail, for the high-contrast alarm), with a haptic tick when the knob crosses the commit point. TalkBack cannot
+ * drag, so the knob also exposes [actionLabel] as an action that does what the full slide does.
  */
 @Composable
 fun GlowTrailKnob(
-    onComplete: () -> Unit, accent: Color, text: Color, muted: Color, knobBrush: Brush, onKnob: Color,
-    modifier: Modifier = Modifier, glow: Boolean = true, label: String = "Slide to open",
-    knob: Dp = 46.dp, trackHeight: Dp = 54.dp, labelSize: TextUnit = 14.sp, glyphSize: TextUnit = 22.sp, labelStartGap: Dp? = null,
+    onComplete: () -> Unit, accent: Color, text: Color, muted: Color, knobBrush: Brush, onKnob: Color, label: String, actionLabel: String,
+    modifier: Modifier = Modifier, glow: Boolean = true,
+    trackHeight: Dp = 64.dp, knob: Dp = 56.dp, inset: Dp = 4.dp, labelSize: TextUnit = 16.sp,
 ) {
     val motion = rememberMotionEnabled()
     val view = LocalView.current
     val scope = rememberCoroutineScope()
+    val pill = RoundedCornerShape(50)
     BoxWithConstraints(
-        modifier.fillMaxWidth().height(trackHeight).clip(RoundedCornerShape(27.dp)).background(text.copy(alpha = 0.07f))
-            .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(27.dp)).padding(4.dp),
+        modifier.fillMaxWidth().height(trackHeight).testTag("slide-track").clip(pill).background(text.copy(alpha = 0.07f))
+            .border(1.dp, accent.copy(alpha = 0.25f), pill).padding(inset),
     ) {
         val travel = with(LocalDensity.current) { (maxWidth - knob).toPx() }
         var dragged by remember { mutableFloatStateOf(0f) }
         val spring = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
         var armed by remember { mutableFloatStateOf(0f) }                     // 1 once past the commit point (for the single tick)
-        // The mock puts the label after the knob (labelStartGap from the knob); the default centres it on the track.
-        Text(
-            label, color = muted, fontSize = labelSize,
-            modifier = if (labelStartGap != null) Modifier.align(Alignment.CenterStart).padding(start = knob + labelStartGap) else Modifier.align(Alignment.Center),
-        )
+        Row(Modifier.align(Alignment.CenterStart).padding(start = knob + 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f, fill = false), color = muted, fontSize = labelSize, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            listOf(0.6f, 0.4f, 0.2f).forEach { Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(16.dp), tint = muted.copy(alpha = it)) }
+        }
         // Trail and halo are drawn once into fixed brushes (drawWithCache, rebuilt only on size/colour change) and moved with a
         // graphicsLayer translation, so dragging allocates nothing per frame.
         val tail = if (glow) accent else text
@@ -95,7 +104,12 @@ fun GlowTrailKnob(
         Box(
             Modifier.align(Alignment.CenterStart).offset { IntOffset(dragged.roundToInt(), 0) }.size(knob).clip(CircleShape).background(knobBrush)
                 // TalkBack cannot drag: double-tap on the knob does what the full slide does.
-                .semantics { contentDescription = label; onClick(label = label) { onComplete(); true } }
+                .testTag("slide-knob")
+                .semantics {
+                    contentDescription = label
+                    onClick(label = actionLabel) { onComplete(); true }
+                    customActions = listOf(CustomAccessibilityAction(actionLabel) { onComplete(); true })
+                }
                 .pointerInput(travel, motion) {
                     detectHorizontalDragGestures(
                         onDragStart = { spring[0]?.cancel() },
@@ -112,7 +126,7 @@ fun GlowTrailKnob(
                     }
                 },
             contentAlignment = Alignment.Center,
-        ) { Text("›", color = onKnob, fontSize = glyphSize, fontWeight = FontWeight.ExtraBold) }
+        ) { Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(24.dp), tint = onKnob) }
     }
 }
 

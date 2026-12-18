@@ -195,7 +195,7 @@ class MotionPrimitivesTest {
         var done = 0
         themed(Motion.FULL) {
             Box(Modifier.width(300.dp)) {
-                GlowTrailKnob({ done++ }, Color.Cyan, Color.White, Color.Gray, Brush.linearGradient(listOf(Color.Cyan, Color.Blue)), Color.Black)
+                GlowTrailKnob({ done++ }, Color.Cyan, Color.White, Color.Gray, Brush.linearGradient(listOf(Color.Cyan, Color.Blue)), Color.Black, "Slide to open", "Open")
             }
         }
         rule.onNodeWithContentDescription("Slide to open").performTouchInput { down(center); moveBy(Offset(40f, 0f)); up() }

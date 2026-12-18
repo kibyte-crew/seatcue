@@ -12,6 +12,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
@@ -66,7 +69,8 @@ import java.time.Instant
 
 /**
  * The alarm screen (mockup `journey.html` screen 6): shown over the lock screen by the alarm notification's full-screen intent.
- * Slide to open stops the ring and opens the match; "Dismiss" stops it and closes. singleTask: a second alarm while this one is
+ * Slide to book stops the ring and opens the booking page (after unlock, on a locked phone); "See seats first" stops it and opens
+ * the match; "Dismiss" stops it and closes. singleTask: a second alarm while this one is
  * up arrives in [onNewIntent] and only changes the text.
  */
 class AlarmActivity : ComponentActivity() {
@@ -82,7 +86,7 @@ class AlarmActivity : ComponentActivity() {
         setContent {
             val appearance by appGraph.prefs.appearance.collectAsState(Appearance())
             SeatCueTheme(appearance.forAlarm()) {
-                content?.let { AlarmScreen(it, appearance.alarmStyle, onOpen = ::openMatch, onDismiss = ::dismiss) }
+                content?.let { AlarmScreen(it, appearance.alarmStyle, onBook = ::book, onSeeSeats = ::openMatch, onDismiss = ::dismiss) }
             }
         }
     }
@@ -103,11 +107,31 @@ class AlarmActivity : ComponentActivity() {
         AlarmService.dismiss(this)
         // Over a locked screen the app only shows once the user has unlocked; the system asks for the PIN/fingerprint first.
         getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this, null)
+        startMatch(c)
+    }
+
+    private fun startMatch(c: AlarmContent) {
         startActivity(
             Intent(this, MainActivity::class.java).setData(Notifier.matchUri(c.alertId)).putExtra(MainActivity.EXTRA_ALERT_ID, c.alertId)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
         )
         finish()
+    }
+
+    /** The ring stops at once; on a locked phone the booking page waits for the unlock, and a cancelled unlock leaves this screen up. */
+    private fun book() {
+        val c = content ?: return
+        AlarmService.dismiss(this)
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (!keyguard.isKeyguardLocked) return openBookingOrMatch(c)
+        keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
+            override fun onDismissSucceeded() = openBookingOrMatch(c)
+        })
+    }
+
+    /** No app can open the booking URL: fall back to the match, which has its own Book button. */
+    private fun openBookingOrMatch(c: AlarmContent) {
+        if (openBooking(this, c.bookingUrl)) finish() else startMatch(c)
     }
 }
 
@@ -120,10 +144,15 @@ private fun SeatCueTokens.forAlarm(style: AlarmStyle): SeatCueTokens = when (sty
     )
 }
 
+/** Longest the ring's glow reaches past its edge: it stays clear of the title. */
+internal fun haloReach() = 20.dp
+
 /** Mock "Screen 6 - Alarm": the glow is two static radials (the pulse is parked), the ring a drawn halo. */
 @OptIn(ExperimentalLayoutApi::class)
 @androidx.compose.runtime.Composable
-internal fun AlarmScreen(c: AlarmContent, style: AlarmStyle, onOpen: () -> Unit, onDismiss: () -> Unit, now: () -> Instant = rememberMinuteClock()) {
+internal fun AlarmScreen(
+    c: AlarmContent, style: AlarmStyle, onBook: () -> Unit, onSeeSeats: () -> Unit, onDismiss: () -> Unit, now: () -> Instant = rememberMinuteClock(),
+) {
     val t = LocalSeatCueTokens.current.forAlarm(style)
     val chipText = Contrast.ensure(t.bg, t.accent)
     val themed = style == AlarmStyle.THEME
@@ -131,52 +160,59 @@ internal fun AlarmScreen(c: AlarmContent, style: AlarmStyle, onOpen: () -> Unit,
     val bg = if (themed && t.isDark) lerp(t.bg, Color.Black, 0.5f) else t.bg
     val soft = if (t.isDark) Color(0xFFCFE0DA) else t.text
     val second = t.primaryStops.lastOrNull() ?: t.accent
-    Box(Modifier.fillMaxSize().background(bg).then(if (themed) Modifier.drawBehind { alarmGlow(t.accent, second) } else Modifier)) {
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 220.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(70.dp))
-            val ring = if (themed) t.accent else Color.White
-            Box(Modifier.size(137.dp).drawBehind { ringHalo(ring) }.border(3.dp, t.accent, CircleShape), contentAlignment = Alignment.Center) {
-                Text("${c.count}", Modifier.testTag("alarm-count"), color = t.accent, fontSize = 39.7.sp, fontWeight = FontWeight.ExtraBold)
-            }
-            Spacer(Modifier.height(21.dp))
-            Text(AlarmText.title(c.count), color = t.text, fontSize = 33.6.sp, letterSpacing = (-0.8).sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(9.dp))
-            Text(c.movieLine, color = soft, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
-            // The ticket follows the alarm's own tokens (high contrast included) and sits on the alarm's own background.
-            if (c.startsAtMs > 0) CompositionLocalProvider(LocalSeatCueTokens provides t) {
-                ShowTicket(Instant.ofEpochMilli(c.startsAtMs), c.venueName, c.screen, c.format, now, Modifier.padding(top = 12.dp))
-            }
-            FlowRow(
-                Modifier.padding(vertical = 21.dp), horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                SeatSelection.sortedIds(c.seatIds).take(6).forEach {
-                    Text(
-                        it, Modifier.testTag("seat-chip").clip(RoundedCornerShape(15.dp, 15.dp, 7.6.dp, 7.6.dp)).background(t.accent).padding(horizontal = 15.dp, vertical = 9.dp),
-                        color = chipText, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
-                    )
+    Column(Modifier.fillMaxSize().background(bg).then(if (themed) Modifier.drawBehind { alarmGlow(t.accent, second) } else Modifier).statusBarsPadding()) {
+        // The content is centred in the space above the slider; when it does not fit (large text) it scrolls.
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val ring = if (themed) t.accent else Color.White
+                Box(Modifier.size(120.dp).testTag("alarm-ring").drawBehind { ringHalo(ring) }.border(3.dp, t.accent, CircleShape), contentAlignment = Alignment.Center) {
+                    Text("${c.count}", Modifier.testTag("alarm-count"), color = t.accent, fontSize = 39.7.sp, fontWeight = FontWeight.ExtraBold)
                 }
+                Spacer(Modifier.height(28.dp))
+                Text(
+                    AlarmText.title(c.count), Modifier.testTag("alarm-title"), color = t.text, fontSize = 33.6.sp, letterSpacing = (-0.8).sp,
+                    fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(9.dp))
+                Text(c.movieLine, color = soft, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+                // The ticket follows the alarm's own tokens (high contrast included) and sits on the alarm's own background.
+                if (c.startsAtMs > 0) CompositionLocalProvider(LocalSeatCueTokens provides t) {
+                    ShowTicket(Instant.ofEpochMilli(c.startsAtMs), c.venueName, c.screen, c.format, now, Modifier.padding(top = 12.dp))
+                }
+                FlowRow(
+                    Modifier.padding(vertical = 21.dp), horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    SeatSelection.sortedIds(c.seatIds).take(6).forEach {
+                        Text(
+                            it, Modifier.testTag("seat-chip").clip(RoundedCornerShape(15.dp, 15.dp, 7.6.dp, 7.6.dp)).background(t.accent).padding(horizontal = 15.dp, vertical = 9.dp),
+                            color = chipText, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                        )
+                    }
+                }
+                if (c.areaLine.isNotEmpty()) Text(c.areaLine, Modifier.testTag("alarm-area"), color = t.muted, fontSize = 14.5.sp, textAlign = TextAlign.Center)
             }
-            if (c.areaLine.isNotEmpty()) Text(c.areaLine, Modifier.testTag("alarm-area"), color = t.muted, fontSize = 14.5.sp, textAlign = TextAlign.Center)
         }
-        Column(
-            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 31.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             GlowTrailKnob(
-                onOpen, accent = t.accent, text = t.text, muted = t.muted, knobBrush = t.primaryBrush, onKnob = t.onPrimary, glow = themed,
-                knob = 58.dp, trackHeight = 85.dp, labelSize = 16.sp, glyphSize = 26.sp, labelStartGap = 21.dp,
+                onBook, accent = t.accent, text = t.text, muted = t.muted, knobBrush = t.primaryBrush, onKnob = t.onPrimary, label = "Slide to book",
+                actionLabel = "Book on BookMyShow", glow = themed,
             )
-            Spacer(Modifier.height(33.dp))
-            Text(
-                "Dismiss · stop ringing", Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onDismiss).padding(vertical = 12.dp),
-                color = t.muted, fontSize = 15.3.sp, textAlign = TextAlign.Center,
-            )
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                AlarmLink("See seats first", t.muted, onSeeSeats)
+                Text("·", color = t.muted, fontSize = 15.3.sp)
+                AlarmLink("Dismiss", t.muted, onDismiss)
+            }
         }
     }
+}
+
+@androidx.compose.runtime.Composable
+private fun AlarmLink(label: String, color: Color, onClick: () -> Unit) {
+    Text(
+        label, Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp).wrapContentHeight(Alignment.CenterVertically),
+        color = color, fontSize = 15.3.sp, textAlign = TextAlign.Center,
+    )
 }
 
 /** Mock glow overlay: radial 70% x 45% at (50%, 38%) in the accent at .35, and 90% x 40% at (50%, 100%) in the second colour at .25; each clear by 70%. */
@@ -189,10 +225,10 @@ private fun DrawScope.alarmGlow(accent: Color, second: Color) {
     blob(second.copy(alpha = 0.25f), 1f, 0.90f, 0.40f)
 }
 
-/** Mock ring shadows: 15 dp at .08, 33.6 dp at .05, and a 61 dp blur glow at .5, all in the ring colour. */
+/** Static ring glow: a radial fade and one soft disc, both inside [haloReach] of the ring's edge. */
 private fun DrawScope.ringHalo(color: Color) {
     val r = size.minDimension / 2f
-    drawCircle(Brush.radialGradient(0f to color.copy(alpha = 0.35f), 1f to Color.Transparent, center = center, radius = r + 61.dp.toPx()), radius = r + 61.dp.toPx())
-    drawCircle(color.copy(alpha = 0.05f), r + 33.6.dp.toPx())
-    drawCircle(color.copy(alpha = 0.08f), r + 15.dp.toPx())
+    val reach = haloReach().toPx()
+    drawCircle(Brush.radialGradient(0f to color.copy(alpha = 0.35f), 1f to Color.Transparent, center = center, radius = r + reach), radius = r + reach)
+    drawCircle(color.copy(alpha = 0.08f), r + reach * 0.4f)
 }

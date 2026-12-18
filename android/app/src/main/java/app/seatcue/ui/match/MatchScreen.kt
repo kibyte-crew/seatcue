@@ -1,8 +1,5 @@
 package app.seatcue.ui.match
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.seatcue.alert.openBooking
 import app.seatcue.core.bms.PosterArt
 import app.seatcue.core.model.Show
 import app.seatcue.ui.components.BannerArt
@@ -85,9 +83,7 @@ fun MatchScreen(alertId: Long, onKeepWatching: () -> Unit) {
     val now by rememberNow(state.line.takenAt)
     MatchContent(
         alertId, state, poster, now, onSelect = vm::select, onRetry = vm::retry, onKeepWatching = onKeepWatching, onBack = onKeepWatching,
-        onBook = { url ->
-            try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) { /* no browser: nothing to open */ }
-        },
+        onBook = { url -> openBooking(context, url) },
     )
 }
 
