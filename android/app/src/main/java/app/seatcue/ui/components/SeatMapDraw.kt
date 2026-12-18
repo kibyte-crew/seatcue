@@ -146,7 +146,7 @@ private enum class LegendPart { Legend, Button, Widest, WidestUndo }
 @Composable
 private fun ClearableLegend(p: SeatPalette, markedCount: Int, onClear: () -> Unit, cleared: Int?, onUndo: (() -> Unit)?) {
     val widest = "9".repeat(maxOf(3, markedCount.toString().length))
-    val widestCleared = "9".repeat(maxOf(2, cleared?.toString()?.length ?: 0))
+    val widestCleared = "9".repeat(maxOf(3, cleared?.toString()?.length ?: 0))
     val context = LocalContext.current
     Layout(
         content = {

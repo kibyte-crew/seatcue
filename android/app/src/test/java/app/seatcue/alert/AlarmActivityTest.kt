@@ -91,8 +91,7 @@ class AlarmActivityTest {
     @Test fun bookWithNoBrowserOpensMatch() {
         val activity = launch()
         keyguard.setKeyguardLocked(false)
-        shadowOf(app).checkActivities(true)
-        shadowOf(app.packageManager).apply { /* no handler registered for ACTION_VIEW */ }
+        shadowOf(app).checkActivities(true)            // no handler registered for ACTION_VIEW: startActivity throws ActivityNotFoundException
         slideToBook()
         val next = nextActivity()
         assertNotNull(next)
