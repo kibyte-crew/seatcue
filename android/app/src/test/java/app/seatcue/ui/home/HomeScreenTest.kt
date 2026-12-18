@@ -99,6 +99,17 @@ class HomeScreenTest {
 
     private fun loaded(vararg alerts: app.seatcue.data.AlertView, atRisk: Boolean = false) = buildHomeState(alerts.toList(), atRisk, NOW)
 
+    @Test fun cardMutedReadsOnEverySurfaceTheGlassCardCanShow() {
+        for (dark in listOf(true, false)) for (theme in app.seatcue.data.ThemeId.entries) {
+            val t = app.seatcue.ui.theme.Palettes.tokens(theme, dark, 0, null, null)
+            val muted = t.cardMuted()
+            for (surface in listOf(t.bg) + t.glassSurfaces) {
+                val r = app.seatcue.ui.theme.Contrast.ratio(muted, surface)
+                assertTrue("$theme dark=$dark soft line $muted on $surface is $r:1", r >= 4.5)
+            }
+        }
+    }
+
     @Test fun calmCardReplacesSpotlightAndPill() {
         show(loaded(alertView(1, endedAt = NOW), alertView(2, endedAt = NOW)))
         rule.onNodeWithText("Nothing is being watched").assertExists()

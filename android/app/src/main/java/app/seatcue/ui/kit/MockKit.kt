@@ -217,7 +217,7 @@ fun CheckRow(
 fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit, titleMaxLines: Int = Int.MAX_VALUE) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(21.dp)
-    val paint = if (t.cardBlur.value > 0f) {
+    val paint = if (t.isGlass) {
         Modifier.cardSurface(shape).then(if (selected) Modifier.background(t.accentLine(0.07f)).border(1.dp, t.accent, shape) else Modifier)
     } else {
         Modifier.background(if (selected) t.accentLine(0.07f) else t.text.copy(alpha = 0.03f), shape)

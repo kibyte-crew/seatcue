@@ -105,6 +105,7 @@ import app.seatcue.ui.motion.springDropIn
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
+import app.seatcue.ui.theme.SeatCueTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -376,12 +377,15 @@ internal fun UndoBar(data: SnackbarData) {
     }
 }
 
+/** The soft line colour on the spotlight and calm cards: the text colour at 72 % over the page, pushed to read on it and on every surface a glass card can show. */
+internal fun SeatCueTokens.cardMuted(): Color = (listOf(bg) + glassSurfaces).fold(text.copy(alpha = 0.72f).compositeOver(bg)) { c, on -> Contrast.ensure(c, on) }
+
 /** Shown instead of the spotlight when every alert is paused or ended: says so, and offers Create. */
 @Composable
 private fun CalmCard(body: String, onCreate: () -> Unit) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(32.dp)
-    val muted = Contrast.ensure(t.text.copy(alpha = 0.72f).compositeOver(t.bg), t.bg)
+    val muted = t.cardMuted()
     Column(
         Modifier.padding(start = CardMargin, end = CardMargin, bottom = 16.dp).fillMaxWidth().testTag("calm-card")
             .cardSurface(shape, opaque = true).padding(20.dp),
@@ -508,7 +512,7 @@ private fun Hero(
 ) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(32.dp)
-    val muted = Contrast.ensure(t.text.copy(alpha = 0.72f).compositeOver(t.bg), t.bg)
+    val muted = t.cardMuted()
     // "Thu 17 Dec · 6:00 PM · ALLU Kokapet · 2D": date and time on one line, the venue (and format) on the next. A status detail has no " · " and stays one line.
     val parts = a.heroLine().split(" · ")
     val whenLine = if (parts.size >= 3) parts.take(2).joinToString(" · ") else a.heroLine()

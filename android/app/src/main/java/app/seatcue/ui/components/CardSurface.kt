@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
+import app.seatcue.ui.theme.SeatCueTokens
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
@@ -44,7 +45,7 @@ fun glassStyle(intensity: Float, dark: Boolean, maxBlur: Dp): GlassStyle {
 }
 
 /**
- * The card paint every card shares. A theme without blur (`cardBlur` 0: Borealis, Material You) gets today's flat `card` fill and
+ * The card paint every card shares. A theme without glass ([SeatCueTokens.isGlass] false: Borealis, Material You) gets today's flat `card` fill and
  * [edge] (default the hairline); [opaque] composites the fill over the page first. Frost is glass at Appearance.glassIntensity: white
  * tint, white edge and a top highlight, and, on API 31+ with a [LocalHazeState] backdrop, a Haze blur of the backdrop under them.
  * Without the blur (API 30, or no backdrop in scope) the tint and edge still follow the slider. Also clips the content to [shape].
@@ -52,7 +53,7 @@ fun glassStyle(intensity: Float, dark: Boolean, maxBlur: Dp): GlassStyle {
 @Composable
 fun Modifier.cardSurface(shape: Shape, opaque: Boolean = false, edge: Color? = null): Modifier {
     val t = LocalSeatCueTokens.current
-    if (t.cardBlur.value <= 0f) {
+    if (!t.isGlass) {
         return background(if (opaque) t.card.compositeOver(t.bg) else t.card, shape).border(1.dp, edge ?: t.hairline, shape).clip(shape)
     }
     val g = glassStyle(LocalAppearance.current.glassIntensity, t.isDark, t.cardBlur)

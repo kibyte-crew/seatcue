@@ -24,6 +24,7 @@ import app.seatcue.testutil.SeatCueTestRunner
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.SeatCueTheme
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -78,7 +79,10 @@ class CardSurfaceTest {
         assertEquals(0.85f, glassStyle(1f, dark = false, maxBlur = max).hairlineAlpha, 0.001f)
     }
 
-    /** The Frost card's colour (centre of a card on a plain `bg` page) at each glass intensity, and the page colour. [haze] provides a Haze backdrop (API 31+ blur). */
+    /**
+     * The Frost card's colour (centre of a card on a plain `bg` page) at each glass intensity, and the page colour. [haze] provides a
+     * Haze state and marks a source behind the card (the API 31+ blur path); without it nothing is in scope (the tint-only path).
+     */
     private fun frostPixels(vararg intensities: Float, haze: Boolean): Pair<List<Color>, Color> {
         val intensity = mutableFloatStateOf(intensities.first())
         var page = Color.Unspecified
@@ -88,6 +92,7 @@ class CardSurfaceTest {
                 val state = remember { HazeState() }
                 CompositionLocalProvider(LocalHazeState provides if (haze) state else null) {
                     Box(Modifier.size(120.dp).background(page).testTag("page")) {
+                        if (haze) Box(Modifier.fillMaxSize().hazeSource(state))
                         Box(Modifier.size(100.dp).cardSurface(RoundedCornerShape(20.dp)))
                     }
                 }
@@ -110,7 +115,7 @@ class CardSurfaceTest {
         assertEquals(Color.White.copy(alpha = 0.16f).compositeOver(bg).red, px[1].red, 0.02f)
     }
 
-    @Test fun frostIntensityTintsTheCardOverAHazeBackdrop() {
+    @Test fun frostIntensityTintsTheCardOverAMarkedHazeSource() {
         val (px, _) = frostPixels(0f, 1f, haze = true)
         assertTrue("0 % is ${px[0]}, 100 % is ${px[1]}", px[0].red < px[1].red)
     }

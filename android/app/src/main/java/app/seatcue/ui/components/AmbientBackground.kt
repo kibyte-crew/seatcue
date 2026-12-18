@@ -72,7 +72,9 @@ internal fun DriftBackground(glow: List<GlowBlob>, posterColors: List<Color>, am
             val dx = sin(angle + i) * 0.04f * size.width
             val dy = cos(angle + i * 1.7f) * 0.03f * size.height
             val c = Offset(b.x * size.width + dx, b.y * size.height + dy)
-            drawCircle(Brush.radialGradient(listOf(b.color, Color.Transparent), center = c, radius = r), radius = r, center = c)
+            val fade = if (b.core > 0f) Brush.radialGradient(0f to b.color, b.core to b.color, 1f to Color.Transparent, center = c, radius = r)
+            else Brush.radialGradient(listOf(b.color, Color.Transparent), center = c, radius = r)
+            drawCircle(fade, radius = r, center = c)
         }
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import app.seatcue.data.ThemeId
 import app.seatcue.data.TitleFont
+import app.seatcue.ui.components.glassStyle
 import com.materialkolor.dynamicColorScheme
 import com.materialkolor.ktx.toHct
 
@@ -45,8 +46,14 @@ object Palettes {
         listOf(0xFFCFE3D4, 0xFFD8D3EA, 0xFFCBDEDE), listOf(0xFFD9D9D9, 0xFFBFC6CF, 0xFFCED2D8),
     ).map { row -> row.map { Color(it.toInt()) } }
 
-    /** Frost's backdrop shapes (x, y, radius as fractions of the screen), from the approved glass mock; the fourth repeats the first colour. Each is a radial fade, never a hard disc. */
-    private val frostPositions = listOf(Triple(0.84f, 0.24f, 0.55f), Triple(0.09f, 0.64f, 0.5f), Triple(0.90f, 0.70f, 0.55f), Triple(0.33f, 0.85f, 0.45f))
+    /** Frost's shapes hold their full colour out to this fraction of their radius, then fade over a short rim: discs with a soft edge, so the blur has an edge to frost. */
+    private const val FrostCore = 0.93f
+
+    /**
+     * Frost's backdrop shapes (x, y, radius as fractions of the screen), laid out as in the approved glass mock: discs about 60 % of the
+     * screen wide that do not overlap, each with a feathered rim, never a hard edge. The fourth repeats the first colour.
+     */
+    private val frostPositions = listOf(Triple(0.85f, 0.24f, 0.35f), Triple(0.09f, 0.65f, 0.29f), Triple(0.90f, 0.70f, 0.36f), Triple(0.36f, 0.86f, 0.26f))
 
     fun tokens(theme: ThemeId, dark: Boolean, paletteIndex: Int, seed: Int?, wallpaperScheme: ColorScheme?): SeatCueTokens {
         val index = paletteIndex.coerceIn(0, 4)
@@ -59,6 +66,16 @@ object Palettes {
 
     /** [c] shifted just enough to read on every one of [on] (the page, the card over it). */
     private fun readable(c: Color, on: List<Color>): Color = on.fold(c) { acc, b -> Contrast.ensure(acc, b) }
+
+    /**
+     * Every opaque colour Frost's glass card can show behind its text: each backdrop shape over [bg] (they do not overlap) and the
+     * bare page, under the lightest and the heaviest glass tint. Text is kept readable on all of them.
+     */
+    private fun glassSurfaces(blobs: List<Color>, bg: Color, dark: Boolean): List<Color> {
+        val tints = listOf(0f, 1f).map { glassStyle(it, dark, 0.dp).tintAlpha }
+        val under = blobs.map { it.compositeOver(bg) } + bg
+        return under.flatMap { u -> tints.map { Color.White.copy(alpha = it).compositeOver(u) } }
+    }
 
     private fun scheme(seed: Color, dark: Boolean) = dynamicColorScheme(seed, dark, false)
 
@@ -110,12 +127,6 @@ object Palettes {
         val text = if (dark) Color(0xFFF2F4F7) else Color(0xFF0F1115)
         val muted = if (dark) Color(0xFF9AA1AC) else Color(0xFF6B717B)
         val verbatim = index == 0 && seed == null
-        val card = if (dark) Color(0xFF1E2026).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.48f)
-        val surface = card.compositeOver(bg)
-        val accent = readable(if (dark) Color.White else Color(0xFF0F1115), listOf(bg, surface))
-        val pillBg = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
-        val pillText = if (dark) Color(0xFFE8ECF1) else Color(0xFF2A2D33)
-        val primaryFill = if (dark) Color.White.copy(alpha = 0.16f) else Color(0xFF0F1115)
         val backdrop = if (seed != null) scheme(Color(seed), false).let { listOf(it.primaryContainer, it.secondaryContainer, it.tertiaryContainer) }
         else frostSwatches[index]
         val blobs = when {
@@ -124,17 +135,27 @@ object Palettes {
             dark -> backdrop.map { lerp(it, Color.Black, 0.5f).copy(alpha = 0.5f) }
             else -> backdrop.map { it.copy(alpha = 0.9f) }
         }.let { it + it.first() }
+        // The card is glass, so text reads on the page, on the token card, and on every surface the glass can show over the shapes.
+        val glass = glassSurfaces(blobs, bg, dark)
+        val card = if (dark) Color(0xFF1E2026).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.48f)
+        val surface = card.compositeOver(bg)
+        val on = listOf(bg, surface) + glass
+        val accent = readable(if (dark) Color.White else Color(0xFF0F1115), on)
+        val pillBg = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
+        val pillText = if (dark) Color(0xFFE8ECF1) else Color(0xFF2A2D33)
+        val primaryFill = if (dark) Color.White.copy(alpha = 0.16f) else Color(0xFF0F1115)
         return SeatCueTokens(
-            bg = bg, text = readable(text, listOf(bg, surface)), muted = readable(muted, listOf(bg, surface)), accent = accent,
+            bg = bg, text = readable(text, on), muted = readable(muted, on), accent = accent,
             primaryBrush = SolidColor(primaryFill), primaryStops = listOf(primaryFill.compositeOver(bg)),
             onPrimary = readable(Color.White, listOf(primaryFill.compositeOver(bg))),
             card = card, cardBlur = 28.dp, hairline = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.8f),
             pillSecondaryBg = pillBg,
             pillSecondaryText = readable(pillText, listOf(pillBg.compositeOver(bg), pillBg.compositeOver(surface))),
-            glow = blobs.mapIndexed { i, c -> frostPositions[i].let { GlowBlob(c, it.first, it.second, it.third) } },
+            glow = blobs.mapIndexed { i, c -> frostPositions[i].let { GlowBlob(c, it.first, it.second, it.third, core = FrostCore) } },
             grainAlpha = 0f, cornerCard = 26.dp,
-            warning = readable(Warning, listOf(bg, surface)), failure = readable(Failure, listOf(bg, surface)),
+            warning = readable(Warning, on), failure = readable(Failure, on),
             titleFamily = Fonts.title(ThemeId.FROST, TitleFont.SANS), isDark = dark,
+            glassSurfaces = glass,
         )
     }
 
