@@ -184,7 +184,7 @@ main>section{position:relative;padding:clamp(64px,8vw,120px) max(var(--gutter),c
 
 /* ===== features ===== */
 .bento{display:grid;grid-template-columns:repeat(6,1fr);gap:16px;margin-top:clamp(40px,5vw,72px)}
-.fcard{--mx:50%;--my:50%;position:relative;display:flex;flex-direction:column;gap:10px;padding:28px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--line);min-height:260px}
+.fcard{--mx:50%;--my:50%;position:relative;display:flex;flex-direction:column;gap:10px;padding:28px;border-radius:var(--r-lg);background:linear-gradient(var(--surface),var(--surface)),var(--card);border:1px solid var(--line);min-height:260px}
 .fcard::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:radial-gradient(260px circle at var(--mx) var(--my),var(--mint),transparent 70%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);opacity:0;transition:opacity .35s;pointer-events:none}
 .fcard::after{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(320px circle at var(--mx) var(--my),color-mix(in oklab,var(--mint) 8%,transparent),transparent 70%);opacity:0;transition:opacity .35s;pointer-events:none}
 @media (hover:hover) and (pointer:fine){.fcard:hover::before,.fcard:hover::after{opacity:1}}
@@ -195,7 +195,7 @@ main>section{position:relative;padding:clamp(64px,8vw,120px) max(var(--gutter),c
 @media (max-width:1000px){.bento{grid-template-columns:repeat(2,1fr)}.fcard{grid-column:span 1!important}.f-ring{grid-column:span 2!important}}
 @media (max-width:640px){.bento{grid-template-columns:1fr}.fcard,.f-ring{grid-column:span 1!important}}
 .facts{display:grid;grid-template-columns:1fr 1fr 2fr;gap:16px}
-.facts li{position:relative;padding:28px 24px 24px;border-radius:var(--r-lg);border:1px solid var(--line-strong);background:var(--surface)}
+.facts li{position:relative;padding:28px 24px 24px;border-radius:var(--r-lg);border:1px solid var(--line-strong);background:linear-gradient(var(--surface),var(--surface)),var(--card)}
 .facts li::before{content:"";position:absolute;left:24px;top:0;width:36px;height:3px;border-radius:0 0 3px 3px;background:var(--grad)}
 .facts h3{margin-bottom:8px;font-size:22px}
 .facts p{color:var(--muted);font-size:16px}
@@ -203,7 +203,7 @@ main>section{position:relative;padding:clamp(64px,8vw,120px) max(var(--gutter),c
 
 /* ===== install ===== */
 .steps3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:clamp(40px,5vw,72px)}
-.icard{padding:28px;border-radius:var(--r-lg);border:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;gap:14px;min-width:0}
+.icard{padding:28px;border-radius:var(--r-lg);border:1px solid var(--line);background:linear-gradient(var(--surface),var(--surface)),var(--card);display:flex;flex-direction:column;gap:14px;min-width:0}
 .icard__n{font:500 40px/1 var(--font-mono);color:var(--mint);letter-spacing:-.02em}
 .icard p{color:var(--muted);font-size:16px}
 .icard h3{font-size:22px}
@@ -320,7 +320,7 @@ main:focus{outline:none}
 
 
 /* ===== privacy diagram: phone -> BookMyShow, the server that doesn't exist ===== */
-.dgm{position:relative;margin:clamp(32px,4vw,56px) 0 24px;padding:clamp(24px,3vw,40px) clamp(16px,3vw,40px);border-radius:var(--r-lg);border:1px solid var(--line);background:color-mix(in oklab,var(--ink) 3%,transparent)}
+.dgm{position:relative;margin:clamp(32px,4vw,56px) 0 24px;padding:clamp(24px,3vw,40px) clamp(16px,3vw,40px);border-radius:var(--r-lg);border:1px solid var(--line);background:linear-gradient(var(--surface),var(--surface)),var(--card)}
 .dgm__grid{display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:clamp(24px,8vw,120px);min-height:300px;position:relative}
 .dgm__phone{display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--ink)}
 .dgm__dev{position:relative;width:176px;height:272px;padding:6px;border-radius:26px;background:var(--phone-bezel);box-shadow:0 0 0 1px var(--line-strong),0 18px 40px color-mix(in oklab,var(--bg-deep) 70%,transparent)}

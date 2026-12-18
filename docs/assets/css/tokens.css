@@ -21,6 +21,7 @@
   --line: rgba(243, 236, 228, .08);
   --line-strong: rgba(116, 228, 201, .2);
   --surface: rgba(243, 236, 228, .035);
+  --card: color-mix(in oklab, var(--bg) 88%, transparent);
 
   /* Light */
   --mint: #74E4C9;                                       /* signal: open seats, accents, focus */
@@ -124,6 +125,7 @@
   --line: rgba(230, 238, 235, .08);
   --line-strong: rgba(159, 227, 207, .18);
   --surface: rgba(230, 238, 235, .035);
+  --card: color-mix(in oklab, var(--bg) 88%, transparent);
   --mint: #9FE3CF;
   --lilac: #B9A8F5;
   --grad: linear-gradient(90deg, #9FE3CF, #B9A8F5);
@@ -149,6 +151,7 @@
   --line: rgba(230, 238, 235, .08);
   --line-strong: rgba(159, 227, 207, .18);
   --surface: rgba(230, 238, 235, .035);
+  --card: color-mix(in oklab, var(--bg) 88%, transparent);
   --mint: #9FE3CF;
   --lilac: #B9A8F5;
   --grad: linear-gradient(90deg, #9FE3CF, #B9A8F5);
