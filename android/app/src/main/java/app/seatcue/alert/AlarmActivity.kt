@@ -94,7 +94,10 @@ class AlarmActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        AlarmContent.from(intent)?.let { content = it }
+        AlarmContent.from(intent)?.let {
+            content = it
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)   // the service rings again for the new alarm
+        }
     }
 
     private fun dismiss() {
@@ -118,10 +121,14 @@ class AlarmActivity : ComponentActivity() {
         finish()
     }
 
-    /** The ring stops at once; on a locked phone the booking page waits for the unlock, and a cancelled unlock leaves this screen up. */
+    /**
+     * The ring stops at once, and with it the screen no longer stays on; on a locked phone the booking page waits for the unlock,
+     * and a cancelled unlock leaves this screen up.
+     */
     private fun book() {
         val c = content ?: return
         AlarmService.dismiss(this)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val keyguard = getSystemService(KeyguardManager::class.java)
         if (!keyguard.isKeyguardLocked) return openBookingOrMatch(c)
         keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {

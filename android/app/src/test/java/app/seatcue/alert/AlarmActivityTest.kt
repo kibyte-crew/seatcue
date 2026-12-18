@@ -4,12 +4,14 @@ import android.app.Application
 import android.app.KeyguardManager
 import android.content.Intent
 import android.net.Uri
+import android.view.WindowManager
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import app.seatcue.MainActivity
 import app.seatcue.TestApp
 import app.seatcue.appGraph
@@ -55,6 +57,33 @@ class AlarmActivityTest {
     }
 
     private fun nextActivity(): Intent? = shadowOf(app).nextStartedActivity
+
+    private fun keepsScreenOn(activity: AlarmActivity) = activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+
+    @Test fun aFreshlyLaunchedAlarmKeepsTheScreenOn() {
+        val activity = launch()
+        assertTrue(keepsScreenOn(activity))
+    }
+
+    @Test fun theScreenStopsBeingKeptOnOnceSlideToBookHasStoppedTheRingAndTheUnlockIsCancelled() {
+        val activity = launch()
+        keyguard.setKeyguardLocked(true); keyguard.setIsDeviceSecure(true)
+        slideToBook()
+        keyguard.setKeyguardLocked(true)               // the unlock is abandoned
+        assertFalse(activity.isFinishing)
+        assertFalse(keepsScreenOn(activity))
+    }
+
+    @Test fun aNewAlarmArrivingAfterACancelledUnlockKeepsTheScreenOnAgain() {
+        val activity = launch()
+        keyguard.setKeyguardLocked(true); keyguard.setIsDeviceSecure(true)
+        slideToBook()
+        keyguard.setKeyguardLocked(true)
+        scenario!!.onActivity {
+            InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(it, content.putInto(Intent(app, AlarmActivity::class.java)))
+        }
+        assertTrue(keepsScreenOn(activity))
+    }
 
     @Test fun bookStopsRingAndOpensUrl() {
         val activity = launch()
