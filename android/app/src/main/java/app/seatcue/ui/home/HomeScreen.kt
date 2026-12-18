@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -85,6 +88,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.seatcue.R
 import app.seatcue.appGraph
+import app.seatcue.ui.kit.BottomFade
 import coil3.compose.AsyncImage
 import app.seatcue.core.bms.City
 import app.seatcue.core.bms.PosterArt
@@ -93,10 +97,6 @@ import app.seatcue.data.AlertView
 import app.seatcue.data.Prefs
 import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
-import app.seatcue.ui.kit.BottomFade
 import app.seatcue.ui.kit.chipTextColor
 import app.seatcue.ui.motion.AuroraBackground
 import app.seatcue.ui.motion.SkeletonCard

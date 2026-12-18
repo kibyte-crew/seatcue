@@ -33,14 +33,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
 import app.seatcue.core.bms.City
 import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import app.seatcue.ui.kit.BottomFade
 import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.kit.StepCtaDock
@@ -141,8 +140,10 @@ fun CreateContent(
                 }
             }
         }
-        // Behind the hint and the orb: scrolled content melts into the background instead of running under them.
-        BottomFade(56.dp + SidePad + 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), Modifier.align(Alignment.BottomCenter))
+        // Behind the hint and the orb, as tall as the dock measures (it includes the navigation bar; a wrapped hint at large text grows it) plus a 24 dp ramp: scrolled content melts into the background instead of running under them.
+        val density = LocalDensity.current
+        var dockHeight by remember { mutableStateOf(56.dp + SidePad + SidePad) }
+        BottomFade(dockHeight + 24.dp, Modifier.align(Alignment.BottomCenter))
         // One orb above the sliding pages (not one per page), so its ring can animate from step to step.
         val review = state.step == Step.REVIEW
         StepCtaDock(
@@ -151,7 +152,8 @@ fun CreateContent(
             busy = review && state.saving, icon = if (review) StepCtaIcon.Check else StepCtaIcon.Arrow,
             label = if (review) (if (state.saving) "Saving…" else "Start watching") else "Next",
             tag = if (review) "start-watching" else "next", hint = state.missingHint(),
-            onClick = { if (review) vm.save() else vm.next() }, modifier = Modifier.align(Alignment.BottomCenter),
+            onClick = { if (review) vm.save() else vm.next() },
+            modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { dockHeight = with(density) { it.height.toDp() } },
         )
         CitySheetHost(picking, state.draft.city, { state.cities }, vm::retryCities) { picking.value = false; vm.changeCity(it) }
         LightSweep(state.saved, Modifier.fillMaxSize())

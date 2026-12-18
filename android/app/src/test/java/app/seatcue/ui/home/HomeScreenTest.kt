@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -320,6 +321,10 @@ class HomeScreenTest {
     @Test fun fadeBehindThePillOnlyWhilePillShown() {
         show(loaded(alertView(1)))
         rule.onAllNodesWithTag("bottom-fade").assertCountEquals(1)
+        val fade = rule.onNodeWithTag("bottom-fade").getUnclippedBoundsInRoot()
+        val pillTop = rule.onNodeWithTag("create-pill").getUnclippedBoundsInRoot().top
+        assertTrue("fade top ${fade.top} must be at or above the pill top $pillTop", fade.top <= pillTop)
+        assertEquals("the fade reaches the screen bottom", rule.onRoot().getUnclippedBoundsInRoot().bottom.value, fade.bottom.value, 0.5f)
     }
 
     @Test fun noFadeWhenPillHidden() {

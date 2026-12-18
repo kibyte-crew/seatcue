@@ -375,9 +375,27 @@ class CreateScreenTest {
         assertTrue("the last chip bottom $chip must clear the controls top $controlsTop", chip <= controlsTop)
     }
 
-    @Test fun step2HasAFadeBehindTheControls() {
+    private fun assertFadeCoversControls() {
+        val fade = compose.onNodeWithTag("bottom-fade").getUnclippedBoundsInRoot()
+        val controlsTop = minOf(
+            compose.onNodeWithTag("next").getUnclippedBoundsInRoot().top,
+            compose.onNodeWithTag("cta-hint").getUnclippedBoundsInRoot().top,
+        )
+        val rootBottom = compose.onRoot().getUnclippedBoundsInRoot().bottom
+        assertTrue("fade top ${fade.top} must be at or above the controls top $controlsTop", fade.top <= controlsTop)
+        assertEquals("the fade reaches the screen bottom", rootBottom.value, fade.bottom.value, 0.5f)
+    }
+
+    @Test fun step2FadeCoversTheControlsAtRest() {
         toStep2(FakeBackend())
         compose.onAllNodesWithTag("bottom-fade").assertCountEquals(1)
+        assertFadeCoversControls()
+    }
+
+    @Test fun step2FadeCoversTheWrappedHintAtLargeText() {
+        toStep2(FakeBackend())
+        fontScale = 2f; compose.waitForIdle()
+        assertFadeCoversControls()
     }
 
     // ---- Create step button (owner pick C): round arrow with a step ring ----

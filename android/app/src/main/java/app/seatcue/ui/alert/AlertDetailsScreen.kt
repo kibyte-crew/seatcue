@@ -22,8 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import app.seatcue.ui.kit.topFadeEdge
-import app.seatcue.ui.kit.BottomFade
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -54,9 +52,11 @@ import app.seatcue.ui.components.THEATRE_ZONE
 import app.seatcue.ui.components.rememberMinuteClock
 import app.seatcue.ui.components.ticketFormat
 import app.seatcue.ui.home.rememberNow
+import app.seatcue.ui.kit.BottomFade
 import app.seatcue.ui.kit.MockGlow
 import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.kit.chipTextColor
+import app.seatcue.ui.kit.topFadeEdge
 import app.seatcue.ui.match.Hero
 import app.seatcue.ui.motion.SkeletonCard
 import app.seatcue.ui.theme.Contrast
