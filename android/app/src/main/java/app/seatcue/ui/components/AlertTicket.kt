@@ -13,7 +13,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -108,7 +107,7 @@ fun seatsBadge(spec: AlertSpec): String {
 
 /** What an alert watches as one ticket (alert details): dates and time window on the stub; theatres, format and seats on the right. One TalkBack description. */
 @Composable
-fun AlertTicket(spec: AlertSpec, theatreNames: Map<String, String>, modifier: Modifier = Modifier, muted: Boolean = false, surface: Color = LocalSeatCueTokens.current.bg) {
+fun AlertTicket(spec: AlertSpec, theatreNames: Map<String, String>, modifier: Modifier = Modifier, muted: Boolean = false) {
     val t = LocalSeatCueTokens.current
     val accent = Contrast.ensure(t.accent, t.bg)
     val dates = spec.dates.mapNotNull { runCatching { LocalDate.parse(it, SPEC_DATE) }.getOrNull() }
@@ -123,7 +122,7 @@ fun AlertTicket(spec: AlertSpec, theatreNames: Map<String, String>, modifier: Mo
     val description = listOf(
         datesSpoken(dates), if (window == "Any") "any time" else window.replace("–", " to "), venuesSpoken, formatText.orEmpty(), seats,
     ).filter { it.isNotBlank() }.joinToString(", ")
-    TicketFrame(description, "alert-ticket", surface, modifier.alpha(if (muted) 0.55f else 1f), stub = {
+    TicketFrame(description, "alert-ticket", modifier.alpha(if (muted) 0.55f else 1f), stub = {
         Text(
             datesLabel(dates), Modifier.testTag("ticket-dates"), color = accent, fontFamily = t.titleFamily, fontSize = 22.sp, lineHeight = 24.sp,
             fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp,

@@ -12,7 +12,13 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.foundation.layout.width
+import android.graphics.Region
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -150,5 +156,23 @@ class ShowTicketTest {
         show()
         val d = compose.onNodeWithTag("ticket").fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)
         assertEquals(listOf("7:30 PM, Saturday 13 December, in 2 hours, ALLU Kokapet, Screen 1, Dolby Cinema"), d)
+    }
+
+    private fun ticketOutline() = TicketShape(dividerX = 90f, notchRadius = 8f, corner = 12f)
+        .createOutline(Size(300f, 100f), LayoutDirection.Ltr, Density(1f))
+
+    @Test fun ticketShapeIsGenericPathSpanningTheTicket() {
+        val outline = ticketOutline()
+        assertTrue(outline is Outline.Generic)
+        assertEquals(Rect(0f, 0f, 300f, 100f), (outline as Outline.Generic).path.getBounds())
+    }
+
+    @Test fun ticketShapeNotchesAreCutOut() {
+        val path = (ticketOutline() as Outline.Generic).path.asAndroidPath()
+        val region = Region().apply { setPath(path, Region(0, 0, 300, 100)) }
+        assertTrue("top notch is cut", !region.contains(90, 2))
+        assertTrue("bottom notch is cut", !region.contains(90, 98))
+        assertTrue("body is solid", region.contains(20, 50))
+        assertTrue("divider middle is solid", region.contains(90, 50))
     }
 }

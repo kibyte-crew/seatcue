@@ -21,18 +21,28 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathOperation
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -40,6 +50,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -106,35 +118,42 @@ fun rememberMinuteClock(): () -> Instant {
 /** Time to the next whole minute (at least 1 ms, so a loop on it cannot spin). */
 internal fun msUntilNextMinute(nowMs: Long): Long = 60_000L - nowMs.mod(60_000L)
 
+/** The ticket outline: a rounded rectangle with a half-circle bitten out of the top and bottom edges at [dividerX] (px). */
+internal class TicketShape(val dividerX: Float, val notchRadius: Float, val corner: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val body = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner))) }
+        val notches = Path().apply {
+            for (y in listOf(0f, size.height)) addOval(Rect(Offset(dividerX, y), notchRadius))
+        }
+        return Outline.Generic(Path.combine(PathOperation.Difference, body, notches))
+    }
+}
+
 /**
  * The ticket's chrome: tinted card with a hairline border, a [stub] on the left, the perforated divider with its two notches, then
  * [right]. Reads as one TalkBack [description]. Shared by [ShowTicket] and the summary ticket of alert details.
  */
 @Composable
 internal fun TicketFrame(
-    description: String, tag: String, surface: Color, modifier: Modifier, stub: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit,
+    description: String, tag: String, modifier: Modifier, stub: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit,
     compact: Boolean = false,
 ) {
     val t = LocalSeatCueTokens.current
-    val shape = RoundedCornerShape(12.dp)
+    val density = LocalDensity.current
+    var stubWidth by remember { mutableIntStateOf(0) }
+    // The divider sits right after the stub; its middle is the notch centre.
+    val shape = TicketShape(stubWidth + with(density) { 0.75.dp.toPx() }, with(density) { 8.dp.toPx() }, with(density) { 12.dp.toPx() })
     val second = t.primaryStops.lastOrNull() ?: t.accent
     val line = t.accent.copy(alpha = 0.22f)
     val pad = if (compact) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else PaddingValues(horizontal = 15.dp, vertical = 12.dp)
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag(tag).clearAndSetSemantics { contentDescription = description }
-            .background(Brush.linearGradient(listOf(t.accent.copy(alpha = 0.12f), second.copy(alpha = 0.10f))), shape).border(1.dp, line, shape),
+            .clip(shape).background(Brush.linearGradient(listOf(t.accent.copy(alpha = 0.12f), second.copy(alpha = 0.10f))), shape).border(1.dp, line, shape),
     ) {
-        Column(Modifier.widthIn(min = if (compact) 84.dp else 100.dp).padding(pad), content = stub)
+        Column(Modifier.onSizeChanged { stubWidth = it.width }.widthIn(min = if (compact) 84.dp else 100.dp).padding(pad), content = stub)
         Box(Modifier.width(1.5.dp).fillMaxHeight().drawBehind {
             val x = size.width / 2f
             drawLine(line.copy(alpha = 0.35f), Offset(x, 0f), Offset(x, size.height), strokeWidth = size.width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
-            // The two notches: a half circle punched into each end, in the screen's background with the ticket's border.
-            val r = 6.dp.toPx()
-            for ((y, start) in listOf(0f to 0f, size.height to 180f)) {
-                val topLeft = Offset(x - r, y - r); val box = Size(2 * r, 2 * r)
-                drawArc(surface, start, 180f, true, topLeft, box)
-                drawArc(line, start, 180f, false, topLeft, box, style = Stroke(1.dp.toPx()))
-            }
         })
         Column(Modifier.weight(1f).padding(pad), verticalArrangement = Arrangement.spacedBy(4.dp), content = right)
     }
@@ -148,8 +167,6 @@ internal fun TicketFrame(
  */
 @Composable
 fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: String?, now: () -> Instant, modifier: Modifier = Modifier,
-    /** The colour behind the ticket, for the notches (the alarm's is darker than the theme's `bg`). */
-    surface: Color = LocalSeatCueTokens.current.bg,
     compact: Boolean = false, note: String? = null,
 ) {
     val t = LocalSeatCueTokens.current
@@ -163,7 +180,7 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
     val description = listOfNotNull(
         TIME.format(at), DATE_SPOKEN.format(at), tag?.let(::spoken), venue.takeIf { it.isNotBlank() }, screenText.takeIf { it.isNotBlank() }, note?.takeIf { it.isNotBlank() }, formatText,
     ).joinToString(", ")
-    TicketFrame(description, "ticket", surface, modifier, compact = compact, stub = {
+    TicketFrame(description, "ticket", modifier, compact = compact, stub = {
         Text(
             TIME.format(at), Modifier.testTag("ticket-time"), color = accent, fontFamily = t.titleFamily, fontSize = if (compact) 20.sp else 26.sp, fontWeight = FontWeight.ExtraBold,
             letterSpacing = (-0.4).sp, maxLines = 1, softWrap = false,

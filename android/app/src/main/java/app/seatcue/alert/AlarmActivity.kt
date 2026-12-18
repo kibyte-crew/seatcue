@@ -147,7 +147,7 @@ internal fun AlarmScreen(c: AlarmContent, style: AlarmStyle, onOpen: () -> Unit,
             Text(c.movieLine, color = soft, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
             // The ticket follows the alarm's own tokens (high contrast included) and sits on the alarm's own background.
             if (c.startsAtMs > 0) CompositionLocalProvider(LocalSeatCueTokens provides t) {
-                ShowTicket(Instant.ofEpochMilli(c.startsAtMs), c.venueName, c.screen, c.format, now, Modifier.padding(top = 12.dp), surface = bg)
+                ShowTicket(Instant.ofEpochMilli(c.startsAtMs), c.venueName, c.screen, c.format, now, Modifier.padding(top = 12.dp))
             }
             FlowRow(
                 Modifier.padding(vertical = 21.dp), horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
