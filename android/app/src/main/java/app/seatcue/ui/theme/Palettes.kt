@@ -45,7 +45,8 @@ object Palettes {
         listOf(0xFFCFE3D4, 0xFFD8D3EA, 0xFFCBDEDE), listOf(0xFFD9D9D9, 0xFFBFC6CF, 0xFFCED2D8),
     ).map { row -> row.map { Color(it.toInt()) } }
 
-    private val frostPositions = listOf(Triple(0.2f, 0.25f, 0.7f), Triple(0.85f, 0.55f, 0.7f), Triple(0.4f, 0.9f, 0.6f))
+    /** Frost's backdrop shapes (x, y, radius as fractions of the screen), from the approved glass mock; the fourth repeats the first colour. Each is a radial fade, never a hard disc. */
+    private val frostPositions = listOf(Triple(0.84f, 0.24f, 0.55f), Triple(0.09f, 0.64f, 0.5f), Triple(0.90f, 0.70f, 0.55f), Triple(0.33f, 0.85f, 0.45f))
 
     fun tokens(theme: ThemeId, dark: Boolean, paletteIndex: Int, seed: Int?, wallpaperScheme: ColorScheme?): SeatCueTokens {
         val index = paletteIndex.coerceIn(0, 4)
@@ -118,15 +119,16 @@ object Palettes {
         val backdrop = if (seed != null) scheme(Color(seed), false).let { listOf(it.primaryContainer, it.secondaryContainer, it.tertiaryContainer) }
         else frostSwatches[index]
         val blobs = when {
-            verbatim && dark -> listOf(Color(0xFF5A7396).copy(alpha = 0.55f), Color(0xFF968269).copy(alpha = 0.45f), Color(0xFF50646E).copy(alpha = 0.50f))
+            // Dusty blue, sand and slate: the three shapes of the glass mock, so frosting has something to blur.
+            verbatim && dark -> listOf(Color(0xFF4A6A8F).copy(alpha = 0.55f), Color(0xFFA08A6A).copy(alpha = 0.45f), Color(0xFF5A6270).copy(alpha = 0.55f))
             dark -> backdrop.map { lerp(it, Color.Black, 0.5f).copy(alpha = 0.5f) }
             else -> backdrop.map { it.copy(alpha = 0.9f) }
-        }
+        }.let { it + it.first() }
         return SeatCueTokens(
             bg = bg, text = readable(text, listOf(bg, surface)), muted = readable(muted, listOf(bg, surface)), accent = accent,
             primaryBrush = SolidColor(primaryFill), primaryStops = listOf(primaryFill.compositeOver(bg)),
             onPrimary = readable(Color.White, listOf(primaryFill.compositeOver(bg))),
-            card = card, cardBlur = 24.dp, hairline = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.8f),
+            card = card, cardBlur = 28.dp, hairline = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.8f),
             pillSecondaryBg = pillBg,
             pillSecondaryText = readable(pillText, listOf(pillBg.compositeOver(bg), pillBg.compositeOver(surface))),
             glow = blobs.mapIndexed { i, c -> frostPositions[i].let { GlowBlob(c, it.first, it.second, it.third) } },

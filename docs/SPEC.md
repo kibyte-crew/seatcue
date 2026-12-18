@@ -479,6 +479,7 @@ These strings are part of the product and are asserted by tests; change them del
 | Clear | <N> marked · Clear; Undo · cleared <N> |
 | Leaving Create | Discard this alert? / Your movie, theatres and dates will be lost. / Keep editing / Discard |
 | Step 4 subtitle | Step 4 of 4 · tap seats or drag a block |
+| Appearance glass helper | How frosted the cards look |
 
 ---
 
@@ -505,9 +506,11 @@ Each theme defines the same token set: background, text, muted text, accent, acc
 | Muted text | `#8FA39D` | `#5E716B` | `#9AA1AC` | `#6B717B` |
 | Accent | `#9FE3CF` | `#2F7D6B` | `#FFFFFF` | `#0F1115` |
 | Primary action | gradient `#9FE3CF` to `#B9A8F5`, text `#08120F` | gradient `#2F7D6B` to `#6B5BA8`, text white | glass (white 16%, 1 px white 30% border), text white | solid `#0F1115`, text white |
-| Card surface | white 3.5% | white 70% | `#1E2026` 42% + blur 24 dp | white 48% + blur 24 dp |
-| Hairline | accent 14% | accent 16% | white 14% | white 80% |
+| Card surface | white 3.5% | white 70% | glass: white 4-16% + blur up to 28 dp (token `#1E2026` 42% stays for contrast maths) | glass: white 30-65% + blur up to 28 dp (token white 48%) |
+| Hairline | accent 14% | accent 16% | white 14% (dividers); glass card edge white 10-20% | white 80% (dividers); glass card edge white 55-85% |
 | Corner radius (Round) | 22 dp cards | 22 dp | 26 dp | 26 dp |
+
+**Frost glass.** Every card in Frost (grouped rows, check and radio rows, Home's spotlight and "nothing is being watched" cards) is one shared surface that follows Appearance > Glass intensity (0-100 %, default 60 %): a backdrop blur of 28 dp x intensity, a white tint (dark 4 -> 16 %, light 30 -> 65 %), a white 1 dp edge (dark 10 -> 20 %, light 55 -> 85 %) and, above 50 %, a faint highlight along the top edge (up to 10 %). The blur needs Android 12 (API 31); on Android 11 only the tint and edge change. One blur backdrop is provided above every screen and each screen's background marks itself as its source. Borealis and Material You cards stay flat and ignore the slider; tickets keep their own tinted gradient. So that frosting is visible, Frost's backdrop carries four large static shapes (dusty blue `#4A6A8F`, sand `#A08A6A`, slate `#5A6270`, dusty blue again), each a soft radial fade, never a hard disc.
 
 Status colours: warning `#F5C38B` (dark), failure `#FF9A9A`. Borealis dark's working values (from which dp sizes derive): hairlines at 10-14% accent, unselected chip border at 20%, checkbox border at 40%; the glow is two layered radials (seafoam top-left, lilac top-right) over the background; the alarm screen uses darker `#050807`.
 
@@ -530,7 +533,7 @@ A live preview card at the top (the mock's size, not full-screen; its "Watching"
 | Group | Control |
 |---|---|
 | Look | Mode (System / Dark / Light); True black (dark only, "Pure black in dark mode, saves OLED battery"); Theme tiles; Palette (5 curated palettes per theme + custom colour) |
-| Atmosphere | Poster ambience (Off / Subtle / Vivid, "Background glow from the spotlight poster"); Film grain; Glass intensity (Frost only) |
+| Atmosphere | Poster ambience (Off / Subtle / Vivid, "Background glow from the spotlight poster"); Film grain; Glass intensity (Frost only; "How frosted the cards look", see 6.2) |
 | Motion | Animations (System / Full / Reduced); Moving background. **Hidden while signature motion is parked** (6.5); stored values are kept and ignored |
 | Shape and type | Titles (Sans / Serif); Corners (Round / Soft / Square) |
 | Seat map | Seat colours (Theme / High contrast); Colour-blind safe ("Adds shapes and patterns to every seat state"), with a preview of free, booked, wanted, match |

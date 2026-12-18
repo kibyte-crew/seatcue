@@ -12,8 +12,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.testTag
 import app.seatcue.data.ThemeId
+import app.seatcue.ui.components.LocalHazeState
 import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
+import dev.chrisbanes.haze.hazeSource
 
 /** Test tag of the glow canvas. */
 const val MOCK_GLOW_TAG = "mock-glow"
@@ -29,14 +31,16 @@ internal val MockBorealisGlow = listOf(
 
 /**
  * Static background: the bg colour plus the theme's glow. Borealis dark (default palette) draws the mock's two radials exactly;
- * every other theme/mode draws its own main-spec 5.4.1 glow tokens. Never animates.
+ * every other theme/mode draws its own main-spec 5.4.1 glow tokens. Never animates. Also the Haze source for glass cards when a
+ * [LocalHazeState] is provided.
  */
 @Composable
 fun MockGlow(modifier: Modifier = Modifier) {
     val t = LocalSeatCueTokens.current
     val a = LocalAppearance.current
     val mock = a.theme == ThemeId.BOREALIS && t.isDark && a.paletteIndex == 0 && a.customSeed == null
-    Canvas(modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.testTag(MOCK_GLOW_TAG)) {
+    val haze = LocalHazeState.current
+    Canvas((if (haze != null) modifier.hazeSource(haze) else modifier).fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.testTag(MOCK_GLOW_TAG)) {
         drawRect(t.bg)
         val specs = if (mock) MockBorealisGlow else t.glow.map { b ->
             // Token blobs are circles whose radius is a fraction of the width: the same ellipse maths with equal pixel radii.

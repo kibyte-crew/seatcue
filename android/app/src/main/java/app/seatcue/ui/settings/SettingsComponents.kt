@@ -1,7 +1,6 @@
 package app.seatcue.ui.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,8 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -38,14 +35,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.seatcue.ui.components.LocalHazeState
+import app.seatcue.ui.components.cardSurface
 import app.seatcue.ui.kit.topFadeEdge
 import app.seatcue.ui.motion.AuroraBackground
 import app.seatcue.ui.motion.Haptics
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
-import dev.chrisbanes.haze.HazeState
 
 // Mock spec "Settings -> Appearance" geometry (k = 1.44): group margin 17.3, radius 23, row padding 13 / 15.8, text 15.1 / 12.2.
 internal val GroupSide = 17.3.dp
@@ -56,23 +52,20 @@ private val GroupShape = RoundedCornerShape(23.dp)
 fun SettingsScaffold(title: String, onBack: () -> Unit, backLabel: String = "‹ Settings", content: @Composable ColumnScope.() -> Unit) {
     val t = LocalSeatCueTokens.current
     val appearance = LocalAppearance.current
-    val haze = remember { HazeState() }
-    CompositionLocalProvider(LocalHazeState provides haze) {
-        Box(Modifier.fillMaxSize()) {
-            AuroraBackground(t.glow, emptyList(), appearance.posterAmbience, appearance.movingBackground)
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                Text(
-                    backLabel, color = Contrast.ensure(t.muted, t.bg), fontSize = 15.8.sp, maxLines = 1,
-                    modifier = Modifier.padding(start = 9.2.dp, top = 6.dp).testTag("back").clip(CircleShape).clickable(role = Role.Button, onClick = onBack)
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                )
-                Text(
-                    title, color = t.text, fontFamily = t.titleFamily, fontSize = 28.8.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.9.dp, bottom = 11.5.dp).testTag("settings-title"),
-                )
-                val scroll = rememberScrollState()
-                Column(Modifier.weight(1f).fillMaxWidth().topFadeEdge(16.dp) { scroll.value > 0 }.verticalScroll(scroll).navigationBarsPadding().padding(bottom = 24.dp), content = content)
-            }
+    Box(Modifier.fillMaxSize()) {
+        AuroraBackground(t.glow, emptyList(), appearance.posterAmbience, appearance.movingBackground)
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Text(
+                backLabel, color = Contrast.ensure(t.muted, t.bg), fontSize = 15.8.sp, maxLines = 1,
+                modifier = Modifier.padding(start = 9.2.dp, top = 6.dp).testTag("back").clip(CircleShape).clickable(role = Role.Button, onClick = onBack)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+            )
+            Text(
+                title, color = t.text, fontFamily = t.titleFamily, fontSize = 28.8.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.9.dp, bottom = 11.5.dp).testTag("settings-title"),
+            )
+            val scroll = rememberScrollState()
+            Column(Modifier.weight(1f).fillMaxWidth().topFadeEdge(16.dp) { scroll.value > 0 }.verticalScroll(scroll).navigationBarsPadding().padding(bottom = 24.dp), content = content)
         }
     }
 }
@@ -92,14 +85,14 @@ class GroupScope {
     fun row(content: @Composable () -> Unit) { rows += content }
 }
 
-/** A hairline card of rows: card fill, 1 dp hairline, 23 dp corners, 17.3 dp side margin, 5.8 dp below it. */
+/** A hairline card of rows: the shared card surface (glass in Frost), 1 dp hairline, 23 dp corners, 17.3 dp side margin, 5.8 dp below it. */
 @Composable
 fun GroupCard(modifier: Modifier = Modifier, content: GroupScope.() -> Unit) {
     val t = LocalSeatCueTokens.current
     val rows = GroupScope().apply(content).rows
     Column(
         modifier.fillMaxWidth().padding(start = GroupSide, end = GroupSide, bottom = 5.8.dp)
-            .background(t.card, GroupShape).border(1.dp, t.hairline, GroupShape).clip(GroupShape),
+            .cardSurface(GroupShape),
     ) {
         rows.forEachIndexed { i, row ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))

@@ -8,6 +8,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.core.util.Consumer
@@ -17,6 +18,7 @@ import androidx.navigation.NavController
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.navigation.compose.NavHost
@@ -24,12 +26,14 @@ import androidx.navigation.compose.rememberNavController
 import app.seatcue.MainActivity
 import app.seatcue.appGraph
 import app.seatcue.ui.alert.alertDetailsScreen
+import app.seatcue.ui.components.LocalHazeState
 import app.seatcue.ui.create.createScreen
 import app.seatcue.ui.home.homeScreen
 import app.seatcue.ui.match.matchScreen
 import app.seatcue.ui.settings.settingsScreen
 import app.seatcue.ui.setup.SetupFirstLaunch
 import app.seatcue.ui.setup.setupScreen
+import dev.chrisbanes.haze.HazeState
 
 /** Parked motion: screens change with a plain horizontal slide (no fade, so no blended double exposure). */
 private val SlideSpec = tween<IntOffset>(300, easing = FastOutSlowInEasing)
@@ -99,21 +103,25 @@ fun SeatCueNav(activity: ComponentActivity) {
             ) nav.navigate(Routes.SETUP)
         }
     }
-    NavHost(
-        nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize(),
-        enterTransition = { slideInHorizontally(SlideSpec) { it } },
-        exitTransition = { slideOutHorizontally(SlideSpec) { -it / 4 } },
-        popEnterTransition = { slideInHorizontally(SlideSpec) { -it / 4 } },
-        popExitTransition = { slideOutHorizontally(SlideSpec) { it } },
-        // Back gesture: the same slide as Back (the library default is a scale-out to 70 % with a fade-in, owner: "worst").
-        predictivePopEnterTransition = { slideInHorizontally(SlideSpec) { -it / 4 } },
-        predictivePopExitTransition = { slideOutHorizontally(SlideSpec) { it } },
-    ) {
-        homeScreen(nav, graph)
-        createScreen(nav, graph)
-        matchScreen(nav, graph)
-        alertDetailsScreen(nav, graph)
-        setupScreen(nav, graph)
-        settingsScreen(nav, graph)
+    // One Haze backdrop for every screen: each screen's background marks itself as a source, and glass cards (Frost) blur it.
+    val haze = remember { HazeState() }
+    CompositionLocalProvider(LocalHazeState provides haze) {
+        NavHost(
+            nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize(),
+            enterTransition = { slideInHorizontally(SlideSpec) { it } },
+            exitTransition = { slideOutHorizontally(SlideSpec) { -it / 4 } },
+            popEnterTransition = { slideInHorizontally(SlideSpec) { -it / 4 } },
+            popExitTransition = { slideOutHorizontally(SlideSpec) { it } },
+            // Back gesture: the same slide as Back (the library default is a scale-out to 70 % with a fade-in, owner: "worst").
+            predictivePopEnterTransition = { slideInHorizontally(SlideSpec) { -it / 4 } },
+            predictivePopExitTransition = { slideOutHorizontally(SlideSpec) { it } },
+        ) {
+            homeScreen(nav, graph)
+            createScreen(nav, graph)
+            matchScreen(nav, graph)
+            alertDetailsScreen(nav, graph)
+            setupScreen(nav, graph)
+            settingsScreen(nav, graph)
+        }
     }
 }

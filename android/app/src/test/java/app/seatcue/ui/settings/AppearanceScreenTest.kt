@@ -74,6 +74,7 @@ class AppearanceScreenTest {
     @Test fun glassIntensityEnabledInFrost() {
         show(Appearance(theme = ThemeId.FROST))
         rule.onNodeWithTag("glass-intensity").assertIsEnabled()
+        rule.onNodeWithText("How frosted the cards look").assertExists()
     }
 
     @Test fun trueBlackDisabledInLight() {

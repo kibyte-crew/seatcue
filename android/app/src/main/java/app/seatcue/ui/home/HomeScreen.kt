@@ -97,6 +97,7 @@ import app.seatcue.data.AlertView
 import app.seatcue.data.Prefs
 import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
+import app.seatcue.ui.components.cardSurface
 import app.seatcue.ui.kit.chipTextColor
 import app.seatcue.ui.motion.AuroraBackground
 import app.seatcue.ui.motion.SkeletonCard
@@ -383,7 +384,7 @@ private fun CalmCard(body: String, onCreate: () -> Unit) {
     val muted = Contrast.ensure(t.text.copy(alpha = 0.72f).compositeOver(t.bg), t.bg)
     Column(
         Modifier.padding(start = CardMargin, end = CardMargin, bottom = 16.dp).fillMaxWidth().testTag("calm-card")
-            .clip(shape).background(t.card.compositeOver(t.bg)).border(1.dp, t.hairline, shape).padding(20.dp),
+            .cardSurface(shape, opaque = true).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(R.drawable.ic_eye_off), null, Modifier.size(32.dp), tint = muted)
@@ -515,8 +516,8 @@ private fun Hero(
     AlertTile(
         a, "hero-${a.id}", isNew, onOpen, onSetPaused, onDelete,
         Modifier.padding(start = CardMargin, end = CardMargin, bottom = 16.dp).fillMaxWidth()
-            .shadow(22.dp, shape, ambientColor = t.accent.copy(alpha = 0.45f), spotColor = t.accent.copy(alpha = 0.45f)).clip(shape)
-            .background(t.card.compositeOver(t.bg)).border(1.dp, t.hairline, shape),
+            .shadow(22.dp, shape, ambientColor = t.accent.copy(alpha = 0.45f), spotColor = t.accent.copy(alpha = 0.45f))
+            .cardSurface(shape, opaque = true),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -40,7 +40,7 @@ class PalettesTest {
         assertEquals(Color(0xFFEDEFF2), k.bg)
         assertEquals(listOf(Color(0xFF0F1115)), k.primaryStops)
         assertEquals(Color(0xFFFFFFFF), k.onPrimary)
-        assertEquals(24.dp, k.cardBlur)
+        assertEquals(28.dp, k.cardBlur)
         assertEquals(26.dp, k.cornerCard)
         assertEquals(0f, k.grainAlpha, 0f)
     }
@@ -49,7 +49,28 @@ class PalettesTest {
         val k = t(ThemeId.FROST, true)
         assertEquals(Color(0xFF0E1013), k.bg)
         assertEquals(Color(0xFFFFFFFF), k.accent)
-        assertEquals(3, k.glow.size)
+        assertEquals(4, k.glow.size)
+    }
+
+    @Test fun frostHasBackdropShapes() {
+        val rgb = { c: Color -> c.copy(alpha = 1f) }
+        val dark = t(ThemeId.FROST, true).glow.map { rgb(it.color) }
+        assertTrue("${dark.size} blobs", dark.size >= 3)
+        listOf(0xFF4A6A8F, 0xFFA08A6A, 0xFF5A6270).forEach { assertTrue("dusty blue / sand / slate ${Integer.toHexString(it.toInt())} in $dark", Color(it.toInt()) in dark) }
+        // Soft shapes: each is a radial gradient (a radius, never a hard disc) and the set is larger than one wash.
+        t(ThemeId.FROST, true).glow.forEach { assertTrue(it.radius in 0.2f..0.7f) }
+        assertTrue(t(ThemeId.FROST, false).glow.size >= 3)
+    }
+
+    @Test fun borealisCardsUnchanged() {
+        assertEquals(0.dp, t(ThemeId.BOREALIS, true).cardBlur)
+        assertEquals(0.dp, t(ThemeId.BOREALIS, false).cardBlur)
+        assertEquals(0.dp, t(ThemeId.MATERIAL_YOU, true).cardBlur)
+    }
+
+    @Test fun frostBlursUpTo28Dp() {
+        assertEquals(28.dp, t(ThemeId.FROST, true).cardBlur)
+        assertEquals(28.dp, t(ThemeId.FROST, false).cardBlur)
     }
 
     private val seeds = listOf(0xFFFF0000, 0xFFFFFF00, 0xFF00FF00, 0xFF000080, 0xFFFFFFFF).map { it.toInt() }
@@ -139,8 +160,8 @@ class PalettesTest {
         assertEquals(a(0xFFFFFFFF, 0.14f), k.hairline)
         assertEquals(a(0xFFFFFFFF, 0.12f), k.pillSecondaryBg)
         assertEquals(listOf(a(0xFFFFFFFF, 0.16f).compositeOver(k.bg)), k.primaryStops)
-        assertEquals(listOf(a(0xFF5A7396, 0.55f), a(0xFF968269, 0.45f), a(0xFF50646E, 0.50f)), k.glow.map { it.color })
-        assertEquals(0f, k.grainAlpha, 0f); assertEquals(26.dp, k.cornerCard); assertEquals(24.dp, k.cardBlur)
+        assertEquals(listOf(a(0xFF4A6A8F, 0.55f), a(0xFFA08A6A, 0.45f), a(0xFF5A6270, 0.55f), a(0xFF4A6A8F, 0.55f)), k.glow.map { it.color })
+        assertEquals(0f, k.grainAlpha, 0f); assertEquals(26.dp, k.cornerCard); assertEquals(28.dp, k.cardBlur)
         assertEquals(Color(0xFFF2F4F7), k.text); assertEquals(Color(0xFF9AA1AC), k.muted); assertEquals(Color.White, k.accent)
         assertEquals(Color.White, k.onPrimary); assertEquals(Color(0xFFE8ECF1), k.pillSecondaryText)
         assertShiftOf("warning", Color(0xFFF5C38B), k.warning, listOf(k.bg, surface))
@@ -153,8 +174,8 @@ class PalettesTest {
         assertEquals(a(0xFFFFFFFF, 0.80f), k.hairline)
         assertEquals(Color.Black.copy(alpha = 0.06f), k.pillSecondaryBg)
         assertEquals(listOf(Color(0xFF0F1115)), k.primaryStops)
-        assertEquals(listOf(a(0xFFB4C8E4, 0.9f), a(0xFFE8DAC6, 0.9f), a(0xFFCDE1D7, 0.9f)), k.glow.map { it.color })
-        assertEquals(0f, k.grainAlpha, 0f); assertEquals(26.dp, k.cornerCard); assertEquals(24.dp, k.cardBlur)
+        assertEquals(listOf(a(0xFFB4C8E4, 0.9f), a(0xFFE8DAC6, 0.9f), a(0xFFCDE1D7, 0.9f), a(0xFFB4C8E4, 0.9f)), k.glow.map { it.color })
+        assertEquals(0f, k.grainAlpha, 0f); assertEquals(26.dp, k.cornerCard); assertEquals(28.dp, k.cardBlur)
         assertEquals(Color(0xFF0F1115), k.text); assertEquals(Color(0xFF0F1115), k.accent); assertEquals(Color.White, k.onPrimary)
         assertEquals(Color(0xFF2A2D33), k.pillSecondaryText)
         assertShiftOf("muted", Color(0xFF6B717B), k.muted, listOf(k.bg, surface))

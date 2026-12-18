@@ -262,7 +262,7 @@ private fun ThemeTiles(a: Appearance, onChange: (Appearance) -> Unit) {
 private fun GlassIntensity(a: Appearance, onChange: (Appearance) -> Unit) {
     val reason = glassDisabledReason(a)
     var value by remember(a.glassIntensity) { mutableFloatStateOf(a.glassIntensity) }
-    SettingRow("Glass intensity", null, reason = reason) {
+    SettingRow("Glass intensity", "How frosted the cards look", reason = reason) {
         Slider(value, { value = it }, Modifier.width(138.dp).testTag("glass-intensity"), enabled = reason == null,
             onValueChangeFinished = { onChange(a.copy(glassIntensity = value)) }, colors = SliderDefaults.colors())
     }

@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.seatcue.ui.components.cardSurface
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.SeatCueTokens
@@ -171,11 +172,10 @@ fun SearchField(value: String, placeholder: String, onValueChange: (String) -> U
     }
 }
 
-/** Surface for a group of rows: card fill, hairline border, 18 dp corners. */
+/** Surface for a group of rows: the shared card surface (glass in Frost), hairline border, 18 dp corners. */
 @Composable
 fun HairlineCard(content: @Composable ColumnScope.() -> Unit) {
-    val t = LocalSeatCueTokens.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = SidePad).background(t.card, RowShape).border(1.dp, t.hairline, RowShape).clip(RowShape), content = content)
+    Column(Modifier.fillMaxWidth().padding(horizontal = SidePad).cardSurface(RowShape), content = content)
 }
 
 /** Multi-select list row: checkbox, one-line title, optional one-line subtitle. [onSubtitleClick] makes the subtitle a link of its own (a retry), also offered to TalkBack as an action of the row. */
@@ -187,7 +187,7 @@ fun CheckRow(
     val t = LocalSeatCueTokens.current
     Row(
         modifier.fillMaxWidth().padding(horizontal = SidePad).padding(bottom = 9.dp)
-            .background(t.card, RowShape).border(1.dp, t.accentLine(0.10f), RowShape).clip(RowShape)
+            .cardSurface(RowShape, edge = t.accentLine(0.10f))
             .clickable(role = Role.Checkbox, onClick = onToggle)
             .semantics {
                 this.selected = checked
@@ -209,15 +209,22 @@ fun CheckRow(
     }
 }
 
-/** Single-select option card: radio glyph, title, optional subtitle; selected = accent border and tint. [titleMaxLines] caps the title (ellipsis), for rows that must stay one line. */
+/**
+ * Single-select option card: radio glyph, title, optional subtitle; selected = accent border and tint. [titleMaxLines] caps the title (ellipsis), for rows that must stay one line.
+ * In a glass theme (Frost) the card is the shared glass surface, with the accent tint and border laid over it when selected.
+ */
 @Composable
 fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit, titleMaxLines: Int = Int.MAX_VALUE) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(21.dp)
-    Row(
-        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 10.7.dp)
-            .background(if (selected) t.accentLine(0.07f) else t.text.copy(alpha = 0.03f), shape)
+    val paint = if (t.cardBlur.value > 0f) {
+        Modifier.cardSurface(shape).then(if (selected) Modifier.background(t.accentLine(0.07f)).border(1.dp, t.accent, shape) else Modifier)
+    } else {
+        Modifier.background(if (selected) t.accentLine(0.07f) else t.text.copy(alpha = 0.03f), shape)
             .border(1.dp, if (selected) t.accent else t.accentLine(0.14f), shape).clip(shape)
+    }
+    Row(
+        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 10.7.dp).then(paint)
             .clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected }
             .padding(15.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -271,7 +278,7 @@ fun ValueRow(
             }
         },
         modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 10.7.dp)
-            .background(t.card, RowShape).border(1.dp, t.accentLine(0.10f), RowShape).clip(RowShape)
+            .cardSurface(RowShape, edge = t.accentLine(0.10f))
             .then(if (onClick != null && !split) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(start = 15.3.dp, end = 15.3.dp, top = if (split) 0.dp else 13.7.dp, bottom = if (split) 0.dp else 13.7.dp),
     ) { ms, c ->

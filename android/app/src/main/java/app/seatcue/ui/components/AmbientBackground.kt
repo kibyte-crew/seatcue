@@ -48,7 +48,7 @@ internal fun tintGlow(glow: List<GlowBlob>, posterColors: List<Color>, ambience:
 
 /**
  * The app background: the aurora shader on API 33+, the drifting glow blobs below that (see [AuroraBackground]), tinted by
- * [posterColors] per Appearance.posterAmbience. Also the Haze source for [GlassSurface] when a [LocalHazeState] is provided.
+ * [posterColors] per Appearance.posterAmbience. Also the Haze source for glass cards ([cardSurface]) when a [LocalHazeState] is provided.
  */
 @Composable
 fun AmbientBackground(glow: List<GlowBlob>, posterColors: List<Color>, movingEnabled: Boolean, modifier: Modifier = Modifier) =
