@@ -17,6 +17,14 @@ object Contrast {
     }
 
     /**
+     * [c] moved the least that reads at [strongMin] on every one of [strong] and at [softMin] on every one of [soft]: the two tiers of
+     * a Frost caption (4.5:1 on the page, 3:1 where a glass card sits on a backdrop shape). All the surfaces must be on the same side of
+     * the light/dark pivot, as Frost's are, so one direction of travel serves them all.
+     */
+    fun ensureTwoTier(c: Color, strong: List<Color>, soft: List<Color>, strongMin: Double = 4.5, softMin: Double = 3.0): Color =
+        soft.fold(strong.fold(c) { acc, b -> ensure(acc, b, strongMin) }) { acc, b -> ensure(acc, b, softMin) }
+
+    /**
      * [text] if it already reads on [bg]; otherwise [text] moved the least distance towards black (light bg) or white (dark bg)
      * that reaches [min]. Hue and alpha are kept as far as the move allows; the end of the move (pure black/white) always passes.
      */

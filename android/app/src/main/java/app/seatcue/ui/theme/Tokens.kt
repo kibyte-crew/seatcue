@@ -14,6 +14,14 @@ import androidx.compose.ui.unit.Dp
 data class GlowBlob(val color: Color, val x: Float, val y: Float, val radius: Float, val core: Float = 0f)
 
 /**
+ * The opaque colours a translucent glass card (Frost) can show behind its text, each under the lightest and the heaviest glass tint:
+ * [page] is glass over the plain page, [shapes] is glass over a backdrop shape (the worse case: the shape lightens or darkens it).
+ */
+data class GlassSurfaces(val page: List<Color> = emptyList(), val shapes: List<Color> = emptyList()) {
+    val all: List<Color> get() = page + shapes
+}
+
+/**
  * Everything a screen needs to look like the chosen theme. Colours with alpha are meant to be drawn over [bg] (use `compositeOver`
  * for contrast maths). [primaryStops] are the primary button's colours (one = solid), already composited over [bg], and
  * [primaryBrush] draws them.
@@ -27,11 +35,8 @@ data class SeatCueTokens(
     val warning: Color, val failure: Color, val titleFamily: FontFamily, val isDark: Boolean,
     /** True for Material You over a grey wallpaper: one ink colour on the paper, selected = solid [text] fill with [onPrimary] content. */
     val mono: Boolean = false,
-    /**
-     * Opaque colours a translucent glass card can show behind its text (Frost: the backdrop shapes under the lightest and the heaviest
-     * glass tint), for readable-text maths; empty when cards are flat.
-     */
-    val glassSurfaces: List<Color> = emptyList(),
+    /** What a glass card can show behind its text, for readable-text maths; empty when cards are flat. */
+    val glass: GlassSurfaces = GlassSurfaces(),
 ) {
     /** Cards are glass over the backdrop (Frost: [cardBlur] above 0) rather than flat fills. */
     val isGlass: Boolean get() = cardBlur.value > 0f

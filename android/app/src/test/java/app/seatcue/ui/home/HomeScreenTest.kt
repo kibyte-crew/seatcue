@@ -103,9 +103,10 @@ class HomeScreenTest {
         for (dark in listOf(true, false)) for (theme in app.seatcue.data.ThemeId.entries) {
             val t = app.seatcue.ui.theme.Palettes.tokens(theme, dark, 0, null, null)
             val muted = t.cardMuted()
-            for (surface in listOf(t.bg) + t.glassSurfaces) {
+            // 4.5:1 on the page and on glass over it; 3:1 on glass over a backdrop shape (a caption, with its label or icon).
+            for ((surface, min) in (listOf(t.bg) + t.glass.page).map { it to 4.5 } + t.glass.shapes.map { it to 3.0 }) {
                 val r = app.seatcue.ui.theme.Contrast.ratio(muted, surface)
-                assertTrue("$theme dark=$dark soft line $muted on $surface is $r:1", r >= 4.5)
+                assertTrue("$theme dark=$dark soft line $muted on $surface is $r:1 (needs $min)", r >= min)
             }
         }
     }

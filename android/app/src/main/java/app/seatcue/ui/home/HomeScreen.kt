@@ -377,8 +377,8 @@ internal fun UndoBar(data: SnackbarData) {
     }
 }
 
-/** The soft line colour on the spotlight and calm cards: the text colour at 72 % over the page, pushed to read on it and on every surface a glass card can show. */
-internal fun SeatCueTokens.cardMuted(): Color = (listOf(bg) + glassSurfaces).fold(text.copy(alpha = 0.72f).compositeOver(bg)) { c, on -> Contrast.ensure(c, on) }
+/** The soft line colour on the spotlight and calm cards: the text colour at 72 % over the page, read at 4.5:1 on it and on glass over it, and at 3:1 on glass over a backdrop shape. */
+internal fun SeatCueTokens.cardMuted(): Color = Contrast.ensureTwoTier(text.copy(alpha = 0.72f).compositeOver(bg), listOf(bg) + glass.page, glass.shapes)
 
 /** Shown instead of the spotlight when every alert is paused or ended: says so, and offers Create. */
 @Composable

@@ -68,13 +68,14 @@ object Palettes {
     private fun readable(c: Color, on: List<Color>): Color = on.fold(c) { acc, b -> Contrast.ensure(acc, b) }
 
     /**
-     * Every opaque colour Frost's glass card can show behind its text: each backdrop shape over [bg] (they do not overlap) and the
-     * bare page, under the lightest and the heaviest glass tint. Text is kept readable on all of them.
+     * Every opaque colour Frost's glass card can show behind its text, under the lightest and the heaviest glass tint: over the bare
+     * [bg], and over each backdrop shape (they do not overlap). Text and actions are kept at 4.5:1 on all of them; captions and status
+     * lines at 4.5:1 on the first group and 3:1 on the second.
      */
-    private fun glassSurfaces(blobs: List<Color>, bg: Color, dark: Boolean): List<Color> {
+    private fun glassSurfaces(blobs: List<Color>, bg: Color, dark: Boolean): GlassSurfaces {
         val tints = listOf(0f, 1f).map { glassStyle(it, dark, 0.dp).tintAlpha }
-        val under = blobs.map { it.compositeOver(bg) } + bg
-        return under.flatMap { u -> tints.map { Color.White.copy(alpha = it).compositeOver(u) } }
+        fun under(u: Color) = tints.map { Color.White.copy(alpha = it).compositeOver(u) }
+        return GlassSurfaces(page = under(bg), shapes = blobs.flatMap { under(it.compositeOver(bg)) })
     }
 
     private fun scheme(seed: Color, dark: Boolean) = dynamicColorScheme(seed, dark, false)
@@ -135,27 +136,30 @@ object Palettes {
             dark -> backdrop.map { lerp(it, Color.Black, 0.5f).copy(alpha = 0.5f) }
             else -> backdrop.map { it.copy(alpha = 0.9f) }
         }.let { it + it.first() }
-        // The card is glass, so text reads on the page, on the token card, and on every surface the glass can show over the shapes.
+        // The card is glass. Text and actions read at 4.5:1 on the page, the token card and every surface the glass can show. Captions and
+        // status lines (they always carry a label or icon too) read at 4.5:1 on the page and glass over the plain page, and at 3:1 on glass over a shape.
         val glass = glassSurfaces(blobs, bg, dark)
         val card = if (dark) Color(0xFF1E2026).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.48f)
         val surface = card.compositeOver(bg)
-        val on = listOf(bg, surface) + glass
-        val accent = readable(if (dark) Color.White else Color(0xFF0F1115), on)
+        val strong = listOf(bg, surface) + glass.page
+        val accent = readable(if (dark) Color.White else Color(0xFF0F1115), strong + glass.shapes)
         val pillBg = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
         val pillText = if (dark) Color(0xFFE8ECF1) else Color(0xFF2A2D33)
         val primaryFill = if (dark) Color.White.copy(alpha = 0.16f) else Color(0xFF0F1115)
         return SeatCueTokens(
-            bg = bg, text = readable(text, on), muted = readable(muted, on), accent = accent,
+            bg = bg, text = readable(text, strong + glass.shapes), muted = Contrast.ensureTwoTier(muted, strong, glass.shapes), accent = accent,
             primaryBrush = SolidColor(primaryFill), primaryStops = listOf(primaryFill.compositeOver(bg)),
             onPrimary = readable(Color.White, listOf(primaryFill.compositeOver(bg))),
             card = card, cardBlur = 28.dp, hairline = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.8f),
             pillSecondaryBg = pillBg,
-            pillSecondaryText = readable(pillText, listOf(pillBg.compositeOver(bg), pillBg.compositeOver(surface))),
+            pillSecondaryText = Contrast.ensureTwoTier(
+                pillText, listOf(bg, surface).map { pillBg.compositeOver(it) } + glass.page.map { pillBg.compositeOver(it) }, glass.shapes.map { pillBg.compositeOver(it) },
+            ),
             glow = blobs.mapIndexed { i, c -> frostPositions[i].let { GlowBlob(c, it.first, it.second, it.third, core = FrostCore) } },
             grainAlpha = 0f, cornerCard = 26.dp,
-            warning = readable(Warning, on), failure = readable(Failure, on),
+            warning = Contrast.ensureTwoTier(Warning, strong, glass.shapes), failure = Contrast.ensureTwoTier(Failure, strong, glass.shapes),
             titleFamily = Fonts.title(ThemeId.FROST, TitleFont.SANS), isDark = dark,
-            glassSurfaces = glass,
+            glass = glass,
         )
     }
 

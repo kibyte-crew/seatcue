@@ -93,15 +93,40 @@ class PalettesTest {
 
     @Test fun frostGlassSurfacesAreTheWorstCaseUnderTheCardText() {
         val k = t(ThemeId.FROST, true)
-        val brightest = k.glow.map { it.color.compositeOver(k.bg) }.maxBy { it.luminance() }
-        assertTrue("heaviest tint over the brightest shape is guarded", k.glassSurfaces.any { it.near(Color.White.copy(alpha = 0.16f).compositeOver(brightest)) })
-        assertTrue(k.glassSurfaces.all { it.alpha == 1f })
-        // The muted line stays readable on it (before this it was 2.2:1 over the sand shape at full intensity).
-        assertTrue(Contrast.ratio(k.muted, k.glassSurfaces.maxBy { it.luminance() }) >= 4.5)
+        val discs = k.glow.map { it.color.compositeOver(k.bg) }
+        val brightest = discs.maxBy { it.luminance() }
+        assertTrue("heaviest tint over the brightest shape is guarded", k.glass.shapes.any { it.near(Color.White.copy(alpha = 0.16f).compositeOver(brightest)) })
+        assertTrue("both tints over the bare page are guarded", listOf(0.04f, 0.16f).all { a -> k.glass.page.any { it.near(Color.White.copy(alpha = a).compositeOver(k.bg)) } })
+        assertEquals("page: 2 tints; shapes: 2 tints x ${discs.size}", 2 + 2 * discs.size, k.glass.all.size)
+        assertTrue(k.glass.all.all { it.alpha == 1f })
         val l = t(ThemeId.FROST, false)
         val darkest = l.glow.map { it.color.compositeOver(l.bg) }.minBy { it.luminance() }
-        assertTrue("light mode guards the lightest tint over the darkest shape", l.glassSurfaces.any { it.near(Color.White.copy(alpha = 0.30f).compositeOver(darkest)) })
-        for (theme in listOf(ThemeId.BOREALIS, ThemeId.MATERIAL_YOU)) assertTrue(t(theme, true).glassSurfaces.isEmpty())
+        assertTrue("light mode guards the lightest tint over the darkest shape", l.glass.shapes.any { it.near(Color.White.copy(alpha = 0.30f).compositeOver(darkest)) })
+        for (theme in listOf(ThemeId.BOREALIS, ThemeId.MATERIAL_YOU)) assertTrue(t(theme, true).glass.all.isEmpty())
+    }
+
+    /**
+     * Frost's two tiers: text and actions never below 4.5:1 on any glass surface; captions and status lines (muted, warning, failure, pill
+     * text) at 4.5:1 on the page and glass over the plain page, and at 3:1 on glass over a backdrop shape, and no further from their
+     * original token than that needs (so hierarchy and hue stay recognisable).
+     */
+    @Test fun frostCaptionsMayDropTo3OnAShapeButTextAndActionsNeverBelow4_5() {
+        for (dark in listOf(true, false)) for (i in 0..4) {
+            val k = t(ThemeId.FROST, dark, i)
+            val strong = listOf(k.bg, k.card.compositeOver(k.bg)) + k.glass.page
+            for ((name, c) in listOf("text" to k.text, "accent" to k.accent)) for (s in k.glass.all)
+                assertTrue("dark=$dark #$i $name on $s ${Contrast.ratio(c, s)}", Contrast.ratio(c, s) >= 4.5)
+            val originals = mapOf(
+                "muted" to (k.muted to Color(if (dark) 0xFF9AA1AC else 0xFF6B717B)), "warning" to (k.warning to Color(0xFFF5C38B)), "failure" to (k.failure to Color(0xFFFF9A9A)),
+            )
+            for ((name, pair) in originals) {
+                val (c, original) = pair
+                val margins = strong.map { Contrast.ratio(c, it) - 4.5 } + k.glass.shapes.map { Contrast.ratio(c, it) - 3.0 }
+                assertTrue("dark=$dark #$i $name $c fails a tier: ${margins.min()}", margins.min() >= -0.001)
+                // Either untouched, or moved only as far as the binding surface needs (Color stores half floats, so allow a little rounding).
+                assertTrue("dark=$dark #$i $name $c moved further than needed from $original (spare ${margins.min()})", c == original || margins.min() < 0.1)
+            }
+        }
     }
 
     @Test fun frostBlursUpTo28Dp() {
@@ -123,10 +148,17 @@ class PalettesTest {
         check("pillText/pill-on-bg", k.pillSecondaryText, k.pillSecondaryBg.compositeOver(k.bg))
         check("pillText/pill-on-card", k.pillSecondaryText, k.pillSecondaryBg.compositeOver(card))
         k.primaryStops.forEach { check("onPrimary/primary", k.onPrimary, it.compositeOver(k.bg)) }
-        // Frost's glass card is translucent: its text must also read on the lightest and the heaviest tint over every backdrop shape.
-        k.glassSurfaces.forEachIndexed { i, glass ->
-            for ((name, c) in listOf("text" to k.text, "muted" to k.muted, "accent" to k.accent, "warning" to k.warning, "failure" to k.failure)) check("$name/glass#$i", c, glass)
+        // Frost's glass card is translucent. Text and actions read at 4.5:1 on every surface it can show; captions and status lines at
+        // 4.5:1 on glass over the plain page and 3:1 on glass over a backdrop shape (they carry a label or icon too).
+        fun checkAt(name: String, fg: Color, bg: Color, min: Double) =
+            assertTrue("$label $name ${Contrast.ratio(fg, bg)} < $min", Contrast.ratio(fg, bg) >= min)
+        k.glass.all.forEachIndexed { i, g -> for ((name, c) in listOf("text" to k.text, "accent" to k.accent)) checkAt("$name/glass#$i", c, g, 4.5) }
+        for ((name, c) in listOf("muted" to k.muted, "warning" to k.warning, "failure" to k.failure)) {
+            k.glass.page.forEachIndexed { i, g -> checkAt("$name/glass-page#$i", c, g, 4.5) }
+            k.glass.shapes.forEachIndexed { i, g -> checkAt("$name/glass-shape#$i", c, g, 3.0) }
         }
+        k.glass.page.forEachIndexed { i, g -> checkAt("pillText/pill-on-glass-page#$i", k.pillSecondaryText, k.pillSecondaryBg.compositeOver(g), 4.5) }
+        k.glass.shapes.forEachIndexed { i, g -> checkAt("pillText/pill-on-glass-shape#$i", k.pillSecondaryText, k.pillSecondaryBg.compositeOver(g), 3.0) }
     }
 
     @Test fun everyPaletteTextContrastAtLeast4_5() {
@@ -202,7 +234,7 @@ class PalettesTest {
         assertEquals(listOf(a(0xFFFFFFFF, 0.16f).compositeOver(k.bg)), k.primaryStops)
         assertEquals(listOf(a(0xFF4A6A8F, 0.55f), a(0xFFA08A6A, 0.45f), a(0xFF5A6270, 0.55f), a(0xFF4A6A8F, 0.55f)), k.glow.map { it.color })
         assertEquals(0f, k.grainAlpha, 0f); assertEquals(26.dp, k.cornerCard); assertEquals(28.dp, k.cardBlur)
-        assertEquals(Color(0xFFF2F4F7), k.text); assertShiftOf("muted", Color(0xFF9AA1AC), k.muted, listOf(k.bg, surface) + k.glassSurfaces); assertEquals(Color.White, k.accent)
+        assertEquals(Color(0xFFF2F4F7), k.text); assertShiftOf("muted", Color(0xFF9AA1AC), k.muted, listOf(k.bg, surface) + k.glass.page); assertEquals(Color.White, k.accent)
         assertEquals(Color.White, k.onPrimary); assertEquals(Color(0xFFE8ECF1), k.pillSecondaryText)
         assertShiftOf("warning", Color(0xFFF5C38B), k.warning, listOf(k.bg, surface))
     }
