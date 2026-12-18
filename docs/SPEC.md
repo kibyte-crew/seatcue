@@ -539,7 +539,7 @@ A live preview card at the top (the mock's size, not full-screen; its "Watching"
 | Shape and type | Titles (Sans / Serif); Corners (Round / Soft / Square) |
 | Seat map | Seat colours (Theme / High contrast); Colour-blind safe ("Adds shapes and patterns to every seat state"), with a preview of free, booked, wanted, match |
 | Seat alarm screen | Style (Theme / High contrast) |
-| App icon | Icon variants (match theme, Borealis, Frost, Material You, mono) and "Match theme automatically" |
+| App icon | Icon variants (match theme, Borealis, Frost, Material You, mono) and "Match theme automatically" (off by default: a fresh install keeps the Borealis icon; installs that saved it on keep it) |
 
 Controls that do not apply are greyed with the reason in place of the helper text ("Frost theme only", "Dark mode only").
 

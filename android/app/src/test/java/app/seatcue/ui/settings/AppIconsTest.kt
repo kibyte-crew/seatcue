@@ -52,6 +52,13 @@ class AppIconsTest {
         assertEquals(listOf(AppIcons.MATERIAL_YOU), enabled())
     }
 
+    @Test fun freshInstallDoesNotMatchThemeAutomatically() {
+        assertEquals(AppIcon.BOREALIS, Appearance().appIcon)
+        listOf(false, true).forEach { assertEquals(AppIcons.BOREALIS, AppIcons.aliasFor(Appearance(), it)) }
+        // a fresh install has only the manifest's default alias enabled, so the startup sync has nothing to switch
+        assertEquals(false, kotlinx.coroutines.runBlocking { AppIcons.sync(app, Appearance()) { _, _ -> } })
+    }
+
     @Test fun anExplicitIconWinsOverTheTheme() {
         AppIcons.apply(app, Appearance(theme = ThemeId.FROST, appIcon = AppIcon.MONO))
         assertEquals(listOf(AppIcons.MONO), enabled())

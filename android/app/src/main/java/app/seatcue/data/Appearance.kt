@@ -18,5 +18,5 @@ import kotlinx.serialization.Serializable
     val trueBlack: Boolean = false, val posterAmbience: Ambience = Ambience.SUBTLE, val grain: Boolean = true,
     val glassIntensity: Float = 0.6f, val animations: Motion = Motion.SYSTEM, val movingBackground: Boolean = true,
     val titleFont: TitleFont = TitleFont.SANS, val corners: Corners = Corners.ROUND, val seatColours: SeatColours = SeatColours.THEME,
-    val colourBlindSafe: Boolean = false, val alarmStyle: AlarmStyle = AlarmStyle.THEME, val appIcon: AppIcon = AppIcon.MATCH_THEME,
+    val colourBlindSafe: Boolean = false, val alarmStyle: AlarmStyle = AlarmStyle.THEME, val appIcon: AppIcon = AppIcon.BOREALIS,
 )
