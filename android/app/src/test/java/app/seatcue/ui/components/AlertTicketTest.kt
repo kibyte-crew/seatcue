@@ -1,6 +1,17 @@
 package app.seatcue.ui.components
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -52,6 +63,14 @@ class AlertTicketTest {
         assertEquals("", datesLabel(emptyList()))
     }
 
+    @Test fun stubDateLinesRules() {
+        val today = LocalDate.of(2026, 12, 18)
+        assertEquals("Thu 30" to "Dec 2027", stubDateLines(listOf(LocalDate.of(2027, 12, 30)), today))
+        assertEquals("Sat 19–Sun 20" to "Dec", stubDateLines(listOf(d(19), d(20)), today))
+        assertEquals("Thu 31–Fri 1" to "Dec–Jan 2027", stubDateLines(listOf(d(31), LocalDate.of(2027, 1, 1)), today))
+        assertEquals("3 dates" to "Dec", stubDateLines(listOf(d(19), d(23), d(27)), today))
+    }
+
     @Test fun seatsBadgeRules() {
         fun seats(count: Int, together: Boolean = false, picked: Set<String>? = null, watch: Boolean = true) =
             ticketSpec(seats = SeatPreference(count, together, null, false, null, picked, watch))
@@ -66,7 +85,7 @@ class AlertTicketTest {
     }
 
     @Test fun windowLabelRules() {
-        assertEquals("Any", windowLabel(emptyList()))
+        assertEquals("Any time", windowLabel(emptyList()))
         assertEquals("Evening", windowLabel(listOf(TimeChips.EVENING)))
         assertEquals("Morning, Night", windowLabel(listOf(TimeChips.MORNING, TimeChips.NIGHT)))
         assertEquals("6–9 PM", windowLabel(listOf(TimeWindow(LocalTime.of(18, 0), LocalTime.of(21, 0)))))
@@ -76,7 +95,7 @@ class AlertTicketTest {
     }
 
     private fun show(spec: AlertSpec, names: Map<String, String> = mapOf("V1" to "ALLU Cinemas: Kokapet", "V2" to "PVR Nexus Mall"), muted: Boolean = false) = compose.setContent {
-        SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AlertTicket(spec, names, muted = muted) }
+        SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AlertTicket(spec, names, muted = muted, today = LocalDate.of(2026, 12, 18)) }
     }
 
     private fun description() = compose.onNodeWithTag("alert-ticket").fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
@@ -104,8 +123,37 @@ class AlertTicketTest {
     @Test fun anyFormatHasNoBadge() {
         show(ticketSpec(format = null, windows = emptyList()))
         assertTrue(compose.onAllNodesWithTag("ticket-format", useUnmergedTree = true).fetchSemanticsNodes().isEmpty())
-        assertEquals("Any", textOf("ticket-window"))
+        assertEquals("Any time", textOf("ticket-window"))
         assertEquals("Saturday 19 December to Sunday 20 December, any time, ALLU Kokapet and PVR Nexus Mall, 2 together", description())
+    }
+
+    @Test fun ticketShowsLabelledFormatAndSeatsLines() {
+        show(ticketSpec())
+        fun node(text: String) = compose.onNodeWithText(text, useUnmergedTree = true)
+        node("Format").assertExists(); node("Seats").assertExists(); node("2 together").assertExists()
+        val format = node("Format").getBoundsInRoot(); val seats = node("Seats").getBoundsInRoot()
+        assertTrue("Seats ${seats.top} vs Format ${format.bottom}", seats.top >= format.bottom + 8.dp)
+    }
+
+    @Test fun ticketOmitsFormatLineForAny() {
+        show(ticketSpec(format = null))
+        compose.onAllNodesWithText("Format", useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithText("Seats", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun ticketWrapsAtFontScale2() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                    AlertTicket(ticketSpec(), mapOf("V1" to "ALLU Cinemas: Kokapet", "V2" to "PVR Nexus Mall"), Modifier.width(360.dp), today = LocalDate.of(2026, 12, 18))
+                }
+            }
+        }
+        val ticketRight = compose.onNodeWithTag("alert-ticket", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.right
+        val boxes = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes().map { it.boundsInRoot }
+        assertTrue(boxes.size >= 6)
+        boxes.forEach { assertTrue("text right ${it.right} past ticket right $ticketRight", it.right <= ticketRight + 0.5f) }
+        for (i in boxes.indices) for (j in i + 1 until boxes.size) assertTrue("text ${boxes[i]} overlaps ${boxes[j]}", !boxes[i].overlaps(boxes[j]))
     }
 
     private fun textOf(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config

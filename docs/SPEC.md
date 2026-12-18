@@ -405,8 +405,8 @@ Reached from Home (a matched alert), the alarm's slide-to-open, and a notificati
 Every alert without a current match opens here: Watching, Waiting for shows, Failing, Stopped, Paused, Ended. Back link "‹ My Alerts"; the same hero as Match; a status pill: "WATCHING · N SHOWS" (accent), "WAITING FOR SHOWS" (lilac), "FAILING" (coral), "STOPPED", "PAUSED" (muted), "ENDED · ALL DATES PASSED" (muted).
 
 **Summary ticket** (same style as the show ticket; replaces the Review sentence):
-- Stub: the dates (contiguous dates as a range "Sat 19-Sun 20", a single date "Sat 19", more than 2 non-contiguous dates "3 dates"); below, the time window (Any, Morning, Afternoon, Evening, Night, or "6-9 PM" for Custom).
-- Right: a pin + the first theatre's short label then "+ <next>" or "+N more"; a format badge (none for Any); a seats badge ("2 together", "any 2 of 14 marked", "G10, G11", "Any seat", or "Shows only").
+- Stub: the dates (contiguous dates as a range "Sat 19-Sun 20", a single date "Sat 19", more than 2 non-contiguous dates "3 dates"); below, the month(s) in date order joined with an en dash ("Dec", "Dec-Jan"), plus the last date's year when it is not the current year ("Dec 2027", "Dec-Jan 2027"); below that, the time window (Any time, Morning, Afternoon, Evening, Night, or "6-9 PM" for Custom).
+- Right: a pin + the first theatre's short label then "+ <next>" or "+N more"; then two labelled lines, a muted "Format" label with the format badge (the line is omitted for Any), and a muted "Seats" label with a seat icon and the seats text ("2 together", "any 2 of 14 marked", "G10, G11", "Any seat", or "Shows only"). The lines wrap rather than clip at large font sizes.
 - A fixed-show alert uses that show's own ticket instead.
 
 **Per state:**

@@ -1,18 +1,18 @@
 package app.seatcue.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +54,20 @@ fun datesLabel(dates: List<LocalDate>): String {
     }
 }
 
+private val MONTH = DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)
+
+/**
+ * The stub's date line ([datesLabel]) and the month line under it: the distinct months in date order joined with "–" ("Dec", "Dec–Jan"),
+ * followed by the last date's year when it is not [today]'s year ("Dec 2027", "Dec–Jan 2027").
+ */
+fun stubDateLines(dates: List<LocalDate>, today: LocalDate): Pair<String, String> {
+    val d = sortedDistinct(dates)
+    if (d.isEmpty()) return "" to ""
+    val months = d.map { it.format(MONTH) }.distinct().joinToString("–")
+    val year = d.last().year
+    return datesLabel(d) to if (year != today.year) "$months $year" else months
+}
+
 /** [datesLabel] as TalkBack should read it: full day and month names. */
 private fun datesSpoken(dates: List<LocalDate>): String {
     val d = sortedDistinct(dates)
@@ -64,6 +78,12 @@ private fun datesSpoken(dates: List<LocalDate>): String {
         d.size == 2 -> d.joinToString(" and ") { it.format(DAY_SPOKEN) }
         else -> "${d.size} dates"
     }
+}
+
+/** The year TalkBack adds after the dates, only when the last date is not in [today]'s year. */
+private fun yearSpoken(dates: List<LocalDate>, today: LocalDate): String {
+    val year = sortedDistinct(dates).lastOrNull()?.year
+    return if (year != null && year != today.year) " $year" else ""
 }
 
 private val NAMED_WINDOWS = listOf(
@@ -87,9 +107,9 @@ private fun customLabel(w: TimeWindow): String {
     }
 }
 
-/** The ticket stub's time window: "Any", "Evening", "Morning, Night", or a custom one as "6–9 PM". */
+/** The ticket stub's time window: "Any time", "Evening", "Morning, Night", or a custom one as "6–9 PM". */
 fun windowLabel(windows: List<TimeWindow>): String =
-    if (windows.isEmpty()) "Any" else windows.joinToString(", ") { w -> NAMED_WINDOWS.firstOrNull { it.first == w }?.second ?: customLabel(w) }
+    if (windows.isEmpty()) "Any time" else windows.joinToString(", ") { w -> NAMED_WINDOWS.firstOrNull { it.first == w }?.second ?: customLabel(w) }
 
 /** The seats badge: "2 together", "any 2 of 14 marked", "G10, G11" (exact picks), "Any seat" / "Any 3 seats", or "Shows only" when seats are not watched. */
 fun seatsBadge(spec: AlertSpec): String {
@@ -107,11 +127,15 @@ fun seatsBadge(spec: AlertSpec): String {
 
 /** What an alert watches as one ticket (alert details): dates and time window on the stub; theatres, format and seats on the right. One TalkBack description. */
 @Composable
-fun AlertTicket(spec: AlertSpec, theatreNames: Map<String, String>, modifier: Modifier = Modifier, muted: Boolean = false) {
+fun AlertTicket(
+    spec: AlertSpec, theatreNames: Map<String, String>, modifier: Modifier = Modifier, muted: Boolean = false,
+    today: LocalDate = LocalDate.now(THEATRE_ZONE),
+) {
     val t = LocalSeatCueTokens.current
     val accent = Contrast.ensure(t.accent, t.bg)
     val dates = spec.dates.mapNotNull { runCatching { LocalDate.parse(it, SPEC_DATE) }.getOrNull() }
     val window = windowLabel(spec.windows)
+    val (dateLine, monthLine) = stubDateLines(dates, today)
     val venues = spec.venueCodes.map { venueLabel(theatreNames[it] ?: it) }
     val first = venues.firstOrNull().orEmpty()
     val more = when { venues.size == 2 -> "+ ${venues[1]}"; venues.size > 2 -> "+${venues.size - 1} more"; else -> null }
@@ -120,24 +144,38 @@ fun AlertTicket(spec: AlertSpec, theatreNames: Map<String, String>, modifier: Mo
     val seats = seatsBadge(spec)
     val venuesSpoken = when { venues.size == 2 -> "${venues[0]} and ${venues[1]}"; venues.size > 2 -> "${venues[0]} and ${venues.size - 1} more"; else -> first }
     val description = listOf(
-        datesSpoken(dates), if (window == "Any") "any time" else window.replace("–", " to "), venuesSpoken, formatText.orEmpty(), seats,
+        datesSpoken(dates) + yearSpoken(dates, today), if (window == "Any time") "any time" else window.replace("–", " to "), venuesSpoken, formatText.orEmpty(), seats,
     ).filter { it.isNotBlank() }.joinToString(", ")
     TicketFrame(description, "alert-ticket", modifier.alpha(if (muted) 0.55f else 1f), stub = {
         Text(
-            datesLabel(dates), Modifier.testTag("ticket-dates"), color = accent, fontFamily = t.titleFamily, fontSize = 22.sp, lineHeight = 24.sp,
+            dateLine, Modifier.testTag("ticket-dates"), color = accent, fontFamily = t.titleFamily, fontSize = 22.sp, lineHeight = 24.sp,
             fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp,
         )
-        Text(window, Modifier.padding(top = 4.dp).testTag("ticket-window"), color = Contrast.ensure(t.text, t.bg), fontSize = 13.sp)
+        if (monthLine.isNotEmpty()) Text(monthLine, Modifier.testTag("ticket-month"), color = Contrast.ensure(t.text, t.bg), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(window, Modifier.padding(top = 4.dp).testTag("ticket-window"), color = Contrast.ensure(t.muted, t.bg), fontSize = 12.sp)
     }, right = {
         if (first.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(painterResource(R.drawable.ic_pin), null, Modifier.size(15.dp), tint = accent)
             Text(first, Modifier.testTag("ticket-venue"), color = t.text, fontSize = 14.5.sp, lineHeight = 19.sp, overflow = TextOverflow.Ellipsis, maxLines = 2)
         }
         if (more != null) Text(more, Modifier.testTag("ticket-more"), color = Contrast.ensure(t.muted, t.bg), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (formatText != null) FormatBadge(formatText, format.orEmpty())
-        Text(
-            seats, Modifier.testTag("ticket-seats").clip(RoundedCornerShape(6.dp)).background(accent.copy(alpha = 0.16f)).padding(horizontal = 7.dp, vertical = 4.dp),
-            color = accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-        )
+        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (formatText != null) LabelledLine("Format", muted = Contrast.ensure(t.muted, t.bg)) { FormatBadge(formatText, format.orEmpty()) }
+            LabelledLine("Seats", muted = Contrast.ensure(t.muted, t.bg)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Icon(painterResource(R.drawable.ic_seat), null, Modifier.size(15.dp), tint = accent)
+                    Text(seats, Modifier.testTag("ticket-seats"), color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, overflow = TextOverflow.Ellipsis, maxLines = 2)
+                }
+            }
+        }
     })
+}
+
+/** A muted label and its value side by side; the value takes the rest of the width and wraps. */
+@Composable
+private fun LabelledLine(label: String, muted: Color, value: @Composable () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+        Box(Modifier.weight(1f, fill = false)) { value() }
+    }
 }
