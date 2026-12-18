@@ -1,10 +1,18 @@
 package app.seatcue.ui.components
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
@@ -154,6 +162,34 @@ class AlertTicketTest {
         assertTrue(boxes.size >= 6)
         boxes.forEach { assertTrue("text right ${it.right} past ticket right $ticketRight", it.right <= ticketRight + 0.5f) }
         for (i in boxes.indices) for (j in i + 1 until boxes.size) assertTrue("text ${boxes[i]} overlaps ${boxes[j]}", !boxes[i].overlaps(boxes[j]))
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun longFormatKeepsItsWordsOnTheTicketAtEveryFontScale() {
+        var scale by mutableStateOf(1f)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = scale)) {
+                SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                    AlertTicket(ticketSpec(format = "DOLBY ATMOS LASER 4K"), mapOf("V1" to "ALLU Cinemas: Kokapet", "V2" to "PVR Nexus Mall"), Modifier.width(360.dp), today = LocalDate.of(2026, 12, 18))
+                }
+            }
+        }
+        listOf(1f, 2f).forEach { s ->
+            scale = s
+            compose.waitForIdle()
+            val ticket = compose.onNodeWithTag("alert-ticket", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertEquals("the ticket is the 360 dp phone wide", 360f, ticket.width, 0.5f)
+            val textNode = compose.onNodeWithTag("ticket-format-text", useUnmergedTree = true).fetchSemanticsNode()
+            val layout = mutableListOf<TextLayoutResult>()
+            textNode.config[SemanticsActions.GetTextLayoutResult].action!!(layout)
+            val last = layout[0].lineCount - 1
+            assertEquals("at ${s}x the text is Laser 4K", "Laser 4K", layout[0].layoutInput.text.text)
+            assertTrue("at ${s}x the words are ellipsized (lines ${layout[0].lineCount})", !layout[0].isLineEllipsized(last))
+            val mark = compose.onNode(hasContentDescription("Dolby Atmos") and hasAnyAncestor(hasTestTag("ticket-format")), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            listOf(textNode.boundsInRoot, mark).forEach {
+                assertTrue("at ${s}x $it is not inside the ticket $ticket", it.left >= ticket.left && it.right <= ticket.right + 0.5f && it.top >= ticket.top && it.bottom <= ticket.bottom)
+            }
+        }
     }
 
     private fun textOf(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config

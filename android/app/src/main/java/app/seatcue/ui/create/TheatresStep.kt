@@ -46,10 +46,10 @@ import app.seatcue.ui.components.FormatLogos
 import app.seatcue.ui.components.FormatMark
 import app.seatcue.ui.components.FormatMarkAtHeight
 import app.seatcue.ui.components.capHeightOf
-import app.seatcue.ui.components.formatMarkAlignment
 import app.seatcue.ui.components.TheatreLogo
 import app.seatcue.ui.kit.CheckRow
 import app.seatcue.ui.kit.HairlineCard
+import app.seatcue.ui.kit.MockChipHeight
 import app.seatcue.ui.kit.MockChip
 import app.seatcue.ui.kit.SearchField
 import app.seatcue.ui.kit.SectionLabel
@@ -165,7 +165,7 @@ internal fun FormatChip(label: String, selected: Boolean, onClick: () -> Unit, m
         text, selected, onClick,
         leading = {
             val tint = chipTextColor(t, selected)
-            if (text.isEmpty()) FormatMarkAtHeight(label, tint, markHeight(label)) else FormatMark(label, tint, capHeight, formatMarkAlignment(label))
+            if (text.isEmpty()) FormatMarkAtHeight(label, tint, markHeight(label)) else FormatMark(label, tint, capHeight, maxHeight = MockChipHeight - 3.dp)
         },
         modifier = modifier, accessibleName = FormatLogos.displayName(label),
     )

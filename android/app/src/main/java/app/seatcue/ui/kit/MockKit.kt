@@ -82,6 +82,9 @@ private fun SeatCueTokens.soft(bg: Color) = Contrast.ensure(if (isDark) Color(0x
 internal fun chipTextColor(t: SeatCueTokens, selected: Boolean): Color =
     if (selected) t.primaryStops.fold(t.onPrimary) { c, stop -> Contrast.ensure(c, stop.compositeOver(t.bg)) } else t.soft(t.bg)
 
+/** The height of every [MockChip]. */
+internal val MockChipHeight = 39.dp
+
 /** Pill chip: one line, fixed 39 dp height, ellipsis. An empty [text] (logo-only chip) keeps the same padding; [accessibleName] is what screen readers say; [trailing] sits after the text (a count). Selected = primary gradient with bold on-accent text. An [action] chip ("More dates", "+") does something instead of being an option: a button with no selected state. */
 @Composable
 fun MockChip(
@@ -91,7 +94,7 @@ fun MockChip(
     val t = LocalSeatCueTokens.current
     val color = chipTextColor(t, selected)
     Row(
-        modifier.height(39.dp).clip(CircleShape)
+        modifier.height(MockChipHeight).clip(CircleShape)
             .then(if (selected) Modifier.background(t.primaryBrush) else Modifier.border(1.5.dp, t.accentLine(0.2f), CircleShape))
             .clickable(role = if (action) Role.Button else Role.Checkbox, onClick = onClick)
             .semantics { if (!action) this.selected = selected; if (accessibleName != null) contentDescription = accessibleName }

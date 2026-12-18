@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -41,6 +43,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -69,6 +72,7 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** Show times are theatre-local; BookMyShow's cities are all in India. */
@@ -131,6 +135,13 @@ internal class TicketShape(val dividerX: () -> Float, val notchRadius: Float, va
     }
 }
 
+/** Measures this at most [share] of the width on offer, so text in it wraps instead of taking the whole row from what sits beside it. */
+private fun Modifier.atMostShareOfWidth(share: Float): Modifier = if (share >= 1f) this else layout { measurable, constraints ->
+    val capped = if (constraints.hasBoundedWidth) (constraints.maxWidth * share).roundToInt().coerceAtLeast(constraints.minWidth) else constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(maxWidth = capped))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
 /**
  * The ticket's chrome: tinted card with a hairline border, a [stub] on the left, the perforated divider with its two notches, then
  * [right]. Reads as one TalkBack [description]. Shared by [ShowTicket] and the summary ticket of alert details.
@@ -138,7 +149,7 @@ internal class TicketShape(val dividerX: () -> Float, val notchRadius: Float, va
 @Composable
 internal fun TicketFrame(
     description: String, tag: String, modifier: Modifier, stub: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit,
-    compact: Boolean = false,
+    compact: Boolean = false, stubMaxShare: Float = 1f,
 ) {
     val t = LocalSeatCueTokens.current
     val density = LocalDensity.current
@@ -154,7 +165,7 @@ internal fun TicketFrame(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag(tag).clearAndSetSemantics { contentDescription = description }
             .background(Brush.linearGradient(listOf(t.accent.copy(alpha = 0.12f), second.copy(alpha = 0.10f))), shape).border(1.dp, line, shape),
     ) {
-        Column(Modifier.testTag("ticket-stub").onSizeChanged { stubWidth = it.width }.widthIn(min = if (compact) 84.dp else 100.dp).padding(pad), content = stub)
+        Column(Modifier.testTag("ticket-stub").onSizeChanged { stubWidth = it.width }.atMostShareOfWidth(stubMaxShare).widthIn(min = if (compact) 84.dp else 100.dp).padding(pad), content = stub)
         Box(Modifier.width(1.5.dp).fillMaxHeight().drawBehind {
             val x = size.width / 2f
             // Stops short of the notches at both ends.
@@ -206,22 +217,27 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
     })
 }
 
-/** The format as a small pill: its logo followed by what the name adds to it ("HDR BY BARCO" -> Barco logo, "HDR"), else its display name. */
+/**
+ * The format as a small pill: its logo followed by what the name adds to it ("HDR BY BARCO" -> Barco logo, "HDR"), else its display name. The words wrap
+ * under the logo (up to two lines) when the pill is narrower than both; on one line they share the logo's baseline.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FormatBadge(text: String, raw: String) {
     val t = LocalSeatCueTokens.current
     val ink = Contrast.ensure(t.text, t.bg)
     val pill = Modifier.clip(RoundedCornerShape(6.dp)).background(t.text.copy(alpha = 0.12f))
     val name = FormatLogos.chipText(raw)
-    if (FormatLogos.forFormat(raw) != null) Row(
+    val stacked = FormatLogos.forFormat(raw)?.stacked == true
+    if (FormatLogos.forFormat(raw) != null) FlowRow(
         pill.clearAndSetSemantics { contentDescription = text; testTag = "ticket-format" }.padding(horizontal = 7.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        if (name.isEmpty()) FormatMarkAtHeight(raw, ink, if (FormatLogos.forFormat(raw)?.stacked == true) 18.dp else 13.dp)
-        else FormatMark(raw, ink, capHeightOf(11.5.sp), formatMarkAlignment(raw), tileHeight = 13.dp)
+        if (name.isEmpty()) FormatMarkAtHeight(raw, ink, if (stacked) 18.dp else 13.dp)
+        else FormatMark(raw, ink, capHeightOf(11.5.sp), tileHeight = 13.dp, minHeight = if (stacked) 18.dp else 0.dp)
         if (name.isNotEmpty()) Text(
             name, Modifier.alignByBaseline().testTag("ticket-format-text"), color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
     else Text(

@@ -1,8 +1,12 @@
 package app.seatcue.ui.components
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -28,6 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34])
@@ -301,5 +306,54 @@ class FormatLogosTest {
         rule.setContent { SeatCueTheme(Appearance()) { FormatBadge("Dolby Cinema", "DOLBY CINEMA") } }
         val m = rule.onNode(hasContentDescription("Dolby Cinema") and hasAnyAncestor(hasTestTag("ticket-format")), useUnmergedTree = true).fetchSemanticsNode()
         assertTrue(dp(m.size.height.toFloat()) >= 18f)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun badgeMarkAndWordsShareABaseline() {
+        val formats = listOf("DOLBY ATMOS LASER 4K", "IMAX LASER", "HDR BY BARCO", "SCREENX LASER", "DTS:X LASER")
+        rule.setContent {
+            SeatCueTheme(Appearance()) {
+                Column(Modifier.width(360.dp)) { formats.forEachIndexed { i, f -> Box(Modifier.testTag("badge-$i")) { FormatBadge(FormatLogos.displayName(f), f) } } }
+            }
+        }
+        formats.forEachIndexed { i, f ->
+            val inBadge = hasAnyAncestor(hasTestTag("badge-$i"))
+            val m = rule.onNode(hasContentDescription(FormatLogos.forFormat(f)!!.brand) and inBadge, useUnmergedTree = true).fetchSemanticsNode()
+            val words = rule.onNode(hasTestTag("ticket-format-text") and inBadge, useUnmergedTree = true).fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            words.config[SemanticsActions.GetTextLayoutResult].action!!(results)
+            assertEquals("$f: one line", 1, results[0].lineCount)
+            assertEquals(f, dp(words.boundsInRoot.top + results[0].getLineBaseline(0)), dp(m.boundsInRoot.top + FormatLogos.baselineOf(f) * m.size.height), 0.5f)
+        }
+    }
+
+    @Test fun badgeStackedDolbyWithWordsKeepsItsFloor() {
+        rule.setContent { SeatCueTheme(Appearance()) { FormatBadge("Dolby Cinema Laser", "DOLBY CINEMA LASER") } }
+        val m = rule.onNode(hasContentDescription("Dolby Cinema") and hasAnyAncestor(hasTestTag("ticket-format")), useUnmergedTree = true).fetchSemanticsNode()
+        assertTrue("mark ${dp(m.size.height.toFloat())} dp", dp(m.size.height.toFloat()) >= 18f - 0.01f)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun chipsHoldTheirContentAtFontScale2() {
+        val formats = listOf("DOLBY CINEMA LASER", "DOLBY VISION ATMOS LASER", "DOLBY ATMOS LASER 4K", "HDR BY BARCO")
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                SeatCueTheme(Appearance()) { Column(Modifier.width(360.dp)) { formats.forEachIndexed { i, f -> FormatChip(f, false, {}, Modifier.testTag("chip-$i")) } } }
+            }
+        }
+        formats.forEachIndexed { i, f ->
+            val chip = rule.onNodeWithTag("chip-$i", useUnmergedTree = true).fetchSemanticsNode()
+            assertEquals("$f: chip height", 39f, dp(chip.size.height.toFloat()), 0.01f)
+            val words = rule.onNode(hasText(FormatLogos.chipText(f)) and hasAnyAncestor(hasTestTag("chip-$i")), useUnmergedTree = true).fetchSemanticsNode()
+            // layout positions and sizes, not boundsInRoot: those are clipped by the chip, which would hide the very overflow this checks
+            listOf("mark" to mark(i, f), "words" to words).forEach { (what, n) ->
+                val left = n.positionInRoot.x; val top = n.positionInRoot.y; val right = left + n.size.width; val bottom = top + n.size.height
+                val box = chip.boundsInRoot
+                assertTrue(
+                    "$f: $what ($left, $top, $right, $bottom) outside the chip $box",
+                    top >= box.top - 0.5f && bottom <= box.bottom + 0.5f && left >= box.left - 0.5f && right <= box.right + 0.5f,
+                )
+            }
+        }
     }
 }

@@ -3,6 +3,8 @@ package app.seatcue.ui.components
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -146,7 +148,7 @@ fun AlertTicket(
     val description = listOf(
         datesSpoken(dates) + yearSpoken(dates, today), if (window == "Any time") "any time" else window.replace("–", " to "), venuesSpoken, formatText.orEmpty(), seats,
     ).filter { it.isNotBlank() }.joinToString(", ")
-    TicketFrame(description, "alert-ticket", modifier.alpha(if (muted) 0.55f else 1f), stub = {
+    TicketFrame(description, "alert-ticket", modifier.alpha(if (muted) 0.55f else 1f), stubMaxShare = 0.5f, stub = {
         Text(
             dateLine, Modifier.testTag("ticket-dates"), color = accent, fontFamily = t.titleFamily, fontSize = 22.sp, lineHeight = 24.sp,
             fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp,
@@ -171,11 +173,12 @@ fun AlertTicket(
     })
 }
 
-/** A muted label and its value side by side; the value takes the rest of the width and wraps. */
+/** A muted label and its value side by side; when the value does not fit beside the label it drops under it at its full width, never squeezed. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LabelledLine(label: String, muted: Color, value: @Composable () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         Text(label, color = muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-        Box(Modifier.weight(1f, fill = false)) { value() }
+        value()
     }
 }
