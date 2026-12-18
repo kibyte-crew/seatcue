@@ -965,18 +965,21 @@ class CreateScreenTest {
         compose.onAllNodesWithTag("legend-undo").assertCountEquals(0)
     }
 
-    @Test fun clearShowsUndoInLegend() {
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun clearShowsUndoInLegend() {
         val vm = seatsScreen(fixedShow = true)
         vm.paint((1..14).map { "G$it" }.toSet(), true); compose.waitForIdle()
         tap("clear-marks")
         compose.onNodeWithTag("legend-undo").assertTextEquals("Undo · cleared 14")
         compose.onNodeWithTag("legend-undo").assertContentDescriptionEquals("Undo clearing 14 seats")
-        compose.onAllNodesWithTag("undo-pill").assertCountEquals(0)   // no bottom-start pill any more
+        compose.onAllNodes(hasText("Cleared", substring = true)).assertCountEquals(0)   // the old pill's "Cleared N seats · Undo" is gone
         compose.onAllNodesWithTag("clear-marks").assertCountEquals(0)
         val undo = compose.onNodeWithTag("legend-undo")
         val map = compose.onNodeWithTag("seat-map").getUnclippedBoundsInRoot()
         val u = undo.getUnclippedBoundsInRoot()
         assertTrue("under the map: ${u.top} vs ${map.bottom}", u.bottom >= map.bottom)
+        val legendWord = compose.onNodeWithText("free").getUnclippedBoundsInRoot()
+        assertTrue("in the legend row, beside the legend: ${legendWord.top}..${legendWord.bottom} vs ${u.top}..${u.bottom}", legendWord.top >= u.top && legendWord.bottom <= u.bottom)
         assertTrue("48 dp tall: ${u.height}", u.height >= 48.dp)
         assertTrue(undo.fetchSemanticsNode().touchBoundsInRoot.height / compose.density.density >= 47.9f)
         undo.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button))
@@ -1166,6 +1169,12 @@ class CreateScreenTest {
 
     // ---- Leaving a half-made alert ----
 
+    /** Back pressed in the dialog's own window (the dialog has focus, so the activity never sees it). */
+    private fun dialogBack() {
+        compose.runOnIdle { (Shadows.shadowOf(android.os.Looper.getMainLooper()).let { org.robolectric.shadows.ShadowDialog.getLatestDialog() } as androidx.activity.ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+    }
+
     private fun backOnStepOne() { compose.runOnIdle { backDispatcher!!.onBackPressed() }; compose.waitForIdle() }
 
     @Test fun backOnStep1WithChoicesAsks() {
@@ -1200,7 +1209,7 @@ class CreateScreenTest {
     @Test fun backWhileTheDialogIsUpKeepsEditing() {
         val vm = setScreen(FakeBackend())
         vm.selectMovie(MOVIE); compose.waitForIdle()
-        backOnStepOne(); backOnStepOne()
+        backOnStepOne(); dialogBack()
         assertEquals(0, exited)
         compose.onAllNodesWithText("Discard this alert?").assertCountEquals(0)
     }
@@ -1227,6 +1236,58 @@ class CreateScreenTest {
         assertEquals(0, exited)
         compose.onAllNodesWithText("Discard this alert?").assertCountEquals(0)
         compose.onNodeWithTag("step-title").assertExists()
+    }
+
+    @Test fun theDialogIsAWindowOfItsOwn() {
+        val vm = setScreen(FakeBackend())
+        vm.selectMovie(MOVIE); compose.waitForIdle()
+        backOnStepOne()
+        // a real dialog window: TalkBack and the keyboard stay inside it, and its own Back dismisses it
+        compose.onNode(androidx.compose.ui.test.isDialog()).assertExists()
+        compose.onNode(hasText("Keep editing") and hasAnyAncestor(androidx.compose.ui.test.isDialog())).assertExists()
+        compose.onNode(hasText("Discard") and hasAnyAncestor(androidx.compose.ui.test.isDialog())).assertExists()
+        dialogBack()
+        compose.onAllNodes(androidx.compose.ui.test.isDialog()).assertCountEquals(0)
+        assertEquals(0, exited)
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun dialogButtonsStayWholeAtLargeText() {
+        val vm = setScreen(FakeBackend())
+        vm.selectMovie(MOVIE); compose.waitForIdle()
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+            fontScale = scale; compose.waitForIdle()
+            backOnStepOne()
+            val root = compose.onAllNodes(androidx.compose.ui.test.isRoot())[0].getUnclippedBoundsInRoot()
+            for (tag in listOf("discard-keep", "discard-confirm")) {
+                val b = compose.onNodeWithTag(tag).getUnclippedBoundsInRoot()
+                assertTrue("$tag is 48 dp tall at ${scale}x: ${b.height}", b.height >= 48.dp)
+                assertTrue("$tag is on the screen at ${scale}x: ${b.left}..${b.right} of ${root.width}", b.left >= 0.dp && b.right <= root.width)
+            }
+            for (label in listOf("Keep editing", "Discard")) {
+                val l = textLayout(hasText(label) and hasAnyAncestor(androidx.compose.ui.test.isDialog()))
+                assertTrue("$label is not cut at ${scale}x", l.size.width >= kotlin.math.ceil(l.multiParagraph.maxIntrinsicWidth).toInt())
+                assertTrue("$label wraps only between words at ${scale}x", l.lineCount <= label.split(" ").size)
+            }
+            compose.onNodeWithTag("discard-keep").performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
+        }
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun legendRowDoesNotMoveOnClearUndoOrTimeout() {
+        val vm = seatsScreen(fixedShow = true)
+        for (scale in listOf(1.0f, 1.5f, 2.0f)) {
+            fontScale = scale; compose.waitForIdle()
+            for (n in listOf(1, 14)) {
+                markExactly(vm, n)
+                val before = top("seats-needed")
+                tap("clear-marks"); compose.onNodeWithTag("legend-undo").assertExists()
+                assertEquals("during Undo, at ${scale}x with $n", before, top("seats-needed"), 0.5f)
+                vm.dismissUndo(); compose.waitForIdle()
+                compose.onAllNodesWithTag("legend-undo").assertCountEquals(0)
+                assertEquals("after the time is up, at ${scale}x with $n", before, top("seats-needed"), 0.5f)
+            }
+        }
     }
 
     @Test fun segmentsAndChipsHaveATouchTargetOf48dp() {

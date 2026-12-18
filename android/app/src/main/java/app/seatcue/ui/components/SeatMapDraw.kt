@@ -155,7 +155,7 @@ private fun ClearableLegend(p: SeatPalette, markedCount: Int, onClear: () -> Uni
             Row(Modifier.layoutId(LegendPart.Widest).clearAndSetSemantics { }.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 MarkedPrefix(widest); ClearWord()
             }
-            if (cleared != null) Row(Modifier.layoutId(LegendPart.WidestUndo).clearAndSetSemantics { }.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) { UndoLabel(widestCleared) }
+            Row(Modifier.layoutId(LegendPart.WidestUndo).clearAndSetSemantics { }.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) { UndoLabel(widestCleared) }
             if (cleared != null && onUndo != null) {
                 val seats = "$cleared ${if (cleared == 1) "seat" else "seats"}"
                 val undoFocus = remember { FocusRequester() }
@@ -183,8 +183,8 @@ private fun ClearableLegend(p: SeatPalette, markedCount: Int, onClear: () -> Uni
         val w = c.maxWidth
         val gap = 8.dp.roundToPx(); val buttonH = 48.dp.roundToPx(); val top = 9.dp.roundToPx()
         val legend = measurables.first { it.layoutId == LegendPart.Legend }.measure(Constraints(maxWidth = w))
-        // while "Undo · cleared N" is shown the room it needs counts, not the room "N marked · Clear" would
-        val widestW = (measurables.firstOrNull { it.layoutId == LegendPart.WidestUndo } ?: measurables.first { it.layoutId == LegendPart.Widest }).measure(Constraints()).width
+        // the room for the wider of the two labels, whichever is showing (or none), so the row is as tall before a Clear, during Undo and after it
+        val widestW = maxOf(measurables.first { it.layoutId == LegendPart.Widest }.measure(Constraints()).width, measurables.first { it.layoutId == LegendPart.WidestUndo }.measure(Constraints()).width)
         val button = measurables.firstOrNull { it.layoutId == LegendPart.Button }?.measure(Constraints(maxWidth = w))
         val beside = legend.width + gap + widestW <= w
         val height = if (beside) maxOf(buttonH, legend.height) else top + legend.height + buttonH
@@ -209,9 +209,9 @@ private fun MarkedPrefix(count: String, modifier: Modifier = Modifier) =
 private fun UndoLabel(count: String) {
     val t = LocalSeatCueTokens.current
     val colour = Contrast.ensure(t.accent, t.bg)
-    Icon(painterResource(R.drawable.ic_undo), null, Modifier.size(14.dp), tint = colour)
-    Spacer(Modifier.width(4.dp))
-    Text("Undo · cleared $count", color = colour, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Icon(painterResource(R.drawable.ic_undo), null, Modifier.size(12.dp), tint = colour)
+    Spacer(Modifier.width(3.dp))
+    Text("Undo · cleared $count", color = colour, fontSize = 11.4.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** TalkBack, not just any accessibility service (a password manager or keyboard helper is "enabled" too and must not have the focus moved). */

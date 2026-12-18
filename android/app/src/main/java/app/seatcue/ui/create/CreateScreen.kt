@@ -29,6 +29,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -93,7 +94,7 @@ fun CreateContent(
     val slide = rememberSlideMotion()
     val picking = remember { mutableStateOf(false) }
     // Leaving from the first step with something chosen asks first ("Watch again" opens pre-filled, so it asks too); with nothing chosen it just leaves.
-    var confirmLeave by remember { mutableStateOf(false) }
+    var confirmLeave by rememberSaveable { mutableStateOf(false) }
     val back = { if (!vm.back()) { if (vm.state.value.draft.hasChoices) confirmLeave = true else onExit() } }
     BackHandler { back() }
     // The save plays a light sweep over the screen, then hands over to Home (where the new card springs in).
