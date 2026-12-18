@@ -32,6 +32,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -174,6 +175,7 @@ fun HomeContent(
         if ((listOfNotNull(state.spotlight) + state.others).firstOrNull { it.id == id }?.effectiveStatus() == AlertStatus.MATCH_FOUND) onOpen(id) else onOpenDetails(id)
     }
     val empty = !state.loading && state.total == 0
+    val pillShown = !state.loading && state.calm == null
     // Alerts present when the first data arrived are simply there; only ones created afterwards fall in.
     val baseline = remember(state.loading) { (listOfNotNull(state.spotlight) + state.others).map { it.id }.toSet() }
     fun isNew(a: AlertView) = !state.loading && a.id !in baseline
@@ -205,11 +207,14 @@ fun HomeContent(
                     }
                 }
             }
-            // Room under the last tile for the floating pill (its height + its margin + a gap).
-            Spacer(Modifier.navigationBarsPadding().height(CreatePillHeight + 21.3.dp + 16.dp))
+            // Room under the last tile for the floating pill (its height + its margin + a gap); none when the pill is hidden.
+            Spacer(Modifier.navigationBarsPadding().height(if (pillShown) CreatePillHeight + 21.3.dp + 16.dp else 16.dp))
         }
-        SnackbarHost(snackbars, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = CreatePillHeight + 21.3.dp + 8.dp))
-        if (!state.loading && state.calm == null) CreatePill(onCreate, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 21.3.dp))
+        SnackbarHost(
+            snackbars, Modifier.align(Alignment.BottomStart).navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, bottom = if (pillShown) CreatePillHeight + 21.3.dp + 8.dp else 16.dp),
+        ) { UndoBar(it) }
+        if (pillShown) CreatePill(onCreate, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 21.3.dp))
         CitySheetHost(picking, city, cities, onLoadCities, onPickCity)
     }
 }
@@ -336,6 +341,30 @@ private fun RiskPill(issues: List<String>, onOpenSetup: () -> Unit) {
     }
 }
 
+/** The "Alert deleted" bar: the card colour made opaque over the background, a hairline, the text colour for the message and the accent for Undo. */
+@Composable
+internal fun UndoBar(data: SnackbarData) {
+    val t = LocalSeatCueTokens.current
+    val shape = RoundedCornerShape(24.dp)
+    val accent = Contrast.ensure(t.accent, t.card.compositeOver(t.bg))
+    Row(
+        Modifier.fillMaxWidth().testTag("undo-bar").clip(shape).background(t.card.compositeOver(t.bg)).border(1.dp, t.hairline, shape)
+            .padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(data.visuals.message, Modifier.weight(1f).padding(vertical = 12.dp), color = t.text, fontSize = 14.sp)
+        data.visuals.actionLabel?.let { label ->
+            Row(
+                Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { data.performAction() }.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_undo), null, Modifier.size(18.dp), tint = accent)
+                Text(label, color = accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
 /** Shown instead of the spotlight when every alert is paused or ended: says so, and offers Create. */
 @Composable
 private fun CalmCard(body: String, onCreate: () -> Unit) {
@@ -348,7 +377,7 @@ private fun CalmCard(body: String, onCreate: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(painterResource(R.drawable.ic_eye_off), null, Modifier.size(32.dp), tint = muted)
-        Text("Nothing is being watched", Modifier.padding(top = 10.dp), color = t.text, fontFamily = t.titleFamily, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text("Nothing is being watched", Modifier.padding(top = 10.dp).semantics { heading() }, color = t.text, fontFamily = t.titleFamily, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         Text(body, Modifier.padding(top = 6.dp), color = muted, fontSize = 14.sp, textAlign = TextAlign.Center)
         Box(
             Modifier.padding(top = 14.dp).heightIn(min = 48.dp).clip(CircleShape).background(t.primaryBrush)
@@ -459,7 +488,7 @@ private fun AlertTile(
     }
 }
 
-/** The spotlight: a card with the 2:3 poster on the left (a third of the width) and, bottom-aligned beside it, the pill, title, date line and venue line; seat crumbs below. */
+/** The spotlight: a card with the 2:3 poster on the left (a third of the width) and, bottom-aligned beside it, the pill, title, date line and venue line; seat crumbs under the details. */
 @Composable
 private fun Hero(
     a: AlertView, posters: Map<String, PosterArt?>, now: Long, isNew: Boolean,
@@ -491,10 +520,10 @@ private fun Hero(
                     )
                     Text(whenLine, Modifier.padding(top = 3.dp), color = muted, fontSize = 12.7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (whereLine != null) Text(whereLine, color = muted, fontSize = 12.7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val seats = a.heroSeats()
+                    if (seats.isNotEmpty()) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { seats.forEach { SeatCrumb(it) } }
                 }
             }
-            val seats = a.heroSeats()
-            if (seats.isNotEmpty()) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { seats.forEach { SeatCrumb(it) } }
         }
     }
 }
@@ -504,7 +533,7 @@ private fun SeatCrumb(id: String) {
     val t = LocalSeatCueTokens.current
     val color = Contrast.ensure(t.accent, t.bg)
     Text(
-        id, Modifier.border(2.dp, color, RoundedCornerShape(topStart = 6.7.dp, topEnd = 6.7.dp, bottomStart = 2.7.dp, bottomEnd = 2.7.dp))
+        id, Modifier.testTag("seat-crumb").border(2.dp, color, RoundedCornerShape(topStart = 6.7.dp, topEnd = 6.7.dp, bottomStart = 2.7.dp, bottomEnd = 2.7.dp))
             .padding(horizontal = 6.7.dp, vertical = 2.7.dp),
         color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
     )

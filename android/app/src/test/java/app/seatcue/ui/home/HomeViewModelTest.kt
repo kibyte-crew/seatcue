@@ -74,6 +74,11 @@ class HomeViewModelTest {
         assertEquals(listOf(5L, 4L, 3L, 2L, 1L), s.others.map { it.id })
     }
 
+    @Test fun noneWatchingKeepsSetupIssueInSubtitle() {
+        val s = buildHomeState((1L..5L).map { alertView(it, endedAt = NOW) }, true, NOW, listOf("Battery restricted"))
+        assertEquals("5 alerts · none watching · 1 issue", s.subtitle)
+    }
+
     @Test fun pausedAndEndedBody() {
         val s = build(alertView(1, paused = true), alertView(2, endedAt = NOW))
         assertEquals("2 alerts · none watching", s.subtitle)

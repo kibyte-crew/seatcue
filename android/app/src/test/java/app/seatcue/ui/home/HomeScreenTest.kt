@@ -11,6 +11,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.getBoundsInRoot
@@ -102,6 +105,56 @@ class HomeScreenTest {
         rule.onAllNodesWithTag("create-pill").assertCountEquals(0)
         rule.onNodeWithText("Create alert", substring = true).performClick()
         assertEquals(1, createTaps)
+    }
+
+    @Test fun createPillShownAndCalmCardAbsentWhenAnAlertIsActive() {
+        show(loaded(alertView(1)))
+        rule.onAllNodesWithTag("create-pill").assertCountEquals(1)
+        rule.onAllNodesWithTag("calm-card").assertCountEquals(0)
+    }
+
+    @Test fun calmCardTitleIsAHeading() {
+        show(loaded(alertView(1, endedAt = NOW)))
+        rule.onNodeWithText("Nothing is being watched").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+    }
+
+    @Test fun spotlightCrumbsInsideDetailsColumn() {
+        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, title = "Monsoon Static")))
+        val art = bounds("hero-art-1")
+        val card = bounds("hero-1")
+        val crumbs = rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true)
+        crumbs.assertCountEquals(2)
+        for (i in 0 until 2) {
+            val b = crumbs[i].getUnclippedBoundsInRoot()
+            assertTrue("crumb left ${b.left} must clear the poster right ${art.right} by 8dp", b.left >= art.right + 8.dp)
+            assertTrue("crumb bottom ${b.bottom} must sit 16dp above the card bottom ${card.bottom}", b.bottom <= card.bottom - 16.dp)
+        }
+    }
+
+    @Test fun deleteShowsThemedUndoBar() {
+        var inverse = androidx.compose.ui.graphics.Color.Unspecified
+        state = loaded(alertView(1, AlertStatus.FAILING), alertView(2))
+        rule.mainClock.autoAdvance = true
+        rule.setContent {
+            SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                inverse = androidx.compose.material3.MaterialTheme.colorScheme.inverseSurface
+                HomeContent(
+                    state, posters = posters, now = NOW, city = HYD, cities = { cityList }, onOpen = {}, onCreate = {},
+                    onSetPaused = { _, _ -> }, onDelete = { deleted += it }, onUndoDelete = { undone += it }, onOpenSetup = {},
+                    onOpenSettings = {}, onLoadCities = {}, onPickCity = {}, onOpenDetails = {},
+                    deleteRequest = deleteRequest, onDeleteRequestHandled = { deleteRequest = null },
+                )
+            }
+        }
+        deleteRequest = 2L
+        rule.waitForIdle()
+        rule.onNodeWithTag("undo-bar").assertExists()
+        rule.onNodeWithText("Alert deleted").assertExists()
+        rule.onNodeWithText("Undo").assertHasClickAction()
+        val img = rule.onNodeWithTag("undo-bar").captureToImage()
+        val px = img.toPixelMap()[(img.width * 0.04f).toInt(), img.height / 2]
+        assertEquals("bar is opaque", 1f, px.alpha, 0.001f)
+        assertTrue("bar colour $px must not be Material's inverse surface $inverse", px.copy(alpha = 1f) != inverse.copy(alpha = 1f))
     }
 
     /** Home has no city-specific listings of its own (those are on Create, which reads the stored city when it opens): the chip is what shows the city. */
