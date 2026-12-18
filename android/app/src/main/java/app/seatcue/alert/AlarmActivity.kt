@@ -163,7 +163,8 @@ internal fun AlarmScreen(
     Column(Modifier.fillMaxSize().background(bg).then(if (themed) Modifier.drawBehind { alarmGlow(t.accent, second) } else Modifier).statusBarsPadding()) {
         // The content is centred in the space above the slider; when it does not fit (large text) it scrolls.
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Padding of the halo's reach: the scroll container clips, and must not cut the glow flat at the ring's edge.
+            Column(Modifier.testTag("alarm-scroll").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = haloReach()), horizontalAlignment = Alignment.CenterHorizontally) {
                 val ring = if (themed) t.accent else Color.White
                 Box(Modifier.size(120.dp).testTag("alarm-ring").drawBehind { ringHalo(ring) }.border(3.dp, t.accent, CircleShape), contentAlignment = Alignment.Center) {
                     Text("${c.count}", Modifier.testTag("alarm-count"), color = t.accent, fontSize = 39.7.sp, fontWeight = FontWeight.ExtraBold)
@@ -198,9 +199,12 @@ internal fun AlarmScreen(
                 onBook, accent = t.accent, text = t.text, muted = t.muted, knobBrush = t.primaryBrush, onKnob = t.onPrimary, label = "Slide to book",
                 actionLabel = "Book on BookMyShow", glow = themed,
             )
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AlarmLink("See seats first", t.muted, onSeeSeats)
-                Text("·", color = t.muted, fontSize = 15.3.sp)
+            // Wraps (the second link drops to its own line) when large text leaves no room for both side by side.
+            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AlarmLink("See seats first", t.muted, onSeeSeats)
+                    Text("·", color = t.muted, fontSize = 15.3.sp)
+                }
                 AlarmLink("Dismiss", t.muted, onDismiss)
             }
         }

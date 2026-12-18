@@ -27,6 +27,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.TextLayoutResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -180,12 +181,37 @@ class AlarmScreenTest {
             assertEquals(name, 4f, v.value, 0.5f)
     }
 
+    @Test fun haloIsNotClippedByTheScrollColumn() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        val box = rule.onNodeWithTag("alarm-scroll").getUnclippedBoundsInRoot()
+        val ring = rule.onNodeWithTag("alarm-ring").getUnclippedBoundsInRoot()
+        assertTrue("room above ring ${ring.top - box.top}", ring.top - box.top >= haloReach())
+    }
+
+    @Test fun knobReturnsToStartAfterACompletedSlide() {
+        var booked = 0
+        show(AlarmStyle.THEME, Motion.FULL, onBook = { booked++ })
+        val before = rule.onNodeWithTag("slide-knob").getUnclippedBoundsInRoot().left
+        rule.onNodeWithTag("slide-knob").performTouchInput { down(center); moveBy(Offset(2000f, 0f)); up() }
+        rule.mainClock.advanceTimeBy(1500)
+        assertEquals(1, booked)
+        assertEquals(before.value, rule.onNodeWithTag("slide-knob").getUnclippedBoundsInRoot().left.value, 0.5f)
+    }
+
     @Config(sdk = [34], qualifiers = "w360dp-h800dp-xxhdpi")
     @Test fun alarmFitsAtFontScale2() {
         show(AlarmStyle.THEME, Motion.FULL, fontScale = 2f)
         val root = rule.onRoot().getUnclippedBoundsInRoot()
         val track = rule.onNodeWithTag("slide-track").getUnclippedBoundsInRoot()
         assertTrue("slider on screen", track.left >= root.left && track.right <= root.right && track.top >= 0.dp && track.bottom <= root.bottom)
+        for (t in listOf("See seats first", "Dismiss")) {
+            val node = rule.onNodeWithText(t)
+            val b = node.getUnclippedBoundsInRoot()
+            assertTrue("$t on screen", b.left >= root.left && b.right <= root.right && b.bottom <= root.bottom)
+            val layouts = mutableListOf<TextLayoutResult>()
+            rule.runOnUiThread { node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) }
+            assertEquals("$t on one line", 1, layouts.single().lineCount)
+        }
         val texts = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true).fetchSemanticsNodes()
             .filter { !it.boundsInRoot.isEmpty }
         for (i in texts.indices) for (j in i + 1 until texts.size) {

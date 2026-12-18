@@ -114,7 +114,11 @@ fun GlowTrailKnob(
                     detectHorizontalDragGestures(
                         onDragStart = { spring[0]?.cancel() },
                         onDragEnd = {
-                            if (dragged >= travel * 0.8f) { dragged = travel; onComplete() }
+                            if (dragged >= travel * 0.8f) {
+                                dragged = travel; onComplete()
+                                // The screen may stay up (e.g. a cancelled unlock): the knob goes back so the slide can be tried again.
+                                spring[0] = springBack(scope, motion, dragged) { dragged = it }
+                            }
                             else spring[0] = springBack(scope, motion, dragged) { dragged = it }
                             armed = 0f
                         },
