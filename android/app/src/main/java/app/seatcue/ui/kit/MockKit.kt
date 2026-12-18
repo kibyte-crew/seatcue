@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -81,7 +82,7 @@ internal fun chipTextColor(t: SeatCueTokens, selected: Boolean): Color =
 /** Pill chip: one line, fixed 39 dp height, ellipsis. An empty [text] (logo-only chip) keeps the same padding; [accessibleName] is what screen readers say; [trailing] sits after the text (a count). Selected = primary gradient with bold on-accent text. An [action] chip ("More dates", "+") does something instead of being an option: a button with no selected state. */
 @Composable
 fun MockChip(
-    text: String, selected: Boolean, onClick: () -> Unit, leading: (@Composable () -> Unit)? = null, modifier: Modifier = Modifier, accessibleName: String? = null,
+    text: String, selected: Boolean, onClick: () -> Unit, leading: (@Composable RowScope.() -> Unit)? = null, modifier: Modifier = Modifier, accessibleName: String? = null,
     trailing: (@Composable () -> Unit)? = null, action: Boolean = false,
 ) {
     val t = LocalSeatCueTokens.current
@@ -94,9 +95,15 @@ fun MockChip(
             .padding(horizontal = 15.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        leading?.invoke()
-        if (text.isNotEmpty()) Text(text, color = color, fontSize = 14.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        trailing?.invoke()
+        // The content is its own Row so a leading mark and the text can share a baseline (`alignBy`) and still sit centred in the chip as a group.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            leading?.invoke(this)
+            if (text.isNotEmpty()) Text(
+                text, Modifier.alignByBaseline(), color = color, fontSize = 14.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            trailing?.invoke()
+        }
     }
 }
 

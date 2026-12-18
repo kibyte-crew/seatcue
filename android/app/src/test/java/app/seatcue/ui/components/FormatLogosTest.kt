@@ -1,6 +1,24 @@
 package app.seatcue.ui.components
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import app.seatcue.data.Appearance
+import app.seatcue.ui.create.FormatChip
+import app.seatcue.ui.theme.SeatCueTheme
+import org.junit.Rule
 import androidx.test.core.app.ApplicationProvider
 import app.seatcue.testutil.SeatCueTestRunner
 import org.junit.Assert.assertEquals
@@ -14,6 +32,8 @@ import org.robolectric.annotation.Config
 @RunWith(SeatCueTestRunner::class)
 @Config(sdk = [34])
 class FormatLogosTest {
+    @get:Rule val rule = createComposeRule()
+
     private fun brand(format: String) = FormatLogos.forFormat(format)?.brand
 
     @Test fun dolbyCinemaBeatsAtmos() {
@@ -199,5 +219,75 @@ class FormatLogosTest {
         assertEquals("4K Smart Laser", FormatLogos.chipText("BARCO 4K SMART LASER"))
         assertEquals("4K RGB Laser Large Screen", FormatLogos.chipText("4K RGB LASER LARGE SCREEN DOLBY ATMOS"))
         assertEquals("Infinity Vision", FormatLogos.chipText("INFINITY VISION DOLBY ATMOS"))
+    }
+
+    // --- chip alignment (bug 3): the logo's letters sit on the text's baseline and are as tall as its capitals ---
+
+    /** Every format as a chip in one column (a test can compose once); chip i is tagged "chip-i". */
+    private fun showChips(formats: List<String>) = rule.setContent {
+        SeatCueTheme(Appearance()) {
+            Column(Modifier.width(360.dp)) { formats.forEachIndexed { i, f -> FormatChip(f, false, {}, Modifier.testTag("chip-$i")) } }
+        }
+    }
+
+    private fun mark(i: Int, format: String): SemanticsNode {
+        val inChip = hasAnyAncestor(hasTestTag("chip-$i"))
+        val match = FormatLogos.forFormat(format)?.let { hasContentDescription(it.brand) } ?: hasTestTag("format-generic-icon")
+        return rule.onNode(match and inChip, useUnmergedTree = true).fetchSemanticsNode()
+    }
+
+    private fun dp(px: Float) = with(rule.density) { px.toDp().value }
+
+    /** First baseline of the text inside chip [i], in dp from the root. */
+    private fun textBaseline(i: Int, text: String): Float {
+        val node = rule.onNode(hasText(text) and hasAnyAncestor(hasTestTag("chip-$i")), useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!(results)
+        return dp(node.boundsInRoot.top + results[0].getLineBaseline(0))
+    }
+
+    private val withText = listOf("DOLBY ATMOS LASER 4K", "HDR BY BARCO", "IMAX LASER", "SCREENX LASER", "DTS:X LASER", "MS INFVSN")
+
+    @Test fun logoBaselineMatchesTextBaseline() {
+        showChips(withText)
+        withText.forEachIndexed { i, f ->
+            val m = mark(i, f)
+            val markBaseline = dp(m.boundsInRoot.top + FormatLogos.baselineOf(f) * m.size.height)
+            assertEquals(f, textBaseline(i, FormatLogos.chipText(f)), markBaseline, 0.5f)
+        }
+    }
+
+    @Test fun logoCapHeightMatchesText() {
+        showChips(withText.dropLast(1))   // the generic icon is 1.15 x the caps by design (genericIconCentredOnCaps)
+        withText.dropLast(1).forEachIndexed { i, f ->
+            val letters = (FormatLogos.baselineOf(f) - FormatLogos.capTopOf(f)) * dp(mark(i, f).size.height.toFloat())
+            assertEquals(f, 14.5f * 0.727f, letters, 0.75f)
+        }
+    }
+
+    @Test fun logoOnlyChipCentred() {
+        val formats = listOf("DOLBY CINEMA", "4DX")
+        showChips(formats)
+        formats.forEachIndexed { i, f ->
+            val chip = rule.onNodeWithTag("chip-$i", useUnmergedTree = true).fetchSemanticsNode()
+            assertEquals(f, dp(chip.boundsInRoot.center.y), dp(mark(i, f).boundsInRoot.center.y), 0.5f)
+        }
+    }
+
+    @Test fun genericIconCentredOnCaps() {
+        showChips(listOf("MS INFVSN"))
+        val capsCentre = textBaseline(0, FormatLogos.chipText("MS INFVSN")) - 14.5f * 0.727f / 2
+        assertEquals(capsCentre, dp(mark(0, "MS INFVSN").boundsInRoot.center.y), 0.5f)
+    }
+
+    @Test fun chipHeightUnchanged() {
+        showChips(listOf("DOLBY ATMOS LASER 4K"))
+        assertEquals(39f, dp(rule.onNodeWithTag("chip-0", useUnmergedTree = true).fetchSemanticsNode().size.height.toFloat()), 0.01f)
+    }
+
+    @Test fun badgeDolbyCinemaReadable() {
+        rule.setContent { SeatCueTheme(Appearance()) { FormatBadge("Dolby Cinema", "DOLBY CINEMA") } }
+        val m = rule.onNode(hasContentDescription("Dolby Cinema") and hasAnyAncestor(hasTestTag("ticket-format")), useUnmergedTree = true).fetchSemanticsNode()
+        assertTrue(dp(m.size.height.toFloat()) >= 18f)
     }
 }

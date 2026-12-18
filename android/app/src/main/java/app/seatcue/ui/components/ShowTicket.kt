@@ -217,9 +217,10 @@ internal fun FormatBadge(text: String, raw: String) {
         pill.clearAndSetSemantics { contentDescription = text; testTag = "ticket-format" }.padding(horizontal = 7.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        FormatMark(raw, ink, 13.dp)
+        if (name.isEmpty()) FormatMarkAtHeight(raw, ink, if (FormatLogos.forFormat(raw)?.stacked == true) 18.dp else 13.dp)
+        else FormatMark(raw, ink, capHeightOf(11.5.sp), formatMarkAlignment(raw))
         if (name.isNotEmpty()) Text(
-            name, Modifier.testTag("ticket-format-text"), color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
+            name, Modifier.alignByBaseline().testTag("ticket-format-text"), color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }

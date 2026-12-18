@@ -44,6 +44,9 @@ import app.seatcue.core.model.TimeWindow
 import app.seatcue.core.bms.TheatreMark
 import app.seatcue.ui.components.FormatLogos
 import app.seatcue.ui.components.FormatMark
+import app.seatcue.ui.components.FormatMarkAtHeight
+import app.seatcue.ui.components.capHeightOf
+import app.seatcue.ui.components.formatMarkAlignment
 import app.seatcue.ui.components.TheatreLogo
 import app.seatcue.ui.kit.CheckRow
 import app.seatcue.ui.kit.HairlineCard
@@ -103,15 +106,7 @@ fun TheatresStep(state: CreateState, vm: CreateViewModel, today: LocalDate) {
         SectionLabel("Format")
         ChipGroup {
             MockChip("Any", d.format == null, { vm.selectFormat(null) }, modifier = Modifier.testTag("format-any"))
-            state.formatChips.forEachIndexed { i, chip ->
-                val selected = d.format == chip.label
-                val name = FormatLogos.displayName(chip.label)
-                MockChip(
-                    FormatLogos.chipText(chip.label), selected, { vm.selectFormat(chip.label) },
-                    leading = { FormatMark(chip.label, chipTextColor(t, selected), markHeight(chip.label)) }, modifier = Modifier.testTag("format-$i"),
-                    accessibleName = name,
-                )
-            }
+            state.formatChips.forEachIndexed { i, chip -> FormatChip(chip.label, d.format == chip.label, { vm.selectFormat(chip.label) }, Modifier.testTag("format-$i")) }
         }
     }
 
@@ -160,8 +155,24 @@ private fun formatsLine(f: TheatreFormats?): String? = when (f) {
     null -> null
 }
 
-/** The two-line Dolby marks need more height than the one-line brands to stay legible. */
-private fun markHeight(format: String): Dp = if (FormatLogos.forFormat(format)?.brand in setOf("Dolby Cinema", "Dolby Vision")) 23.dp else 16.dp
+/** A format option: the logo and what the name adds to it. With words, the logo's letters are as tall as theirs and sit on their baseline; alone, it is centred at a fixed height. */
+@Composable
+internal fun FormatChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val t = LocalSeatCueTokens.current
+    val text = FormatLogos.chipText(label)
+    val capHeight = capHeightOf(14.5.sp)
+    MockChip(
+        text, selected, onClick,
+        leading = {
+            val tint = chipTextColor(t, selected)
+            if (text.isEmpty()) FormatMarkAtHeight(label, tint, markHeight(label)) else FormatMark(label, tint, capHeight, formatMarkAlignment(label))
+        },
+        modifier = modifier, accessibleName = FormatLogos.displayName(label),
+    )
+}
+
+/** Height of a logo-only mark: the two-line Dolby marks need more than the one-line brands to stay legible. */
+private fun markHeight(format: String): Dp = if (FormatLogos.forFormat(format)?.stacked == true) 23.dp else 16.dp
 
 /** Every theatre of the city that is not chosen yet, filtered by the typed text; a lazy list, so the length of the city does not matter. */
 @Composable
