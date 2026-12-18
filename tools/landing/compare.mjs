@@ -1,6 +1,6 @@
 // Side-by-side proof that the landing phone screens match the real app.
 // Left: the real screenshot (docs/screenshots) or the e2e mock; right: the landing screen at the same width (540 px = 1.375 x 392.7 dp).
-// Usage: node compare.mjs [baseUrl]   ->  shots/compare-{movie,theatres,seats,review,alarm,pill-and-themes}.png
+// Usage: node compare.mjs [baseUrl]   ->  shots/compare-{movie,theatres,show,seats,review,alarm,pill-and-themes}.png
 import { chromium } from 'playwright';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,7 @@ const real = n => path.join(root, 'docs/screenshots', n + '.png');
 const jobs = [
   ['movie', real('movie'), '.screen--movie'],
   ['theatres', real('theatres'), '.screen--where'],
+  ['show', path.join(root, 'android/e2e/mocks/create3-show.png'), '.screen--show'],
   ['seats', real('seats'), '.screen--seats'],
   ['review', real('review'), '.screen--review'],
   ['alarm', path.join(root, 'android/e2e/mocks/alarm.png'), '.screen--alarm'],

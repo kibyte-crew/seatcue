@@ -48,7 +48,7 @@ for (const file of ['', 'privacy.html']) {
   ok(await cls(), 'footer toggle pauses (html.motion-paused)');
   ok(await page.evaluate(() => document.querySelector('.credits .motion-toggle').getAttribute('aria-pressed') === 'true' && /Play/.test(document.querySelector('.credits .motion-toggle').textContent)), 'footer toggle label + aria-pressed synced');
   ok(!(await page.evaluate(() => !!document.querySelector('.story--pinned'))), 'paused: story chapters stacked (no pin)');
-  ok(await page.evaluate(() => document.querySelectorAll('.chapter .phone').length === 5), 'paused: each chapter has its own phone');
+  ok(await page.evaluate(() => document.querySelectorAll('.chapter .phone').length === 6), 'paused: each chapter has its own phone');
   ok(await page.evaluate(() => getComputedStyle(document.querySelector('.bg__blob--a')).animationName === 'none'), 'paused: aurora stopped');
   await page.click('.credits .motion-toggle');
   ok(!(await cls()), 'footer toggle plays again');
@@ -125,8 +125,8 @@ for (const [w, h] of [[390, 844], [375, 667]]) {
   ok(await page.evaluate(() => !!document.querySelector('.story--mpin .story__stage')), `${w}x${h}: story builds the pinned stage`);
   const seen = { screens: new Set(), caps: new Set() };
   let overlap = false, multi = false, pinned = true, fits = true;
-  for (let i = 0; i < 5; i++) {
-    await page.evaluate(i => { const t = document.querySelector('.story__track'); const st = document.querySelector('.story__stage'); const nav = 72; const top = t.getBoundingClientRect().top + scrollY; scrollTo({ top: top - nav + ((i + 0.5) / 5) * (t.offsetHeight - st.offsetHeight), behavior: 'instant' }); }, i);
+  for (let i = 0; i < 6; i++) {
+    await page.evaluate(i => { const t = document.querySelector('.story__track'); const st = document.querySelector('.story__stage'); const nav = 72; const top = t.getBoundingClientRect().top + scrollY; scrollTo({ top: top - nav + ((i + 0.5) / 6) * (t.offsetHeight - st.offsetHeight), behavior: 'instant' }); }, i);
     await page.waitForTimeout(900);
     const r = await page.evaluate(() => {
       const q = s => document.querySelector(s).getBoundingClientRect();
@@ -143,16 +143,16 @@ for (const [w, h] of [[390, 844], [375, 667]]) {
     if (Math.abs(r.top - 72) > 2) pinned = false;
     if (!r.fit || r.sw > r.iw) fits = false;
   }
-  ok(pinned, `${w}x${h}: stage stays pinned below the nav through all 5 steps`);
-  ok(seen.screens.size === 5 && seen.caps.size === 5, `${w}x${h}: screen + caption change at every step (${seen.screens.size}/${seen.caps.size})`);
+  ok(pinned, `${w}x${h}: stage stays pinned below the nav through all 6 steps`);
+  ok(seen.screens.size === 6 && seen.caps.size === 6, `${w}x${h}: screen + caption change at every step (${seen.screens.size}/${seen.caps.size})`);
   ok(!overlap, `${w}x${h}: caption box never overlaps phone or rail`);
   ok(!multi, `${w}x${h}: exactly one caption visible at a time`);
   ok(fits, `${w}x${h}: captions fit their box, no horizontal scroll`);
-  ok(await page.evaluate(() => document.querySelectorAll('.chapter .chapter__text h3').length === 5 && ![...document.querySelectorAll('.chapter')].some(c => c.closest('[aria-hidden="true"]'))), `${w}x${h}: all 5 captions stay in the DOM, not aria-hidden`);
+  ok(await page.evaluate(() => document.querySelectorAll('.chapter .chapter__text h3').length === 6 && ![...document.querySelectorAll('.chapter')].some(c => c.closest('[aria-hidden="true"]'))), `${w}x${h}: all 6 captions stay in the DOM, not aria-hidden`);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => { localStorage.setItem('seatcue:motion', 'paused'); });
   await page.reload({ waitUntil: 'load' });
-  ok(await page.evaluate(() => !document.querySelector('.story--mpin') && document.querySelectorAll('.chapter .phone').length === 5), `${w}x${h}: paused falls back to stacked chapters`);
+  ok(await page.evaluate(() => !document.querySelector('.story--mpin') && document.querySelectorAll('.chapter .phone').length === 6), `${w}x${h}: paused falls back to stacked chapters`);
   await ctx.close();
 }
 // story rebuilds in both directions on resize

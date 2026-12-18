@@ -1,5 +1,5 @@
 // Story. HTML is a plain stack of chapters, each with its own phone (works without JS, when paused, and on tablets).
-// With motion on, JS builds a pinned phone that cross-fades the five screens:
+// With motion on, JS builds a pinned phone that cross-fades the six screens:
 //   desktop (>= 1024): chapters left, sticky phone right.
 //   mobile (< 768): one sticky stage = phone + rail + caption box; the chapters' own text becomes the captions.
 import { isPaused, onMotionChange } from './motion.js';

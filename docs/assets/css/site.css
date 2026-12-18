@@ -133,7 +133,8 @@ main>section{position:relative;padding:clamp(64px,8vw,120px) max(var(--gutter),c
 .story--pinned .chapter:nth-child(3){grid-row:3}
 .story--pinned .chapter:nth-child(4){grid-row:4}
 .story--pinned .chapter:nth-child(5){grid-row:5}
-.story__pin{grid-column:2;grid-row:1/6;justify-self:center;position:sticky;top:max(calc(var(--nav-h) + 8px),calc(50vh - 330px));align-self:start;display:flex;flex-direction:column;align-items:center;gap:22px;padding-top:12px}
+.story--pinned .chapter:nth-child(6){grid-row:6}
+.story__pin{grid-column:2;grid-row:1/7;justify-self:center;position:sticky;top:max(calc(var(--nav-h) + 8px),calc(50vh - 330px));align-self:start;display:flex;flex-direction:column;align-items:center;gap:22px;padding-top:12px}
 .story__pin .phone{--k:.78}
 @media (max-height:880px){.story__pin .phone{--k:.68}}
 @media (max-height:780px){.story__pin .phone{--k:.57}}
@@ -296,7 +297,7 @@ details[open] .faq__a{animation:faqIn .45s var(--ease-out)}
 .doc h2:target{scroll-margin-top:calc(var(--nav-h) + 16px)}
 
 /* mobile pinned story: one sticky stage (phone + rail + caption box) */
-.story--mpin .story__track{height:calc(var(--stage-h) + 4*75svh);margin-top:24px}
+.story--mpin .story__track{height:calc(var(--stage-h) + 5*75svh);margin-top:24px}
 .story--mpin .chapter__phone{display:none}
 .story__stage{position:sticky;top:var(--nav-h);height:var(--stage-h);display:flex;flex-direction:column;align-items:center;gap:14px;padding:10px 20px 14px}
 .story__stage .rail{width:min(100%,260px);flex:none}

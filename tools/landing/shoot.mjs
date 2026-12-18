@@ -21,7 +21,7 @@ for (const [w, h] of widths) {
     const box = await page.evaluate(id => { const e = document.getElementById(id); const r = e.getBoundingClientRect(); return { top: r.top + scrollY, h: r.height }; }, id);
     if (id === 'how' && w >= 1024 && !paused) {
       // story: one shot per chapter
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 6; i++) {
         const y = await page.evaluate(i => { const c = document.querySelectorAll('.chapter')[i]; const r = c.getBoundingClientRect(); return r.top + scrollY + r.height / 2 - innerHeight / 2; }, i);
         await page.evaluate(y => scrollTo(0, y), y); await page.waitForTimeout(900);
         await page.screenshot({ path: `${SHOTS}${w}-how-${i + 1}${paused ? '-paused' : ''}.png` });
@@ -46,8 +46,8 @@ if (process.argv.includes('--pin')) {
   for (const [w, h] of [[390, 844], [375, 667]]) {
     const page = await (await b2.newContext({ viewport: { width: w, height: h }, hasTouch: true })).newPage();
     await page.goto(base, { waitUntil: 'load' }); await page.waitForTimeout(600);
-    for (let i = 0; i < 5; i++) {
-      await page.evaluate(i => { const t = document.querySelector('.story__track'), st = document.querySelector('.story__stage'); scrollTo({ top: t.getBoundingClientRect().top + scrollY - 72 + ((i + 0.5) / 5) * (t.offsetHeight - st.offsetHeight), behavior: 'instant' }); }, i);
+    for (let i = 0; i < 6; i++) {
+      await page.evaluate(i => { const t = document.querySelector('.story__track'), st = document.querySelector('.story__stage'); scrollTo({ top: t.getBoundingClientRect().top + scrollY - 72 + ((i + 0.5) / 6) * (t.offsetHeight - st.offsetHeight), behavior: 'instant' }); }, i);
       await page.waitForTimeout(1000);
       await page.screenshot({ path: `${SHOTS}${w}${h === 844 ? '' : 'x' + h}-how-pin-${i + 1}.png` });
     }

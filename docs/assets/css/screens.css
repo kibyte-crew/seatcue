@@ -211,3 +211,10 @@
 .a-arc path{stroke:var(--mint);stroke-width:2.6px;vector-effect:non-scaling-stroke}
 .a-arc .g1{stroke-width:11px;stroke-opacity:.07}.a-arc .g2{stroke-width:7px;stroke-opacity:.1}.a-arc .g3{stroke-width:4.4px;stroke-opacity:.16}
 @media (max-width:400px){.tile{padding:7px}.tile b{font-size:10.5px}}
+/* Which show? (ShowStep: RadioCard rows) */
+.a-radio{display:flex;gap:8px;margin:0 21px 10.7px;padding:15px;border-radius:21px;background:color-mix(in oklab,var(--ink) 3%,transparent);border:1px solid color-mix(in oklab,var(--mint) 14%,transparent);color:var(--muted)}
+.a-radio.on{background:color-mix(in oklab,var(--mint) 7%,transparent);border-color:var(--mint);color:var(--mint)}
+.a-radio>svg{flex:none;margin-top:3px}
+.a-radio__t{min-width:0;display:flex;flex-direction:column}
+.a-radio__t b{font-weight:400;font-size:16px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a-radio__t small{margin-top:3px;font-size:13px;color:var(--muted)}
