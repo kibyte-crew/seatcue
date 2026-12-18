@@ -49,16 +49,9 @@ trap cleanup EXIT
 a shell input keyevent KEYCODE_SLEEP; sleep 2      # idempotent, unlike KEYCODE_POWER (26)
 "$A" broadcast DEBUG_ALARM >/dev/null; sleep 5
 "$A" shot 01-alarm@alarm
-# Slide to open: drag the knob (found by its description) across the track, ending near the right screen edge.
-size=$(a shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1); W=${size%x*}
-b=$("$A" dump | python3 -c '
-import sys,re,xml.etree.ElementTree as E
-for n in E.fromstring(sys.stdin.read()).iter("node"):
-  if n.get("content-desc")=="Slide to open":
-    x1,y1,x2,y2=map(int,re.findall(r"\d+",n.get("bounds")));print((x1+x2)//2,(y1+y2)//2);break')
-[ -n "$b" ] || { echo "alarm.sh: slide knob not found" >&2; exit 1; }
-set -- $b
-"$A" swipe "$1" "$2" $((W - 30)) "$2" 500; sleep 4
+# "See seats first" opens Match (sliding now books on BookMyShow, which a flow must never do).
+"$A" tapt "See seats first" >/dev/null || { echo "alarm.sh: \"See seats first\" not found" >&2; exit 1; }
+sleep 4
 # A locked phone asks for the PIN before Match can show: only shoot Match when the app is in front.
 if a shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus' | grep -q "$APP/app.seatcue.MainActivity"; then
   "$A" shot 02-match@match
