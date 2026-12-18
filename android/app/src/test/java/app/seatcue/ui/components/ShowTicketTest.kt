@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.foundation.layout.width
 import android.graphics.Region
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
@@ -174,5 +176,21 @@ class ShowTicketTest {
         assertTrue("bottom notch is cut", !region.contains(90, 98))
         assertTrue("body is solid", region.contains(20, 50))
         assertTrue("divider middle is solid", region.contains(90, 50))
+    }
+
+    @Test fun frameCutsTheNotchAtTheStubEdgeInTheFirstFrame() {
+        show()
+        val stubRight = text("ticket-stub").fetchSemanticsNode().boundsInRoot.right
+        val ticket = compose.onNodeWithTag("ticket").fetchSemanticsNode().boundsInRoot
+        val img = compose.onNodeWithTag("ticket").captureToImage().toPixelMap()
+        val density = compose.density.density
+        val dividerPx = stubRight - ticket.left + 0.75f * density
+        // The capture is opaque: a cut-out shows the backdrop, i.e. the colour outside the rounded corner at (0, 0).
+        val backdrop = img[0, 0]
+        fun at(x: Float) = img[x.toInt(), 1]
+        assertEquals("notch cut at stub edge", backdrop, at(dividerPx))
+        assertEquals("notch cut 0.5 dp to the left", backdrop, at(dividerPx - 0.5f * density))
+        assertTrue("body drawn right of the notch", at(dividerPx + 9f * density) != backdrop)
+        assertTrue("body drawn left of the notch", at(dividerPx - 9f * density) != backdrop)
     }
 }

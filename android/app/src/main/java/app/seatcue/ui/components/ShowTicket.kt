@@ -119,11 +119,13 @@ fun rememberMinuteClock(): () -> Instant {
 internal fun msUntilNextMinute(nowMs: Long): Long = 60_000L - nowMs.mod(60_000L)
 
 /** The ticket outline: a rounded rectangle with a half-circle bitten out of the top and bottom edges at [dividerX] (px). */
-internal class TicketShape(val dividerX: Float, val notchRadius: Float, val corner: Float) : Shape {
+internal class TicketShape(val dividerX: () -> Float, val notchRadius: Float, val corner: Float) : Shape {
+    constructor(dividerX: Float, notchRadius: Float, corner: Float) : this({ dividerX }, notchRadius, corner)
+
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val body = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner))) }
         val notches = Path().apply {
-            for (y in listOf(0f, size.height)) addOval(Rect(Offset(dividerX, y), notchRadius))
+            for (y in listOf(0f, size.height)) addOval(Rect(Offset(dividerX(), y), notchRadius))
         }
         return Outline.Generic(Path.combine(PathOperation.Difference, body, notches))
     }
@@ -142,18 +144,21 @@ internal fun TicketFrame(
     val density = LocalDensity.current
     var stubWidth by remember { mutableIntStateOf(0) }
     // The divider sits right after the stub; its middle is the notch centre.
-    val shape = TicketShape(stubWidth + with(density) { 0.75.dp.toPx() }, with(density) { 8.dp.toPx() }, with(density) { 12.dp.toPx() })
+    // Read when the outline is drawn, after the layout that measured the stub: right in the first frame, no recomposition.
+    val notchR = with(density) { 8.dp.toPx() }
+    val shape = TicketShape({ stubWidth + with(density) { 0.75.dp.toPx() } }, notchR, with(density) { 12.dp.toPx() })
     val second = t.primaryStops.lastOrNull() ?: t.accent
     val line = t.accent.copy(alpha = 0.22f)
     val pad = if (compact) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else PaddingValues(horizontal = 15.dp, vertical = 12.dp)
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag(tag).clearAndSetSemantics { contentDescription = description }
-            .clip(shape).background(Brush.linearGradient(listOf(t.accent.copy(alpha = 0.12f), second.copy(alpha = 0.10f))), shape).border(1.dp, line, shape),
+            .background(Brush.linearGradient(listOf(t.accent.copy(alpha = 0.12f), second.copy(alpha = 0.10f))), shape).border(1.dp, line, shape),
     ) {
-        Column(Modifier.onSizeChanged { stubWidth = it.width }.widthIn(min = if (compact) 84.dp else 100.dp).padding(pad), content = stub)
+        Column(Modifier.testTag("ticket-stub").onSizeChanged { stubWidth = it.width }.widthIn(min = if (compact) 84.dp else 100.dp).padding(pad), content = stub)
         Box(Modifier.width(1.5.dp).fillMaxHeight().drawBehind {
             val x = size.width / 2f
-            drawLine(line.copy(alpha = 0.35f), Offset(x, 0f), Offset(x, size.height), strokeWidth = size.width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
+            // Stops short of the notches at both ends.
+            drawLine(line.copy(alpha = 0.35f), Offset(x, notchR), Offset(x, size.height - notchR), strokeWidth = size.width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
         })
         Column(Modifier.weight(1f).padding(pad), verticalArrangement = Arrangement.spacedBy(4.dp), content = right)
     }
