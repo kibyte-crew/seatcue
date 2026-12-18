@@ -27,6 +27,9 @@ import kotlin.math.roundToInt
 data class FormatLogo(@DrawableRes val res: Int, val brand: String, val mono: Boolean, val capTop: Float, val baseline: Float) {
     /** The two-line Dolby marks (name over a caption) need more height than the one-line brands to stay legible. */
     val stacked: Boolean get() = brand == "Dolby Cinema" || brand == "Dolby Vision"
+
+    /** A coloured tile whose letters are too small to match the words without outgrowing the chip: kept at a fixed height and centred on the words' cap band. */
+    val tile: Boolean get() = brand == "Barco"
 }
 
 /**
@@ -65,7 +68,7 @@ object FormatLogos {
         listOf("4DX") to FormatLogo(R.drawable.fmt_4dx, "4DX", true, 0.19f, 0.82f),
         listOf("SCREENX", "SCREEN X") to FormatLogo(R.drawable.fmt_screenx, "ScreenX", true, 0.048f, 0.953f),
         listOf("DTS:X", "DTS-X", "DTSX", "DTS X") to FormatLogo(R.drawable.fmt_dts_x, "DTS:X", true, 0.009f, 0.991f),
-        listOf("BARCO") to FormatLogo(R.drawable.fmt_barco, "Barco", false, 0.0f, 1.0f),
+        listOf("BARCO") to FormatLogo(R.drawable.fmt_barco, "Barco", false, 0.18f, 0.82f),
     )
 
     /** Every keyword of the table; the core's `FORMAT_KEYWORDS` is kept equal to it (a test), so a screen named like a format is never stripped from the format. */
@@ -134,11 +137,14 @@ fun RowScope.formatMarkAlignment(format: String): Modifier {
 
 /**
  * The format's logo sized so its letters are [capHeight] tall (mono logos tinted with [tint]); the generic icon for unknown formats, 1.15 x [capHeight].
+ * A tile mark (Barco) keeps [tileHeight] instead.
  * Pass `formatMarkAlignment(format)` as [modifier] in a Row with baseline-aligned text.
  */
 @Composable
-fun FormatMark(format: String, tint: Color, capHeight: Dp, modifier: Modifier = Modifier) =
-    FormatMarkAtHeight(format, tint, capHeight / (FormatLogos.baselineOf(format) - FormatLogos.capTopOf(format)), modifier)
+fun FormatMark(format: String, tint: Color, capHeight: Dp, modifier: Modifier = Modifier, tileHeight: Dp = 16.dp) =
+    FormatMarkAtHeight(
+        format, tint, if (FormatLogos.forFormat(format)?.tile == true) tileHeight else capHeight / (FormatLogos.baselineOf(format) - FormatLogos.capTopOf(format)), modifier,
+    )
 
 /** The format's logo at a fixed [height]: for logo-only chips and badges, where there are no words to match. */
 @Composable

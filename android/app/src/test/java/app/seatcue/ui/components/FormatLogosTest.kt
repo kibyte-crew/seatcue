@@ -280,6 +280,18 @@ class FormatLogosTest {
         assertEquals(capsCentre, dp(mark(0, "MS INFVSN").boundsInRoot.center.y), 0.5f)
     }
 
+    @Test fun barcoTileCentredOnCaps() {
+        showChips(listOf("HDR BY BARCO"))
+        val m = mark(0, "HDR BY BARCO")
+        assertEquals(16f, dp(m.size.height.toFloat()), 0.01f)
+        assertEquals(textBaseline(0, "HDR") - 14.5f * 0.727f / 2, dp(m.boundsInRoot.center.y), 0.5f)
+    }
+
+    @Test fun imaxOnlyChipKeepsSize() {
+        showChips(listOf("IMAX"))
+        assertEquals(16f, dp(mark(0, "IMAX").size.height.toFloat()), 0.01f)
+    }
+
     @Test fun chipHeightUnchanged() {
         showChips(listOf("DOLBY ATMOS LASER 4K"))
         assertEquals(39f, dp(rule.onNodeWithTag("chip-0", useUnmergedTree = true).fetchSemanticsNode().size.height.toFloat()), 0.01f)
