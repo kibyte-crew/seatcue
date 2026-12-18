@@ -106,7 +106,7 @@ class Notifier(
             .setAutoCancel(true)
             .setCategory(if (channel == Channels.HEALTH) NotificationCompat.CATEGORY_ERROR else NotificationCompat.CATEGORY_EVENT)
             .setContentIntent(openMatch(context, alert.id))
-        message.url?.let { builder.addAction(0, "Book", openBooking(context, it)) }
+        message.url?.let { builder.addAction(0, "Book", bookingPendingIntent(context, it)) }
         return builder.build()
     }
 
@@ -129,7 +129,7 @@ class Notifier(
             FLAGS,
         )
 
-        private fun openBooking(context: Context, url: String): PendingIntent = PendingIntent.getActivity(
+        private fun bookingPendingIntent(context: Context, url: String): PendingIntent = PendingIntent.getActivity(
             context, 0, Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), FLAGS,
         )
 
@@ -157,7 +157,7 @@ class Notifier(
                 .setAutoCancel(false)
                 .setContentIntent(openMatch(context, content.alertId, fromAlarm = true))
                 .setOnlyAlertOnce(true)
-                .addAction(0, "Book", openBooking(context, content.bookingUrl))
+                .addAction(0, "Book", bookingPendingIntent(context, content.bookingUrl))
                 .addAction(0, "Stop", stop)
                 .apply {
                     if (silent) setSilent(true)

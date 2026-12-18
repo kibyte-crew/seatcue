@@ -1,6 +1,7 @@
 package app.seatcue.alert
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -134,9 +135,12 @@ class AlarmScreenTest {
     @Test fun sliderActionBooks() {
         var booked = 0
         show(AlarmStyle.THEME, Motion.FULL, onBook = { booked++ })
-        val node = rule.onNodeWithContentDescription("Slide to book").fetchSemanticsNode()
-        val action = node.config[SemanticsActions.CustomActions].single { it.label == "Book on BookMyShow" }
-        rule.runOnUiThread { action.action() }
+        val config = rule.onNodeWithContentDescription("Slide to book").fetchSemanticsNode().config
+        // one action, the double-tap one: a custom action of the same name would be listed a second time in TalkBack's actions menu
+        val click = config[SemanticsActions.OnClick]
+        assertEquals("Book on BookMyShow", click.label)
+        assertEquals(emptyList<String>(), config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label })
+        rule.runOnUiThread { click.action!!() }
         assertEquals(1, booked)
     }
 

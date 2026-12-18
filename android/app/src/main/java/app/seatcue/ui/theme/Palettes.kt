@@ -9,7 +9,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import app.seatcue.data.ThemeId
 import app.seatcue.data.TitleFont
-import app.seatcue.ui.components.glassStyle
 import com.materialkolor.dynamicColorScheme
 import com.materialkolor.ktx.toHct
 

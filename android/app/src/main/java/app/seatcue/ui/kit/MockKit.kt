@@ -105,7 +105,7 @@ fun MockChip(
         // The content is its own Row so a leading mark and the text can share a baseline (`alignBy`) and still sit centred in the chip as a group.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // Grey themes have no accent hue to tell a selected chip by, so it also carries a tick before everything else.
-            if (selected && !action && t.mono) Canvas(Modifier.size(14.dp).semantics { contentDescription = "Selected" }) {
+            if (selected && !action && t.mono) Canvas(Modifier.size(14.dp).testTag("chip-tick")) {
                 val w = 2.dp.toPx()
                 val p = Path().apply { moveTo(size.width * 0.12f, size.height * 0.55f); lineTo(size.width * 0.40f, size.height * 0.82f); lineTo(size.width * 0.88f, size.height * 0.20f) }
                 drawPath(p, color, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))

@@ -35,9 +35,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,12 +101,11 @@ fun GlowTrailKnob(
         )
         Box(
             Modifier.align(Alignment.CenterStart).offset { IntOffset(dragged.roundToInt(), 0) }.size(knob).clip(CircleShape).background(knobBrush)
-                // TalkBack cannot drag: double-tap on the knob does what the full slide does.
+                // TalkBack cannot drag: double-tap on the knob does what the full slide does. One action only (a custom action of the same name would be listed twice).
                 .testTag("slide-knob")
                 .semantics {
                     contentDescription = label
                     onClick(label = actionLabel) { onComplete(); true }
-                    customActions = listOf(CustomAccessibilityAction(actionLabel) { onComplete(); true })
                 }
                 .pointerInput(travel, motion) {
                     detectHorizontalDragGestures(

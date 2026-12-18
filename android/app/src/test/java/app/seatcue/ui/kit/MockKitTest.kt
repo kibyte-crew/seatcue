@@ -201,12 +201,13 @@ class MockKitTest {
                 }
             }
         }
-        // One tick, on the selected chip only; colour is not the only cue.
-        assertEquals(1, rule.onAllNodesWithContentDescription("Selected", useUnmergedTree = true).fetchSemanticsNodes().size)
+        // One tick, on the selected chip only; colour is not the only cue. The chip's own state ("Selected") is what is announced, so the tick says nothing itself.
+        assertEquals(1, rule.onAllNodesWithTag("chip-tick", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithContentDescription("Selected", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
     @Test fun colouredSelectedChipHasNoTick() {
         rule.setContent { SeatCueTheme(Appearance()) { MockChip("On", true, {}) } }
-        assertEquals(0, rule.onAllNodesWithContentDescription("Selected", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithTag("chip-tick", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 }

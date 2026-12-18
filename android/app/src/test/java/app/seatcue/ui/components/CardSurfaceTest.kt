@@ -23,6 +23,7 @@ import app.seatcue.data.ThemeId
 import app.seatcue.testutil.SeatCueTestRunner
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.SeatCueTheme
+import app.seatcue.ui.theme.glassStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import org.junit.Assert.assertEquals
