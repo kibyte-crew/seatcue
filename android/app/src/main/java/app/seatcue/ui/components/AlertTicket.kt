@@ -11,11 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -25,6 +21,17 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.getTextLayoutResult
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.R
@@ -187,16 +194,25 @@ private fun LabelledLine(label: String, muted: Color, value: @Composable () -> U
 }
 
 /**
- * The stub's date line on one line: the largest size from 22 down to 15 sp that fits the stub width. Only if even 15 sp does not fit (huge font
- * scale) does a range break, and only right after the dash.
+ * The stub's date line on one line, sized in a single measure pass: the largest size from 22 down to 15 sp (1 sp steps) whose line fits the
+ * stub width. Only if even 15 sp does not fit (huge font scale) does a range break, and only right after the dash.
  */
 @Composable
 private fun FittedDateLine(text: String, color: Color, family: FontFamily) {
-    var size by remember(text) { mutableIntStateOf(22) }
-    var broken by remember(text) { mutableStateOf(false) }
-    Text(
-        if (broken) text.replace("–", "–\n") else text, Modifier.testTag("ticket-dates"), color = color, fontFamily = family, fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-0.4).sp, fontSize = size.sp, lineHeight = (size + 2).sp, softWrap = false, maxLines = if (broken) 2 else 1,
-        onTextLayout = { if (it.didOverflowWidth && !broken) { if (size > 15) size-- else broken = "–" in text } },
+    val measurer = rememberTextMeasurer()
+    val laidOut = remember { arrayOfNulls<TextLayoutResult>(1) }
+    fun measure(shown: String, size: Int, maxWidth: Int, maxLines: Int) = measurer.measure(
+        AnnotatedString(shown), TextStyle(fontFamily = family, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, fontSize = size.sp, lineHeight = (size + 2).sp),
+        softWrap = false, maxLines = maxLines, constraints = Constraints(maxWidth = maxWidth),
     )
+    Layout(
+        Modifier.testTag("ticket-dates")
+            .semantics { this.text = AnnotatedString(text); getTextLayoutResult { r -> laidOut[0]?.let { r.add(it) } != null } }
+            .drawBehind { laidOut[0]?.let { drawText(it, color) } },
+    ) { _, c ->
+        val fitted = (22 downTo 15).firstNotNullOfOrNull { sz -> measure(text, sz, c.maxWidth, 1).takeIf { !it.didOverflowWidth } }
+        val r = fitted ?: if ("–" in text) measure(text.replace("–", "–\n"), 15, c.maxWidth, 2) else measure(text, 15, c.maxWidth, 1)
+        laidOut[0] = r
+        layout(r.size.width, r.size.height) {}
+    }
 }

@@ -170,6 +170,26 @@ class AlertTicketTest {
         assertTrue("not clipped", !l.didOverflowWidth && !l.didOverflowHeight)
     }
 
+    @Test fun dateSizeIsChosenOnTheFirstFrame() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                AlertTicket(ticketSpec(dates = listOf("20271219", "20271220")), mapOf("V1" to "ALLU Cinemas: Kokapet"), Modifier.width(360.dp), today = LocalDate.of(2026, 12, 18))
+            }
+        }
+        fun layout(): TextLayoutResult {
+            val out = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithTag("ticket-dates", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(out)
+            return out[0]
+        }
+        val first = layout()
+        compose.mainClock.advanceTimeBy(1000); compose.waitForIdle()
+        val later = layout()
+        assertEquals(later.layoutInput.style.fontSize, first.layoutInput.style.fontSize)
+        assertEquals(1, first.lineCount)
+        assertTrue(first.layoutInput.style.fontSize.value in 15f..22f)
+    }
+
     @Test fun dateRangeAtFontScale2IsOneLineOrBreaksAfterTheDash() {
         val l = datesLayout(2f)
         if (l.lineCount != 1) {
