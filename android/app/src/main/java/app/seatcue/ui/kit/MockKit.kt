@@ -62,6 +62,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.ui.components.cardSurface
@@ -325,13 +326,14 @@ fun SecondaryCta(text: String, onClick: () -> Unit) {
 /**
  * The shared wizard frame: back/close control and optional [topEnd] slot, 4-segment progress ([step] filled; null = no bar), title,
  * [subtitle] (the caller writes "Step N of 4"), crumbs, scrolling content and the pinned round [StepOrb] button with its step ring. A caller whose
- * pages slide passes [showCta] = false and draws one [StepCtaDock] above them, so the ring can animate between steps. The bottom spacer stays either way.
+ * pages slide passes [showCta] = false and draws one [StepCtaDock] above them, so the ring can animate between steps, and [bottomFade] = the dock's height
+ * plus a ramp, so the scrolling content fades out over it. The bottom spacer stays either way.
  */
 @Composable
 fun StepScaffold(
     step: Int?, title: String, subtitle: String, backLabel: String, onBack: () -> Unit, crumbs: List<String>,
     ctaText: String = "", ctaEnabled: Boolean = false, onCta: () -> Unit = {}, ctaTag: String = "next", ctaHint: String? = null, ctaIcon: StepCtaIcon = StepCtaIcon.Arrow, ctaBusy: Boolean = false,
-    showCta: Boolean = true, topEnd: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
+    showCta: Boolean = true, bottomFade: Dp = 0.dp, topEnd: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit,
 ) {
     val t = LocalSeatCueTokens.current
     Box(Modifier.fillMaxSize()) {
@@ -361,12 +363,11 @@ fun StepScaffold(
             CrumbStrip(crumbs)
             val scroll = rememberScrollState()
             // The body's top 16 dp fades out (alpha mask, so no colour needs to match the glow) once it has scrolled; nothing is hard-cut under the header.
-            Column(
-                Modifier.weight(1f).fillMaxWidth().topFadeEdge(16.dp) { scroll.value > 0 }
-                    .verticalScroll(scroll),
-            ) {
-                content()
-                Spacer(Modifier.height(56.dp + SidePad + SidePad).navigationBarsPadding())
+            BottomFadeBox(bottomFade, Modifier.weight(1f).fillMaxWidth(), enabled = bottomFade > 0.dp) {
+                Column(Modifier.fillMaxSize().topFadeEdge(16.dp) { scroll.value > 0 }.verticalScroll(scroll)) {
+                    content()
+                    Spacer(Modifier.height(56.dp + SidePad + SidePad).navigationBarsPadding())
+                }
             }
         }
         if (showCta) StepCtaDock(if (step == null) 1f else step / 4f, ctaEnabled, ctaBusy, ctaIcon, ctaText, ctaTag, ctaHint, onCta, Modifier.align(Alignment.BottomCenter))

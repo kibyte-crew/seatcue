@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import app.seatcue.core.bms.City
 import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
-import app.seatcue.ui.kit.BottomFade
 import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.kit.StepCtaDock
 import app.seatcue.ui.kit.StepCtaIcon
@@ -104,6 +103,9 @@ fun CreateContent(
     // The save plays a light sweep over the screen, then hands over to Home (where the new card springs in).
     LaunchedEffect(state.saved) { if (state.saved) { if (motion) delay(900); onDone() } }
 
+    // The pages' scrolling content fades out over the dock (the hint and the orb): as tall as the dock measures (it includes the navigation bar; a wrapped hint at large text grows it) plus a 24 dp ramp.
+    val density = LocalDensity.current
+    var dockHeight by remember { mutableStateOf(56.dp + SidePad + SidePad) }
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             state.step, Modifier.fillMaxSize(),
@@ -125,7 +127,7 @@ fun CreateContent(
                     subtitle = if (review) "Read it back once" else if (step == Step.SEATS) "Step 4 of 4 · tap seats or drag a block" else "Step ${step.ordinal + 1} of 4",
                     backLabel = if (step == Step.MOVIE) "✕" else "‹ Back", onBack = { back() },
                     crumbs = when (step) { Step.MOVIE -> emptyList(); Step.THEATRES -> movieCrumbs(state.draft); Step.SHOW -> showCrumbs(state.draft); Step.REVIEW -> emptyList(); Step.SEATS -> seatsCrumbs(state.draft) },
-                    showCta = false,
+                    showCta = false, bottomFade = dockHeight + 24.dp,
                     topEnd = if (step == Step.MOVIE) ({ CityChip(state.draft.city?.name) { picking.value = true; vm.loadCities() } }) else null,
                 ) {
                     Column(Modifier.testTag("step-${step.name.lowercase()}")) {
@@ -140,10 +142,6 @@ fun CreateContent(
                 }
             }
         }
-        // Behind the hint and the orb, as tall as the dock measures (it includes the navigation bar; a wrapped hint at large text grows it) plus a 24 dp ramp: scrolled content melts into the background instead of running under them.
-        val density = LocalDensity.current
-        var dockHeight by remember { mutableStateOf(56.dp + SidePad + SidePad) }
-        BottomFade(dockHeight + 24.dp, Modifier.align(Alignment.BottomCenter))
         // One orb above the sliding pages (not one per page), so its ring can animate from step to step.
         val review = state.step == Step.REVIEW
         StepCtaDock(

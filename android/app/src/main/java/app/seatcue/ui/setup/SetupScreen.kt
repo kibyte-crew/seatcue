@@ -49,7 +49,7 @@ import app.seatcue.data.Prefs
 import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
 import app.seatcue.ui.city.rememberCityList
-import app.seatcue.ui.kit.BottomFade
+import app.seatcue.ui.kit.BottomFadeBox
 import app.seatcue.ui.kit.PrimaryCta
 import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.kit.ValueRow
@@ -161,7 +161,7 @@ fun SetupContent(
                 modifier = Modifier.padding(start = SidePad, end = SidePad, top = 3.dp, bottom = 12.dp),
             )
             val scroll = rememberScrollState()
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            BottomFadeBox(24.dp, Modifier.weight(1f).fillMaxWidth()) {
                 Column(Modifier.fillMaxSize().topFadeEdge(16.dp) { scroll.value > 0 }.verticalScroll(scroll)) {
                     items.forEach { item ->
                         val isCity = item.id == "city"
@@ -180,7 +180,6 @@ fun SetupContent(
                     }
                     Spacer(Modifier.height(24.dp))
                 }
-                BottomFade(24.dp, Modifier.align(Alignment.BottomCenter))
             }
             Box(Modifier.navigationBarsPadding().padding(start = SidePad, end = SidePad, bottom = SidePad, top = 8.dp).testTag("setup-done")) {
                 PrimaryCta("Done", true, onDone)

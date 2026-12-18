@@ -56,7 +56,7 @@ import app.seatcue.ui.components.ShowTicket
 import app.seatcue.ui.components.THEATRE_ZONE
 import app.seatcue.ui.components.msUntilNextMinute
 import app.seatcue.ui.components.ticketFormat
-import app.seatcue.ui.kit.BottomFade
+import app.seatcue.ui.kit.BottomFadeBox
 import app.seatcue.ui.kit.MockGlow
 import app.seatcue.ui.kit.PrimaryCta
 import app.seatcue.ui.kit.SecondaryCta
@@ -134,7 +134,7 @@ fun MatchContent(
             val show = state.show
             val scroll = rememberScrollState()
             // The scroll sits between the back link and the buttons: its top and bottom edges fade instead of cutting the hero or the seat map.
-            Box(Modifier.weight(1f)) {
+            BottomFadeBox(24.dp, Modifier.weight(1f)) {
                 Column(Modifier.fillMaxSize().topFadeEdge(16.dp) { scroll.value > 0 }.verticalScroll(scroll).testTag("match-scroll")) {
                     Hero(state.title, poster)
                     if (show != null) ShowTicket(
@@ -154,7 +154,6 @@ fun MatchContent(
                     }
                     Spacer(Modifier.height(24.dp))
                 }
-                BottomFade(24.dp, Modifier.align(Alignment.BottomCenter))
             }
             Column(Modifier.padding(start = SidePad, end = SidePad, top = 6.dp, bottom = 21.dp).navigationBarsPadding()) {
                 SecondaryCta("Keep watching other shows", onKeepWatching)

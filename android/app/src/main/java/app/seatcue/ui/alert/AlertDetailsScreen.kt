@@ -52,7 +52,7 @@ import app.seatcue.ui.components.THEATRE_ZONE
 import app.seatcue.ui.components.rememberMinuteClock
 import app.seatcue.ui.components.ticketFormat
 import app.seatcue.ui.home.rememberNow
-import app.seatcue.ui.kit.BottomFade
+import app.seatcue.ui.kit.BottomFadeBox
 import app.seatcue.ui.kit.MockGlow
 import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.kit.chipTextColor
@@ -107,7 +107,7 @@ fun AlertDetailsContent(
             }
             val kind = alert.detailsKind()
             val scroll = rememberScrollState()
-            Box(Modifier.weight(1f)) {
+            BottomFadeBox(24.dp, Modifier.weight(1f)) {
                 Column(Modifier.fillMaxSize().topFadeEdge(16.dp) { scroll.value > 0 }.verticalScroll(scroll).testTag("alert-scroll")) {
                     Hero(alert.spec.movieTitle, art)
                     Pill(alert)
@@ -120,7 +120,6 @@ fun AlertDetailsContent(
                     Body(alert, kind, state, now)
                     Spacer(Modifier.height(24.dp))
                 }
-                BottomFade(24.dp, Modifier.align(Alignment.BottomCenter))
             }
             Actions(alert, kind, onSetPaused, onDelete, onWatchAgain)
         }

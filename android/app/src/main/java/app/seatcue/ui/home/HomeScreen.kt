@@ -88,7 +88,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.seatcue.R
 import app.seatcue.appGraph
-import app.seatcue.ui.kit.BottomFade
+import app.seatcue.ui.kit.BottomFadeBox
 import coil3.compose.AsyncImage
 import app.seatcue.core.bms.City
 import app.seatcue.core.bms.PosterArt
@@ -190,38 +190,39 @@ fun HomeContent(
 
     Box(Modifier.fillMaxSize()) {
         AuroraBackground(t.glow, emptyList(), appearance.posterAmbience, appearance.movingBackground)
-        Column(Modifier.fillMaxSize().statusBarsPadding().testTag("home-scroll").verticalScroll(rememberScrollState())) {
-            Header(state, city, onOpenSettings, onOpenCities = { picking.value = true; onLoadCities() })
-            if (state.atRisk) RiskPill(state.riskIssues.ifEmpty { listOf("Setup needed") }, onOpenSetup)
-            when {
-                state.loading -> Column(Modifier.padding(horizontal = CardMargin), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SkeletonCard(Modifier.testTag("skeleton")); SkeletonCard(Modifier.testTag("skeleton"))
-                }
-                empty -> EmptyState()
-                else -> {
-                    state.spotlight?.let { Hero(it, posters, now, isNew(it), open, onSetPaused, deleteWithUndo) }
-                    state.calm?.let { CalmCard(it.body, onCreate) }
-                    state.gridLabel?.let { SectionLabel(it) }
-                    if (state.others.isNotEmpty()) Column(
-                        Modifier.fillMaxWidth().padding(horizontal = CardMargin).testTag("grid"), verticalArrangement = Arrangement.spacedBy(StripGap),
-                    ) {
-                        // Three tiles per row, each a third of the content width; a short last row leaves its right cells empty.
-                        state.others.chunked(3).forEachIndexed { row, group ->
-                            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
-                                group.forEachIndexed { col, a -> Box(Modifier.weight(1f).fillMaxHeight()) { StripTile(a, row * 3 + col, posters, isNew(a), open, onSetPaused, deleteWithUndo) } }
-                                repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
+        // Behind the pill (not the undo bar, which stays above it): the last tile fades out instead of being cut by the pill, and the page background shows where it went.
+        BottomFadeBox(
+            CreatePillHeight + 21.3.dp + 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), Modifier.fillMaxSize(), enabled = pillShown,
+        ) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().testTag("home-scroll").verticalScroll(rememberScrollState())) {
+                Header(state, city, onOpenSettings, onOpenCities = { picking.value = true; onLoadCities() })
+                if (state.atRisk) RiskPill(state.riskIssues.ifEmpty { listOf("Setup needed") }, onOpenSetup)
+                when {
+                    state.loading -> Column(Modifier.padding(horizontal = CardMargin), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SkeletonCard(Modifier.testTag("skeleton")); SkeletonCard(Modifier.testTag("skeleton"))
+                    }
+                    empty -> EmptyState()
+                    else -> {
+                        state.spotlight?.let { Hero(it, posters, now, isNew(it), open, onSetPaused, deleteWithUndo) }
+                        state.calm?.let { CalmCard(it.body, onCreate) }
+                        state.gridLabel?.let { SectionLabel(it) }
+                        if (state.others.isNotEmpty()) Column(
+                            Modifier.fillMaxWidth().padding(horizontal = CardMargin).testTag("grid"), verticalArrangement = Arrangement.spacedBy(StripGap),
+                        ) {
+                            // Three tiles per row, each a third of the content width; a short last row leaves its right cells empty.
+                            state.others.chunked(3).forEachIndexed { row, group ->
+                                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(TileGap)) {
+                                    group.forEachIndexed { col, a -> Box(Modifier.weight(1f).fillMaxHeight()) { StripTile(a, row * 3 + col, posters, isNew(a), open, onSetPaused, deleteWithUndo) } }
+                                    repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
+                                }
                             }
                         }
                     }
                 }
+                // Room under the last tile for the floating pill (its height + its margin + a gap); none when the pill is hidden.
+                Spacer(Modifier.navigationBarsPadding().height(if (pillShown) CreatePillHeight + 21.3.dp + 16.dp else 16.dp))
             }
-            // Room under the last tile for the floating pill (its height + its margin + a gap); none when the pill is hidden.
-            Spacer(Modifier.navigationBarsPadding().height(if (pillShown) CreatePillHeight + 21.3.dp + 16.dp else 16.dp))
         }
-        // Behind the pill (not the undo bar, which stays above it): the last tile melts into the background rather than being cut by the pill.
-        if (pillShown) BottomFade(
-            CreatePillHeight + 21.3.dp + 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), Modifier.align(Alignment.BottomCenter),
-        )
         SnackbarHost(
             snackbars, Modifier.align(Alignment.BottomStart).navigationBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, bottom = if (pillShown) CreatePillHeight + 21.3.dp + 8.dp else 16.dp),
