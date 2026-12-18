@@ -38,6 +38,11 @@ import androidx.compose.ui.unit.sp
 import app.seatcue.core.bms.City
 import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import app.seatcue.ui.kit.BottomFade
+import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.kit.StepCtaDock
 import app.seatcue.ui.kit.StepCtaIcon
 import app.seatcue.ui.kit.StepScaffold
@@ -136,6 +141,8 @@ fun CreateContent(
                 }
             }
         }
+        // Behind the hint and the orb: scrolled content melts into the background instead of running under them.
+        BottomFade(56.dp + SidePad + 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), Modifier.align(Alignment.BottomCenter))
         // One orb above the sliding pages (not one per page), so its ring can animate from step to step.
         val review = state.step == Step.REVIEW
         StepCtaDock(

@@ -93,6 +93,10 @@ import app.seatcue.data.AlertView
 import app.seatcue.data.Prefs
 import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import app.seatcue.ui.kit.BottomFade
 import app.seatcue.ui.kit.chipTextColor
 import app.seatcue.ui.motion.AuroraBackground
 import app.seatcue.ui.motion.SkeletonCard
@@ -212,6 +216,10 @@ fun HomeContent(
             // Room under the last tile for the floating pill (its height + its margin + a gap); none when the pill is hidden.
             Spacer(Modifier.navigationBarsPadding().height(if (pillShown) CreatePillHeight + 21.3.dp + 16.dp else 16.dp))
         }
+        // Behind the pill (not the undo bar, which stays above it): the last tile melts into the background rather than being cut by the pill.
+        if (pillShown) BottomFade(
+            CreatePillHeight + 21.3.dp + 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(), Modifier.align(Alignment.BottomCenter),
+        )
         SnackbarHost(
             snackbars, Modifier.align(Alignment.BottomStart).navigationBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, bottom = if (pillShown) CreatePillHeight + 21.3.dp + 8.dp else 16.dp),

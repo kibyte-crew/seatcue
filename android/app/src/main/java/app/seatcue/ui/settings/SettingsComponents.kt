@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import app.seatcue.ui.kit.topFadeEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -69,7 +70,8 @@ fun SettingsScaffold(title: String, onBack: () -> Unit, backLabel: String = "‹
                     title, color = t.text, fontFamily = t.titleFamily, fontSize = 28.8.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp,
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.9.dp, bottom = 11.5.dp).testTag("settings-title"),
                 )
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 24.dp), content = content)
+                val scroll = rememberScrollState()
+                Column(Modifier.weight(1f).fillMaxWidth().topFadeEdge(16.dp) { scroll.value > 0 }.verticalScroll(scroll).navigationBarsPadding().padding(bottom = 24.dp), content = content)
             }
         }
     }

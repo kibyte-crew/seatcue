@@ -60,6 +60,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.click as touchClick
 import app.seatcue.data.Appearance
 import app.seatcue.data.Intervals
@@ -360,6 +361,23 @@ class CreateScreenTest {
         click("next")
         assertEquals(14, dateChipCount())
         compose.onAllNodesWithTag("dates-more").assertCountEquals(0)
+    }
+
+    @Test fun step2LastChipScrollsClearOfControls() {
+        toStep2(FakeBackend())
+        repeat(6) { compose.onRoot().performTouchInput { swipeUp() } }
+        compose.waitForIdle()
+        val chip = compose.onNodeWithTag("time-custom").getUnclippedBoundsInRoot().bottom
+        val controlsTop = minOf(
+            compose.onNodeWithTag("next").getUnclippedBoundsInRoot().top,
+            compose.onNodeWithTag("cta-hint").getUnclippedBoundsInRoot().top,
+        )
+        assertTrue("the last chip bottom $chip must clear the controls top $controlsTop", chip <= controlsTop)
+    }
+
+    @Test fun step2HasAFadeBehindTheControls() {
+        toStep2(FakeBackend())
+        compose.onAllNodesWithTag("bottom-fade").assertCountEquals(1)
     }
 
     // ---- Create step button (owner pick C): round arrow with a step ring ----

@@ -350,13 +350,9 @@ fun StepScaffold(
             Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp, modifier = Modifier.padding(start = SidePad, end = SidePad, top = 3.dp, bottom = 12.dp))
             CrumbStrip(crumbs)
             val scroll = rememberScrollState()
-            // The body's top 12 dp fades out (alpha mask, so no colour needs to match the glow) once it has scrolled; nothing is hard-cut under the header.
+            // The body's top 16 dp fades out (alpha mask, so no colour needs to match the glow) once it has scrolled; nothing is hard-cut under the header.
             Column(
-                Modifier.weight(1f).fillMaxWidth().graphicsLayer { compositingStrategy = if (scroll.value > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
-                    .drawWithContent {
-                        drawContent()
-                        if (scroll.value > 0) drawRect(Brush.verticalGradient(0f to Color.Transparent, (12.dp.toPx() / size.height).coerceAtMost(1f) to Color.Black), blendMode = BlendMode.DstIn)
-                    }
+                Modifier.weight(1f).fillMaxWidth().topFadeEdge(16.dp) { scroll.value > 0 }
                     .verticalScroll(scroll),
             ) {
                 content()

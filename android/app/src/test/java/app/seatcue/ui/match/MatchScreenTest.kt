@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -61,6 +62,16 @@ class MatchScreenTest {
         SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
             MatchContent(7, s, art, now, onSelect = {}, onBook = { booked += it }, onKeepWatching = { kept++ }, onBack = { back++ }, onRetry = { retried++ })
         }
+    }
+
+    @Test fun matchMapFullyAboveButtonsAtEnd() {
+        show()
+        repeat(4) { compose.onNodeWithTag("match-scroll").performTouchInput { swipeUp() } }
+        compose.waitForIdle()
+        val mapBottom = compose.onNodeWithTag("seat-map").getUnclippedBoundsInRoot().bottom
+        val buttonTop = compose.onNodeWithText("Keep watching other shows").getUnclippedBoundsInRoot().top
+        assertTrue("map bottom $mapBottom must clear the first button top $buttonTop", mapBottom <= buttonTop)
+        compose.onAllNodesWithTag("bottom-fade").assertCountEquals(1)
     }
 
     @Test fun bookOpensTheBookingLink() {

@@ -309,6 +309,24 @@ class HomeScreenTest {
         assertTrue("tile bottom $lastTileBottom must clear pill top $pillTop", lastTileBottom <= pillTop)
     }
 
+    @Test fun homeLastTileTitleScrollsClearOfPill() {
+        show(loaded(*(1L..7L).map { alertView(it) }.toTypedArray()))
+        revealStrip()
+        val pillTop = rule.onNodeWithTag("create-pill").getUnclippedBoundsInRoot().top
+        val titleBottom = rule.onNodeWithTag("tile-title-6", useUnmergedTree = true).getUnclippedBoundsInRoot().bottom
+        assertTrue("last tile title bottom $titleBottom must clear the pill top $pillTop", titleBottom <= pillTop)
+    }
+
+    @Test fun fadeBehindThePillOnlyWhilePillShown() {
+        show(loaded(alertView(1)))
+        rule.onAllNodesWithTag("bottom-fade").assertCountEquals(1)
+    }
+
+    @Test fun noFadeWhenPillHidden() {
+        show(loaded(alertView(1, endedAt = NOW), alertView(2, endedAt = NOW)))
+        rule.onAllNodesWithTag("bottom-fade").assertCountEquals(0)
+    }
+
     /** The header at a 360 dp phone with large system text and a very long city name: nothing hard-clipped, the chip bounded, the target 48 dp. */
     @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
     fun headerHoldsAtLargeTextWithALongCityName() {

@@ -521,6 +521,7 @@ Typography: titles Manrope (700-800, slight negative letter spacing) in Borealis
 - **No button may sit on top of a movie tile's title or artwork** (anywhere, including the Appearance preview). Actions go in their own row below the tile.
 - Poster art: whole portraits on Home (2:3); banner (2:1) cropped on Match and Alert details hero; Create's movie grid keeps portrait tiles.
 - Large text and font scale must not clip: wrap titles, ellipsize chips, let the ticket's right side wrap.
+- **Scrolling content fades, it is never hard-cut or covered**: a scroll area under a pinned header fades out over its top 16 dp once scrolled (`topFadeEdge`), and a floating control (Create's hint and Next, Home's Create pill) or pinned buttons sit on a fade from clear to the screen background (`BottomFade`, drawn in the theme's own `bg`, takes no touches), with enough end padding that the last item scrolls clear.
 
 ### 6.4 Appearance settings
 

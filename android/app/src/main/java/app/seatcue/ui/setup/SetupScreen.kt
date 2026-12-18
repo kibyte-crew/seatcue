@@ -19,6 +19,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import app.seatcue.ui.kit.topFadeEdge
+import app.seatcue.ui.kit.BottomFade
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -155,22 +160,27 @@ fun SetupContent(
                 "Once per phone. Skipping any of these can miss an alert.", color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp,
                 modifier = Modifier.padding(start = SidePad, end = SidePad, top = 3.dp, bottom = 12.dp),
             )
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                items.forEach { item ->
-                    val isCity = item.id == "city"
-                    val value = setupValue(item, city)
-                    // A row with something to do splits in two targets: the value acts in one tap, the label explains. The brand tip has nothing
-                    // to launch, so its value shows the tip.
-                    val acts = !isCity && value.amber
-                    ValueRow(
-                        rowLabel(item), value.text, if (value.amber) t.warning else t.accent,
-                        onClick = { if (isCity) { onLoadCities(); picking = true } else explaining = item },
-                        modifier = Modifier.testTag("setup-${item.id}"),
-                        onValueClick = if (acts) { { if (item.ok || item.fixIntent == null) explaining = item else onFix(item) } } else null,
-                        valueAction = if (item.id == "brand") "Show ${rowLabel(item)} tip" else "Fix ${rowLabel(item).substringBefore(':').lowercase()} setting",
-                        bodyAction = "Why this matters", tag = "setup-${item.id}",
-                    )
+            val scroll = rememberScrollState()
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.fillMaxSize().topFadeEdge(16.dp) { scroll.value > 0 }.verticalScroll(scroll)) {
+                    items.forEach { item ->
+                        val isCity = item.id == "city"
+                        val value = setupValue(item, city)
+                        // A row with something to do splits in two targets: the value acts in one tap, the label explains. The brand tip has nothing
+                        // to launch, so its value shows the tip.
+                        val acts = !isCity && value.amber
+                        ValueRow(
+                            rowLabel(item), value.text, if (value.amber) t.warning else t.accent,
+                            onClick = { if (isCity) { onLoadCities(); picking = true } else explaining = item },
+                            modifier = Modifier.testTag("setup-${item.id}"),
+                            onValueClick = if (acts) { { if (item.ok || item.fixIntent == null) explaining = item else onFix(item) } } else null,
+                            valueAction = if (item.id == "brand") "Show ${rowLabel(item)} tip" else "Fix ${rowLabel(item).substringBefore(':').lowercase()} setting",
+                            bodyAction = "Why this matters", tag = "setup-${item.id}",
+                        )
+                    }
+                    Spacer(Modifier.height(24.dp))
                 }
+                BottomFade(24.dp, Modifier.align(Alignment.BottomCenter))
             }
             Box(Modifier.navigationBarsPadding().padding(start = SidePad, end = SidePad, bottom = SidePad, top = 8.dp).testTag("setup-done")) {
                 PrimaryCta("Done", true, onDone)

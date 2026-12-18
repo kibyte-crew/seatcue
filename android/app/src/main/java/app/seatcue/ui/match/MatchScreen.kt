@@ -58,10 +58,12 @@ import app.seatcue.ui.components.ShowTicket
 import app.seatcue.ui.components.THEATRE_ZONE
 import app.seatcue.ui.components.msUntilNextMinute
 import app.seatcue.ui.components.ticketFormat
+import app.seatcue.ui.kit.BottomFade
 import app.seatcue.ui.kit.MockGlow
 import app.seatcue.ui.kit.PrimaryCta
 import app.seatcue.ui.kit.SecondaryCta
 import app.seatcue.ui.kit.SidePad
+import app.seatcue.ui.kit.topFadeEdge
 import app.seatcue.ui.motion.SkeletonCard
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
@@ -135,24 +137,29 @@ fun MatchContent(
                     modifier = Modifier.padding(start = 9.2.dp, top = 6.dp).testTag("back").clickable(role = Role.Button, onClick = onBack).padding(horizontal = 12.dp, vertical = 12.dp),
                 )
                 val show = state.show
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("match-scroll")) {
-                    Hero(state.title, poster)
-                    if (show != null) ShowTicket(
-                        show.startsAt.atZone(THEATRE_ZONE).toInstant(), show.venueName, show.screen, show.ticketFormat(), { Instant.ofEpochMilli(now) },
-                        Modifier.padding(horizontal = SidePad),
-                    ) else Text(
-                        "No open seats to show", Modifier.padding(horizontal = SidePad).testTag("match-details"), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp,
-                    )
-                    if (state.shows.size > 1) Box(Modifier.padding(start = SidePad, top = 9.dp, end = SidePad)) { Switcher(state.shows, show, onSelect) }
-                    if (show != null) Freshness(state.line, now, onRetry)
-                    when {
-                        // Read-only and without marks: only free, booked and matched seats show.
-                        state.layout != null -> SeatMap(state.layout, emptySet(), state.matched, reveal = false, legend = false, modifier = Modifier.padding(top = 3.dp).testTag("seat-map"))
-                        // No layout after a failed re-check: the seats we know about, as chips, rather than an empty space.
-                        state.line.failed && state.seatIds.isNotEmpty() -> SeatChips(state.seatIds)
-                        show != null && state.line.head.startsWith("Re-checking") -> SkeletonCard(Modifier.padding(horizontal = SidePad).testTag("map-skeleton"))
+                val scroll = rememberScrollState()
+                // The scroll sits between the back link and the buttons: its top and bottom edges fade instead of cutting the hero or the seat map.
+                Box(Modifier.weight(1f)) {
+                    Column(Modifier.fillMaxSize().topFadeEdge(16.dp) { scroll.value > 0 }.verticalScroll(scroll).testTag("match-scroll")) {
+                        Hero(state.title, poster)
+                        if (show != null) ShowTicket(
+                            show.startsAt.atZone(THEATRE_ZONE).toInstant(), show.venueName, show.screen, show.ticketFormat(), { Instant.ofEpochMilli(now) },
+                            Modifier.padding(horizontal = SidePad),
+                        ) else Text(
+                            "No open seats to show", Modifier.padding(horizontal = SidePad).testTag("match-details"), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp,
+                        )
+                        if (state.shows.size > 1) Box(Modifier.padding(start = SidePad, top = 9.dp, end = SidePad)) { Switcher(state.shows, show, onSelect) }
+                        if (show != null) Freshness(state.line, now, onRetry)
+                        when {
+                            // Read-only and without marks: only free, booked and matched seats show.
+                            state.layout != null -> SeatMap(state.layout, emptySet(), state.matched, reveal = false, legend = false, modifier = Modifier.padding(top = 3.dp).testTag("seat-map"))
+                            // No layout after a failed re-check: the seats we know about, as chips, rather than an empty space.
+                            state.line.failed && state.seatIds.isNotEmpty() -> SeatChips(state.seatIds)
+                            show != null && state.line.head.startsWith("Re-checking") -> SkeletonCard(Modifier.padding(horizontal = SidePad).testTag("map-skeleton"))
+                        }
+                        Spacer(Modifier.height(24.dp))
                     }
-                    Spacer(Modifier.height(12.dp))
+                    BottomFade(24.dp, Modifier.align(Alignment.BottomCenter))
                 }
                 Column(Modifier.padding(start = SidePad, end = SidePad, top = 6.dp, bottom = 21.dp).navigationBarsPadding()) {
                     SecondaryCta("Keep watching other shows", onKeepWatching)

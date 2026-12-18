@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import app.seatcue.ui.kit.topFadeEdge
+import app.seatcue.ui.kit.BottomFade
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -104,17 +106,21 @@ fun AlertDetailsContent(
                 return@Column
             }
             val kind = alert.detailsKind()
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("alert-scroll")) {
-                Hero(alert.spec.movieTitle, art)
-                Pill(alert)
-                Spacer(Modifier.height(10.dp))
-                if (kind == DetailsKind.FAILING || kind == DetailsKind.STOPPED) {
-                    AmberCard(failingText(alert, now, state.settingIssues), fix = kind == DetailsKind.FAILING && state.settingIssues.isNotEmpty(), onFix)
+            val scroll = rememberScrollState()
+            Box(Modifier.weight(1f)) {
+                Column(Modifier.fillMaxSize().topFadeEdge(16.dp) { scroll.value > 0 }.verticalScroll(scroll).testTag("alert-scroll")) {
+                    Hero(alert.spec.movieTitle, art)
+                    Pill(alert)
                     Spacer(Modifier.height(10.dp))
+                    if (kind == DetailsKind.FAILING || kind == DetailsKind.STOPPED) {
+                        AmberCard(failingText(alert, now, state.settingIssues), fix = kind == DetailsKind.FAILING && state.settingIssues.isNotEmpty(), onFix)
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    Summary(alert, state, now, muted = kind == DetailsKind.ENDED)
+                    Body(alert, kind, state, now)
+                    Spacer(Modifier.height(24.dp))
                 }
-                Summary(alert, state, now, muted = kind == DetailsKind.ENDED)
-                Body(alert, kind, state, now)
-                Spacer(Modifier.height(16.dp))
+                BottomFade(24.dp, Modifier.align(Alignment.BottomCenter))
             }
             Actions(alert, kind, onSetPaused, onDelete, onWatchAgain)
         }
