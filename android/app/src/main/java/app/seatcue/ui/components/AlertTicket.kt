@@ -15,22 +15,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.semantics.getTextLayoutResult
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
-import androidx.compose.ui.semantics.getTextLayoutResult
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -212,7 +212,7 @@ private fun FittedDateLine(text: String, color: Color, family: FontFamily) {
     ) { _, c ->
         val fitted = (22 downTo 15).firstNotNullOfOrNull { sz -> measure(text, sz, c.maxWidth, 1).takeIf { !it.didOverflowWidth } }
         val r = fitted ?: if ("–" in text) measure(text.replace("–", "–\n"), 15, c.maxWidth, 2) else measure(text, 15, c.maxWidth, 1)
-        laidOut[0] = r
-        layout(r.size.width, r.size.height) {}
+        // Assigned on placement only: intrinsic queries run this block too, with other widths, and must not leave their layout behind.
+        layout(r.size.width, r.size.height) { laidOut[0] = r }
     }
 }

@@ -190,8 +190,33 @@ class AlertTicketTest {
         assertTrue(first.layoutInput.style.fontSize.value in 15f..22f)
     }
 
+    @Test fun dateStaysTheRealSlotSizeWhenTheRightColumnRemeasures() {
+        var names by mutableStateOf(mapOf("V1" to "ALLU Cinemas: Kokapet", "V2" to "PVR Nexus Mall"))
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.5f)) {
+                SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                    AlertTicket(ticketSpec(dates = listOf("20271219", "20271220")), names, Modifier.width(360.dp), today = LocalDate.of(2026, 12, 18))
+                }
+            }
+        }
+        fun drawn(): Pair<TextLayoutResult, Float> {
+            val node = compose.onNodeWithTag("ticket-dates", useUnmergedTree = true).fetchSemanticsNode()
+            val out = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action!!(out)
+            return out[0] to node.boundsInRoot.width
+        }
+        val (before, w0) = drawn()
+        names = mapOf("V1" to "A much longer cinema name than before: Kokapet Annexe", "V2" to "PVR")
+        compose.waitForIdle()
+        val (after, w1) = drawn()
+        assertEquals(before.layoutInput.style.fontSize, after.layoutInput.style.fontSize)
+        assertEquals("the drawn layout is the one measured for the real slot", w1, after.size.width.toFloat(), 0.5f)
+        assertEquals(w0, w1, 0.5f)
+    }
+
     @Test fun dateRangeAtFontScale2IsOneLineOrBreaksAfterTheDash() {
         val l = datesLayout(2f)
+        assertTrue("shrunk below 22 sp in the narrow stub", l.layoutInput.style.fontSize.value < 22f)
         if (l.lineCount != 1) {
             assertEquals(2, l.lineCount)
             assertEquals("–", l.layoutInput.text.text.substring(l.getLineStart(0), l.getLineEnd(0)).trimEnd().takeLast(1))
