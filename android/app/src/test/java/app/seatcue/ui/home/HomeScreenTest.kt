@@ -131,6 +131,42 @@ class HomeScreenTest {
         }
     }
 
+    private fun assertCrumbsInsideCard(expected: Int) {
+        val card = bounds("hero-1")
+        val crumbs = rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true)
+        crumbs.assertCountEquals(expected)
+        for (i in 0 until expected) {
+            val b = crumbs[i].getUnclippedBoundsInRoot()
+            assertTrue("crumb $i right ${b.right} within card right ${card.right} - 16dp", b.right <= card.right - 16.dp)
+            assertTrue("crumb $i bottom ${b.bottom} within card bottom ${card.bottom} - 16dp", b.bottom <= card.bottom - 16.dp)
+        }
+    }
+
+    @Test fun spotlightManyCrumbsWrapInsideCard() {
+        val seats = (1..8).map { "G$it" }
+        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = seats)))
+        assertCrumbsInsideCard(6)
+        rule.onNodeWithText("+3", useUnmergedTree = true).assertExists()
+        rule.onNodeWithContentDescription("and 3 more seats", useUnmergedTree = true).assertExists()
+        val art = bounds("hero-art-1")
+        assertEquals("poster keeps 2:3", 2f / 3f, art.width / art.height, 0.03f)
+    }
+
+    @Test fun spotlightCrumbsWrapInsideCardAtLargeText() {
+        state = loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = listOf("G10", "G11", "G12", "G13")))
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                    HomeContent(
+                        state, posters = emptyMap(), now = NOW, city = HYD, cities = { cityList }, onOpen = {}, onCreate = {}, onSetPaused = { _, _ -> },
+                        onDelete = {}, onUndoDelete = {}, onOpenSetup = {}, onOpenSettings = {}, onLoadCities = {}, onPickCity = {}, onOpenDetails = {},
+                    )
+                }
+            }
+        }
+        assertCrumbsInsideCard(4)
+    }
+
     @Test fun deleteShowsThemedUndoBar() {
         var inverse = androidx.compose.ui.graphics.Color.Unspecified
         state = loaded(alertView(1, AlertStatus.FAILING), alertView(2))

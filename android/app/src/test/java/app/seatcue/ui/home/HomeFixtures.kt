@@ -18,9 +18,10 @@ internal fun show(startsAt: LocalDateTime) =
 internal fun alertView(
     id: Long, status: AlertStatus = AlertStatus.WATCHING_SEATS, title: String = "Film $id", paused: Boolean = false, endedAt: Long? = null,
     matchAt: Long? = null, nextShow: LocalDateTime? = null, lastCheckedAt: Long? = NOW - 40_000, lastOkAt: Long? = null,
+    matchSeats: List<String> = listOf("G10", "G11"),
 ): AlertView {
     val shows = buildList {
-        if (matchAt != null) add(WatchedShowState(show(LocalDateTime.of(2099, 1, 1, 18, 0)), listOf("G10", "G11"), lastMatchAt = matchAt))
+        if (matchAt != null) add(WatchedShowState(show(LocalDateTime.of(2099, 1, 1, 18, 0)), matchSeats, lastMatchAt = matchAt))
         if (nextShow != null) add(WatchedShowState(show(nextShow)))
     }
     val state = AlertWatchState(

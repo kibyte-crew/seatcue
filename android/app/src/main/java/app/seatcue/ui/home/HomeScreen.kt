@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.aspectRatio
@@ -489,6 +491,7 @@ private fun AlertTile(
 }
 
 /** The spotlight: a card with the 2:3 poster on the left (a third of the width) and, bottom-aligned beside it, the pill, title, date line and venue line; seat crumbs under the details. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Hero(
     a: AlertView, posters: Map<String, PosterArt?>, now: Long, isNew: Boolean,
@@ -521,7 +524,14 @@ private fun Hero(
                     Text(whenLine, Modifier.padding(top = 3.dp), color = muted, fontSize = 12.7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (whereLine != null) Text(whereLine, color = muted, fontSize = 12.7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val seats = a.heroSeats()
-                    if (seats.isNotEmpty()) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) { seats.forEach { SeatCrumb(it) } }
+                    if (seats.isNotEmpty()) {
+                        // More than six: the first five and a "+N" crumb, so the column never grows without bound.
+                        val shown = if (seats.size > 6) seats.take(5) else seats
+                        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            shown.forEach { SeatCrumb(it) }
+                            if (shown.size < seats.size) (seats.size - shown.size).let { n -> SeatCrumb("+$n", "and $n more seats") }
+                        }
+                    }
                 }
             }
         }
@@ -529,11 +539,11 @@ private fun Hero(
 }
 
 @Composable
-private fun SeatCrumb(id: String) {
+private fun SeatCrumb(id: String, description: String? = null) {
     val t = LocalSeatCueTokens.current
     val color = Contrast.ensure(t.accent, t.bg)
     Text(
-        id, Modifier.testTag("seat-crumb").border(2.dp, color, RoundedCornerShape(topStart = 6.7.dp, topEnd = 6.7.dp, bottomStart = 2.7.dp, bottomEnd = 2.7.dp))
+        id, Modifier.testTag("seat-crumb").then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier).border(2.dp, color, RoundedCornerShape(topStart = 6.7.dp, topEnd = 6.7.dp, bottomStart = 2.7.dp, bottomEnd = 2.7.dp))
             .padding(horizontal = 6.7.dp, vertical = 2.7.dp),
         color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
     )
