@@ -1,6 +1,8 @@
 package app.seatcue.ui.settings
 
+import android.os.Build
 import androidx.annotation.DrawableRes
+import androidx.compose.material3.ColorScheme
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,6 +80,7 @@ import app.seatcue.ui.motion.Haptics
 import app.seatcue.ui.motion.MOTION_PARKED
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.Palettes
+import app.seatcue.ui.theme.wallpaperScheme
 import kotlinx.coroutines.launch
 
 /** Stateful wrapper: reads and writes [app.seatcue.data.Prefs.appearance], and keeps the launcher icon in step with the theme. */
@@ -268,18 +271,28 @@ private fun GlassIntensity(a: Appearance, onChange: (Appearance) -> Unit) {
     }
 }
 
+/**
+ * The colours around palette [index]'s round swatch: the palette's own colours (Frost: its three backdrop pastels). Material You's first
+ * palette is the [wallpaper]'s colours, when there are any.
+ */
+internal fun paletteSwatchStops(theme: ThemeId, dark: Boolean, index: Int, wallpaper: ColorScheme?): List<Color> {
+    val tokens = Palettes.tokens(theme, dark, index, null, wallpaper)
+    return if (theme == ThemeId.FROST) tokens.glow.take(3).map { it.color.compositeOver(tokens.bg) } else tokens.primaryStops
+}
+
 /** Five curated palettes of the current theme plus a custom colour: the picked colour is the seed, the app derives the rest. */
 @Composable
 private fun PaletteRow(a: Appearance, systemDark: Boolean, onChange: (Appearance) -> Unit) {
     val t = LocalSeatCueTokens.current
     val dark = when (a.mode) { Mode.DARK -> true; Mode.LIGHT -> false; Mode.SYSTEM -> systemDark }
+    val context = LocalContext.current
+    // Material You's palette 1 is the wallpaper's colours, so its swatch is drawn from the same scheme the theme uses.
+    val wallpaper = if (a.theme == ThemeId.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) wallpaperScheme(context, dark) else null
     var picking by remember { mutableStateOf(a.customSeed != null) }
     Column(Modifier.fillMaxWidth().padding(horizontal = GroupSide, vertical = 5.8.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 5.8.dp), horizontalArrangement = Arrangement.spacedBy(11.5.dp), verticalAlignment = Alignment.CenterVertically) {
             for (i in 0..4) {
-                val tokens = Palettes.tokens(a.theme, dark, i, null, null)
-                // Round "conic" swatch: the palette's own colours around the circle (Frost: its three backdrop pastels).
-                val stops = if (a.theme == ThemeId.FROST) tokens.glow.take(3).map { it.color.compositeOver(tokens.bg) } else tokens.primaryStops
+                val stops = paletteSwatchStops(a.theme, dark, i, wallpaper)
                 Swatch(Brush.sweepGradient(stops + stops.first()), a.customSeed == null && a.paletteIndex == i, "Palette ${i + 1}", Modifier.testTag("palette-$i")) {
                     onChange(a.copy(paletteIndex = i, customSeed = null))
                 }

@@ -86,7 +86,7 @@ fun SeatCueTheme(appearance: Appearance, content: @Composable () -> Unit) {
 }
 
 @RequiresApi(Build.VERSION_CODES.S)
-private fun wallpaperScheme(context: android.content.Context, dark: Boolean) =
+internal fun wallpaperScheme(context: android.content.Context, dark: Boolean) =
     if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
 
 private fun SeatCueTokens.toColorScheme(): ColorScheme {
