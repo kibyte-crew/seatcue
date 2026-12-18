@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -21,6 +20,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,10 +33,13 @@ import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 
+private const val TITLE = "Discard this alert?"
+
 /**
  * "Discard this alert?": asked when the user leaves the first step with something chosen. A real dialog window (focus stays in it, TalkBack and the
  * keyboard cannot reach the screen behind, Back keeps editing), drawn in the theme (card surface, 24 dp corners, a hairline, "Discard" in the failure
- * colour) rather than as the stock dialog. The dim is not a control: a tap on it keeps editing, but it has no name or role of its own.
+ * colour) rather than as the stock dialog. The dim is the dialog window's own (this draws no scrim, or the two would stack); it is not a control: a tap on
+ * it keeps editing, but it has no name or role of its own.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -43,17 +48,17 @@ internal fun DiscardDialog(onKeepEditing: () -> Unit, onDiscard: () -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Dialog(onDismissRequest = onKeepEditing, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
         Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).testTag("discard-dialog")
+            Modifier.fillMaxSize().testTag("discard-dialog")
                 .pointerInput(Unit) { detectTapGestures { onKeepEditing() } }
                 .padding(horizontal = SidePad + 4.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
-                Modifier.background(t.bg, shape).background(t.card, shape).border(1.dp, t.hairline, shape)
+                Modifier.testTag("discard-card").semantics { paneTitle = TITLE }.background(t.bg, shape).background(t.card, shape).border(1.dp, t.hairline, shape)
                     .pointerInput(Unit) { detectTapGestures { } }   // a tap on the card is not a tap on the dim
                     .padding(start = 20.dp, end = 12.dp, top = 22.dp, bottom = 10.dp),
             ) {
-                Text("Discard this alert?", color = t.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Text(TITLE, Modifier.semantics { heading() }, color = t.text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Your movie, theatres and dates will be lost.", Modifier.padding(top = 8.dp, bottom = 12.dp, end = 8.dp), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.sp)
                 // side by side when they fit, the second under the first when they don't (large text)
                 FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End), verticalArrangement = Arrangement.Center) {
