@@ -65,6 +65,34 @@ class HomeViewModelTest {
         assertEquals("1 alert · all healthy", build(alertView(1)).subtitle)
     }
 
+    @Test fun allEndedSaysNoneWatching() {
+        val s = build(*(1L..5L).map { alertView(it, endedAt = NOW) }.toTypedArray())
+        assertEquals("5 alerts · none watching", s.subtitle)
+        assertNull(s.spotlight)
+        assertEquals("All your alerts have ended. Watch one again or create a new alert.", s.calm!!.body)
+        assertEquals("Ended", s.gridLabel)
+        assertEquals(listOf(5L, 4L, 3L, 2L, 1L), s.others.map { it.id })
+    }
+
+    @Test fun pausedAndEndedBody() {
+        val s = build(alertView(1, paused = true), alertView(2, endedAt = NOW))
+        assertEquals("2 alerts · none watching", s.subtitle)
+        assertEquals("Your alerts are paused or have ended. Resume one or create a new alert.", s.calm!!.body)
+        assertEquals("Your alerts", s.gridLabel)
+    }
+
+    @Test fun oneActiveStillHealthy() {
+        val s = build(alertView(1, endedAt = NOW), alertView(2), alertView(3, endedAt = NOW))
+        assertEquals("3 alerts · all healthy", s.subtitle)
+        assertEquals(2L, s.spotlight!!.id)
+        assertNull(s.calm); assertNull(s.gridLabel)
+    }
+
+    @Test fun noAlertsUnchanged() {
+        val s = build()
+        assertEquals("", s.subtitle); assertNull(s.calm); assertNull(s.gridLabel)
+    }
+
     @Test fun emptyHasNoSpotlight() {
         val s = build()
         assertNull(s.spotlight); assertTrue(s.others.isEmpty()); assertFalse(s.loading)

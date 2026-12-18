@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -61,13 +62,16 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,6 +80,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.seatcue.R
 import app.seatcue.appGraph
 import coil3.compose.AsyncImage
 import app.seatcue.core.bms.City
@@ -184,8 +189,9 @@ fun HomeContent(
                 }
                 empty -> EmptyState()
                 else -> {
-                    val hero = state.spotlight!!
-                    Hero(hero, posters, now, isNew(hero), open, onSetPaused, deleteWithUndo)
+                    state.spotlight?.let { Hero(it, posters, now, isNew(it), open, onSetPaused, deleteWithUndo) }
+                    state.calm?.let { CalmCard(it.body, onCreate) }
+                    state.gridLabel?.let { SectionLabel(it) }
                     if (state.others.isNotEmpty()) Column(
                         Modifier.fillMaxWidth().padding(horizontal = CardMargin).testTag("grid"), verticalArrangement = Arrangement.spacedBy(StripGap),
                     ) {
@@ -203,7 +209,7 @@ fun HomeContent(
             Spacer(Modifier.navigationBarsPadding().height(CreatePillHeight + 21.3.dp + 16.dp))
         }
         SnackbarHost(snackbars, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = CreatePillHeight + 21.3.dp + 8.dp))
-        if (!state.loading) CreatePill(onCreate, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 21.3.dp))
+        if (!state.loading && state.calm == null) CreatePill(onCreate, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 21.3.dp))
         CitySheetHost(picking, city, cities, onLoadCities, onPickCity)
     }
 }
@@ -328,6 +334,38 @@ private fun RiskPill(issues: List<String>, onOpenSetup: () -> Unit) {
             }
         }
     }
+}
+
+/** Shown instead of the spotlight when every alert is paused or ended: says so, and offers Create. */
+@Composable
+private fun CalmCard(body: String, onCreate: () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    val shape = RoundedCornerShape(32.dp)
+    val muted = Contrast.ensure(t.text.copy(alpha = 0.72f).compositeOver(t.bg), t.bg)
+    Column(
+        Modifier.padding(start = CardMargin, end = CardMargin, bottom = 16.dp).fillMaxWidth().testTag("calm-card")
+            .clip(shape).background(t.card.compositeOver(t.bg)).border(1.dp, t.hairline, shape).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(painterResource(R.drawable.ic_eye_off), null, Modifier.size(32.dp), tint = muted)
+        Text("Nothing is being watched", Modifier.padding(top = 10.dp), color = t.text, fontFamily = t.titleFamily, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(body, Modifier.padding(top = 6.dp), color = muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+        Box(
+            Modifier.padding(top = 14.dp).heightIn(min = 48.dp).clip(CircleShape).background(t.primaryBrush)
+                .clickable(role = Role.Button, onClick = onCreate).padding(horizontal = 26.7.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text("+ Create alert", color = chipTextColor(t, true), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+    }
+}
+
+/** The small heading above the grid ("Ended", "Your alerts"). */
+@Composable
+private fun SectionLabel(text: String) {
+    val t = LocalSeatCueTokens.current
+    Text(
+        text, Modifier.padding(start = SidePad, end = SidePad, bottom = 8.dp).semantics { heading() }, color = Contrast.ensure(t.muted, t.bg),
+        fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
+    )
 }
 
 @Composable

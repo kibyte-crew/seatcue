@@ -312,10 +312,11 @@ Navigation: a plain horizontal slide (forward: new screen in from the right; bac
 
 ### 5.1 Home ("My Alerts")
 
-- **Header**: "My Alerts" (left, wraps at large text), a settings gear and the city chip ("Hyderabad ▾", plain muted text, opens the city picker). Subtitle: "3 alerts · all healthy", or the problems joined by " · " ("1 failing", "1 stopped", "2 issues", the issue part in amber).
+- **Header**: "My Alerts" (left, wraps at large text), a settings gear and the city chip ("Hyderabad ▾", plain muted text, opens the city picker). Subtitle: "3 alerts · all healthy", or the problems joined by " · " ("1 failing", "1 stopped", "2 issues", the issue part in amber). When every alert is paused or ended: "5 alerts · none watching".
 - **Setup risk pill**: when setup items that matter are failing, a black capsule centred under the header with an amber dot, a short reason ("Battery restricted", "Notifications off", or "2 setup issues") and an amber "Fix →". The whole pill opens Setup.
 - **Featured alert** (spotlight): a card with the whole portrait poster (2:3) on the left, about a third of the card's width, and details on the right bottom-aligned: status badge, title, a "Sat 13 Dec · 7:30 PM · ALLU Kokapet · Dolby" line (date and time on one line, venue and format on the next; a status detail has no separator and stays one line), then seat crumbs (the seats that opened, else the seats waited for; a marked area is one crumb, "any 2 of 14 marked"). A matched alert's badge reads "MATCH FOUND · 2m ago".
-  - Spotlight choice: the newest match; else a failing or stopped alert; else the alert whose next show is soonest; else the newest alert. Paused and ended alerts are never urgent.
+  - Spotlight choice: the newest match; else a failing or stopped alert; else the alert whose next show is soonest; else the newest active alert. Paused and ended alerts are never featured.
+  - **Nothing watched**: when alerts exist but all are paused or ended there is no spotlight. A calm card (eye-off icon, "Nothing is being watched", a line saying the alerts have ended or are paused or ended, and its own "+ Create alert" button) takes its place, the bottom "+ Create alert" pill is hidden, and a small label ("Ended" if all ended, else "Your alerts") sits above the grid, which then lists every alert newest first.
 - **Other alerts**: a 3-column grid of 2:3 poster tiles (14 dp corners), status badge on the poster's top-left, title below (up to 2 lines), newest first. Nothing sits on a tile's artwork except its badge.
 - **Poster fallbacks**: a movie without a portrait uses its banner cropped to 2:3; no art at all uses a generated gradient card (three-stop 165-degree gradients chosen by event code) so tiles never stay blank.
 - **Status badges**: WATCHING, WAITING (WAITING FOR SHOWS in the featured card), MATCH FOUND, PAUSED, FAILING, STOPPED, ENDED.
@@ -467,6 +468,7 @@ These strings are part of the product and are asserted by tests; change them del
 | Review format alert | Notification |
 | Match actions | Book on BookMyShow / Keep watching other shows |
 | Home empty title | Create your first alert |
+| Home nothing watched | Nothing is being watched; All your alerts have ended. Watch one again or create a new alert. / Your alerts are paused or have ended. Resume one or create a new alert.; subtitle "5 alerts · none watching" |
 | Home delete | Alert deleted (Undo) |
 | Ongoing notification | Watching 3 alerts · 1 failing · 1 stopped |
 | Follow-up | 4 more seats opened · middle rows H, J |

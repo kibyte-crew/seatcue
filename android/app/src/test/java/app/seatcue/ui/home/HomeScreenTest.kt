@@ -95,6 +95,15 @@ class HomeScreenTest {
 
     private fun loaded(vararg alerts: app.seatcue.data.AlertView, atRisk: Boolean = false) = buildHomeState(alerts.toList(), atRisk, NOW)
 
+    @Test fun calmCardReplacesSpotlightAndPill() {
+        show(loaded(alertView(1, endedAt = NOW), alertView(2, endedAt = NOW)))
+        rule.onNodeWithText("Nothing is being watched").assertExists()
+        rule.onNodeWithText("Ended").assertExists()
+        rule.onAllNodesWithTag("create-pill").assertCountEquals(0)
+        rule.onNodeWithText("Create alert", substring = true).performClick()
+        assertEquals(1, createTaps)
+    }
+
     /** Home has no city-specific listings of its own (those are on Create, which reads the stored city when it opens): the chip is what shows the city. */
     @Test fun homeListingsFollowCityChangedElsewhere() {
         var city by mutableStateOf(HYD)

@@ -49,9 +49,16 @@ data class HomeState(
     val loading: Boolean = false, val total: Int = 0, val failing: Int = 0, val stopped: Int = 0,
     /** One short label per failing critical setup item, most important first; empty when setup is fine. */
     val riskIssues: List<String> = emptyList(),
+    /** Set when alerts exist but none is being watched (all paused or ended): Home shows a calm card instead of a spotlight. */
+    val calm: CalmState? = null,
+    /** The small label above the grid when there is no spotlight ("Ended", "Your alerts"); null otherwise. */
+    val gridLabel: String? = null,
 ) {
     companion object { val Loading = HomeState(null, emptyList(), "", false, loading = true) }
 }
+
+/** The calm card's body line. */
+data class CalmState(val body: String)
 
 private val IST = ZoneId.of("Asia/Kolkata")
 
@@ -71,15 +78,15 @@ private fun AlertView.nextShow(now: Long): LocalDateTime? {
 }
 
 /**
- * Spotlight: the newest match; else a failing or stopped alert; else the alert whose next show is soonest; else the newest alert.
- * Ended and paused alerts are never "urgent" (they only win the last rule). The rest follow newest first.
+ * Spotlight: the newest match; else a failing or stopped alert; else the alert whose next show is soonest; else the newest active alert.
+ * Ended and paused alerts are never featured: with none active there is no spotlight, the state is [HomeState.calm] and every alert is in the grid. The rest follow newest first.
  */
 fun buildHomeState(alerts: List<AlertView>, atRisk: Boolean, now: Long, riskIssues: List<String> = emptyList()): HomeState {
     val active = alerts.filter { it.effectiveStatus().let { s -> s != AlertStatus.ENDED && s != AlertStatus.PAUSED } }
     val spotlight = active.filter { it.effectiveStatus() == AlertStatus.MATCH_FOUND }.maxWithOrNull(compareBy({ it.matchedAt() }, { it.id }))
         ?: active.filter { it.effectiveStatus().let { s -> s == AlertStatus.FAILING || s == AlertStatus.STOPPED } }.maxByOrNull { it.id }
         ?: active.mapNotNull { a -> a.nextShow(now)?.let { a to it } }.minByOrNull { it.second }?.first
-        ?: alerts.maxByOrNull { it.id }
+        ?: active.maxByOrNull { it.id }
     val failing = alerts.count { it.effectiveStatus() == AlertStatus.FAILING }
     val stopped = alerts.count { it.effectiveStatus() == AlertStatus.STOPPED }
     val noun = if (alerts.size == 1) "alert" else "alerts"
@@ -88,8 +95,22 @@ fun buildHomeState(alerts: List<AlertView>, atRisk: Boolean, now: Long, riskIssu
         failing.takeIf { it > 0 }?.let { "$it failing" }, stopped.takeIf { it > 0 }?.let { "$it stopped" },
         issues.takeIf { it > 0 }?.let { "$it ${if (it == 1) "issue" else "issues"}" },
     )
-    val subtitle = if (alerts.isEmpty()) "" else "${alerts.size} $noun · " + if (problems.isEmpty()) "all healthy" else problems.joinToString(" · ")
-    return HomeState(spotlight, alerts.filter { it !== spotlight }.sortedByDescending { it.id }, subtitle, atRisk, total = alerts.size, failing = failing, stopped = stopped, riskIssues = riskIssues)
+    val calm = alerts.isNotEmpty() && active.isEmpty()
+    val allEnded = alerts.all { it.effectiveStatus() == AlertStatus.ENDED }
+    val status = when {
+        calm -> listOf("none watching") + problems
+        problems.isEmpty() -> listOf("all healthy")
+        else -> problems
+    }
+    val subtitle = if (alerts.isEmpty()) "" else "${alerts.size} $noun · " + status.joinToString(" · ")
+    return HomeState(
+        spotlight, alerts.filter { it !== spotlight }.sortedByDescending { it.id }, subtitle, atRisk, total = alerts.size, failing = failing, stopped = stopped, riskIssues = riskIssues,
+        calm = if (!calm) null else CalmState(
+            if (allEnded) "All your alerts have ended. Watch one again or create a new alert."
+            else "Your alerts are paused or have ended. Resume one or create a new alert.",
+        ),
+        gridLabel = if (!calm) null else if (allEnded) "Ended" else "Your alerts",
+    )
 }
 
 /** One short label per failing critical setup item, most important first ("Battery restricted", "Notifications off", ...). */
