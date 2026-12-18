@@ -10,6 +10,17 @@ import androidx.compose.ui.unit.dp
 import app.seatcue.data.ThemeId
 import app.seatcue.data.TitleFont
 import com.materialkolor.dynamicColorScheme
+import com.materialkolor.ktx.toHct
+
+/**
+ * True when [c] has so little colour that a scheme built from it is grey. Measured as HCT chroma < 12: Material's own tonal
+ * palettes use chroma 4 to 8 for the neutral and neutral-variant families (the greys of a scheme) and 36 or more for the
+ * accent families, and the primary of a scheme from a grey wallpaper (for example #9AA0A6) sits near 4, while the primary of any
+ * coloured wallpaper has chroma 20 or more. 12 splits the two with room on both sides. HCT, not HSV saturation, because
+ * saturation reads a dark or pale tint as colourful.
+ */
+internal fun isNearGrey(c: Color): Boolean =
+    c.toHct().chroma < 12.0
 
 /**
  * Colour tokens per theme. Palette 0 of Borealis and Frost is design spec 5.4.1 for every non-text token (backgrounds, cards,
@@ -18,6 +29,7 @@ import com.materialkolor.dynamicColorScheme
  * the card surface, for every palette and seed (the spec's Frost light muted, for one, is 4.27:1 and moves slightly).
  */
 object Palettes {
+
     private val Warning = Color(0xFFF5C38B)
     private val Failure = Color(0xFFFF9A9A)
 
@@ -136,15 +148,21 @@ object Palettes {
         val surface = card.compositeOver(bg)
         val pillBg = s.secondaryContainer
         val primary = s.primary
+        // A grey seed would still get a coloured TonalSpot primary, so the seed itself is judged; a wallpaper scheme is judged by its primary.
+        val mono = if (seed != null) isNearGrey(Color(seed)) else s === wallpaper && isNearGrey(primary)
+        val text = readable(s.onBackground, listOf(bg, surface))
+        // Grey: the one ink colour is the selected fill (dark on a light page), with the page colour on it; no accent hue.
+        val monoOn = Contrast.ensure(if (dark) bg else Color.White, text)
         return SeatCueTokens(
-            bg = bg, text = readable(s.onBackground, listOf(bg, surface)), muted = readable(s.onSurfaceVariant, listOf(bg, surface)),
-            accent = readable(primary, listOf(bg, surface)),
-            primaryBrush = SolidColor(primary), primaryStops = listOf(primary), onPrimary = Contrast.ensure(s.onPrimary, primary),
+            bg = bg, text = text, muted = readable(s.onSurfaceVariant, listOf(bg, surface)),
+            accent = if (mono) text else readable(primary, listOf(bg, surface)),
+            primaryBrush = SolidColor(if (mono) text else primary), primaryStops = listOf(if (mono) text else primary),
+            onPrimary = if (mono) monoOn else Contrast.ensure(s.onPrimary, primary),
             card = card, cardBlur = 0.dp, hairline = s.outlineVariant,
             pillSecondaryBg = pillBg, pillSecondaryText = readable(s.onSecondaryContainer, listOf(pillBg.compositeOver(bg), pillBg.compositeOver(surface))),
             glow = emptyList(), grainAlpha = 0f, cornerCard = 22.dp,
             warning = readable(Warning, listOf(bg, surface)), failure = readable(Failure, listOf(bg, surface)),
-            titleFamily = Fonts.title(ThemeId.MATERIAL_YOU, TitleFont.SANS), isDark = dark,
+            titleFamily = Fonts.title(ThemeId.MATERIAL_YOU, TitleFont.SANS), isDark = dark, mono = mono,
         )
     }
 }

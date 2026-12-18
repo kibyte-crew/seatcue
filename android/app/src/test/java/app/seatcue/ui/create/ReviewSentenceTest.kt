@@ -138,4 +138,16 @@ class ReviewSentenceTest {
         assertNull(dateLabel(LocalDate.of(2025, 12, 13), null))
         assertEquals("Opening day", dateLabel(LocalDate.of(2025, 12, 13), LocalDate.of(2025, 12, 13)))   // a Saturday release: opening day wins
     }
+
+    @Test fun monoReviewPlainWordsMuted() {
+        val muted = Color(0xFF999999); val text = Color(0xFFEEEEEE)
+        val a = ReviewSentence.annotated(spec(), names, text, plain = muted)
+        val picked = a.getStringAnnotations(ReviewSentence.CHOICE, 0, a.length).map { it.start until it.end }
+        assertTrue(picked.isNotEmpty())
+        for (i in a.text.indices) {
+            val isPicked = picked.any { i in it }
+            val colours = a.spanStyles.filter { i >= it.start && i < it.end }.mapNotNull { it.item.color.takeIf { c -> c != Color.Unspecified } }
+            assertEquals("char $i '${a.text[i]}'", if (isPicked) text else muted, colours.last())
+        }
+    }
 }

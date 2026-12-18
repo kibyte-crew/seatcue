@@ -7,7 +7,10 @@ import app.seatcue.data.Appearance
 import app.seatcue.data.Corners
 import app.seatcue.data.Mode
 import app.seatcue.data.ThemeId
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -191,5 +194,46 @@ class PalettesTest {
             val onCard = tk.card.compositeOver(tk.bg)
             assertTrue("$theme dark=$dark #$index warning on card", Contrast.ratio(tk.warning, onCard) >= 4.5)
         }
+    }
+
+    // Bug 4: a grey wallpaper keeps clear selected states (solid text-coloured fill, inverted content).
+    private fun mono(dark: Boolean, seed: Int = 0xFF808080.toInt()) = Palettes.tokens(ThemeId.MATERIAL_YOU, dark, 0, seed, null)
+
+    @Test fun greyWallpaperIsMono() {
+        val k = mono(true)
+        assertTrue(k.mono)
+        assertEquals(listOf(k.text), k.primaryStops)
+        assertEquals(k.text, k.accent)
+    }
+
+    @Test fun colouredWallpaperIsNotMono() {
+        val k = Palettes.tokens(ThemeId.MATERIAL_YOU, true, 0, 0xFF2F7D6B.toInt(), null)
+        assertFalse(k.mono)
+        assertEquals(1, k.primaryStops.size)
+        assertNotEquals(k.text, k.primaryStops[0])
+    }
+
+    @Test fun wallpaperSchemeGreyIsMono() {
+        val grey = androidx.compose.material3.darkColorScheme(primary = Color(0xFF9AA0A6))
+        assertTrue(Palettes.tokens(ThemeId.MATERIAL_YOU, true, 0, null, grey).mono)
+        val green = androidx.compose.material3.darkColorScheme(primary = Color(0xFF7FD6B5))
+        assertFalse(Palettes.tokens(ThemeId.MATERIAL_YOU, true, 0, null, green).mono)
+    }
+
+    @Test fun monoLightInverts() {
+        val k = mono(false)
+        assertTrue(k.primaryStops[0].luminance() < 0.2f)
+        assertTrue(k.onPrimary.luminance() > 0.8f)
+    }
+
+    @Test fun monoOnPrimaryContrast() {
+        for (dark in listOf(true, false)) {
+            val k = mono(dark)
+            assertTrue("dark=$dark", Contrast.ratio(k.onPrimary, k.primaryStops[0]) >= 4.5)
+        }
+    }
+
+    @Test fun otherThemesAreNeverMono() {
+        for (theme in listOf(ThemeId.BOREALIS, ThemeId.FROST)) assertFalse(Palettes.tokens(theme, true, 0, 0xFF808080.toInt(), null).mono)
     }
 }

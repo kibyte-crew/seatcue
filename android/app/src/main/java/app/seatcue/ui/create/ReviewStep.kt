@@ -66,7 +66,7 @@ fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
     HairlineCard {
         val accent = Contrast.ensure(t.accent, t.bg)
         Text(
-            spec?.let { ReviewSentence.annotated(it, d.theatreNames, accent) } ?: androidx.compose.ui.text.AnnotatedString("Something is missing: go back and finish the earlier steps."),
+            spec?.let { if (t.mono) ReviewSentence.annotated(it, d.theatreNames, t.text, plain = muted) else ReviewSentence.annotated(it, d.theatreNames, accent) } ?: androidx.compose.ui.text.AnnotatedString("Something is missing: go back and finish the earlier steps."),
             Modifier.padding(21.dp).testTag("review-sentence"), color = t.text, fontFamily = t.titleFamily, fontWeight = FontWeight.SemiBold, fontSize = 21.4.sp, lineHeight = 31.sp,
         )
     }

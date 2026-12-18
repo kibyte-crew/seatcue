@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.captureToImage
@@ -276,5 +277,14 @@ class MotionPrimitivesTest {
         rule.mainClock.advanceTimeBy(1200)
         rule.onNodeWithText("a").assertExists()
         rule.onNodeWithText("Match found").assertExists()
+    }
+
+    @Test fun progressFilledDiffersFromEmpty() {
+        val t = app.seatcue.ui.theme.Palettes.tokens(app.seatcue.data.ThemeId.MATERIAL_YOU, true, 0, 0xFF808080.toInt(), null)
+        val filled = t.primaryStops[0]
+        val empty = progressTrackColor(t).compositeOver(t.bg)
+        assertNotEquals(filled, empty)
+        assertTrue(app.seatcue.ui.theme.Contrast.ratio(filled, t.bg) >= 3.0)
+        assertEquals(0.15f, progressTrackColor(t).alpha, 0.001f)
     }
 }

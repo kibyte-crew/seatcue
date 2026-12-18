@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -126,10 +127,13 @@ object ReviewSentence {
 
     fun build(spec: AlertSpec, theatreNames: Map<String, String>): String = segments(spec, theatreNames).joinToString("") { it.text }
 
-    /** The sentence with every picked choice in [accent] (colour only: not italic, same weight) and tagged [CHOICE]. */
-    fun annotated(spec: AlertSpec, theatreNames: Map<String, String>, accent: Color): AnnotatedString = buildAnnotatedString {
+    /** The sentence with every picked choice in [accent] (colour only: not italic, same weight) and tagged [CHOICE]; the other words take [plain] when given (mono: muted words, ink choices). */
+    fun annotated(spec: AlertSpec, theatreNames: Map<String, String>, accent: Color, plain: Color? = null): AnnotatedString = buildAnnotatedString {
         for (seg in segments(spec, theatreNames)) {
-            if (!seg.choice) { append(seg.text); continue }
+            if (!seg.choice) {
+                if (plain != null) withStyle(SpanStyle(color = plain)) { append(seg.text) } else append(seg.text)
+                continue
+            }
             pushStringAnnotation(CHOICE, seg.text)
             pushStyle(SpanStyle(color = accent))
             append(seg.text)

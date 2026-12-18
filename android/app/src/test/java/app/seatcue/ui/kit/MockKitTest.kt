@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.text.TextLayoutResult
 import app.seatcue.data.Appearance
 import app.seatcue.data.Motion
@@ -189,5 +190,23 @@ class MockKitTest {
         rule.onAllNodesWithTag(MOCK_GLOW_TAG).assertCountEquals(1)
         rule.onAllNodesWithTag(app.seatcue.ui.motion.AuroraTags.SHADER).assertCountEquals(0)
         rule.onAllNodesWithTag(app.seatcue.ui.motion.AuroraTags.FALLBACK).assertCountEquals(0)
+    }
+
+    @Test fun monoSelectedChipShowsTick() {
+        val mono = Palettes.tokens(ThemeId.MATERIAL_YOU, true, 0, 0xFF808080.toInt(), null)
+        rule.setContent {
+            SeatCueTheme(Appearance()) {
+                androidx.compose.runtime.CompositionLocalProvider(app.seatcue.ui.theme.LocalSeatCueTokens provides mono) {
+                    MockChip("On", true, {}); MockChip("Off", false, {})
+                }
+            }
+        }
+        // One tick, on the selected chip only; colour is not the only cue.
+        assertEquals(1, rule.onAllNodesWithContentDescription("Selected", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    @Test fun colouredSelectedChipHasNoTick() {
+        rule.setContent { SeatCueTheme(Appearance()) { MockChip("On", true, {}) } }
+        assertEquals(0, rule.onAllNodesWithContentDescription("Selected", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 }
