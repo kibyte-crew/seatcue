@@ -33,7 +33,7 @@ data class SeatCueTokens(
     val pillSecondaryBg: Color, val pillSecondaryText: Color,
     val glow: List<GlowBlob>, val grainAlpha: Float, val cornerCard: Dp,
     val warning: Color, val failure: Color, val titleFamily: FontFamily, val isDark: Boolean,
-    /** True for Material You over a grey wallpaper: one ink colour on the paper, selected = solid [text] fill with [onPrimary] content. */
+    /** True for Frost and for Material You over a grey wallpaper: one ink colour on the paper, selected = solid [text] fill with [onPrimary] content. */
     val mono: Boolean = false,
     /** What a glass card can show behind its text, for readable-text maths; empty when cards are flat. */
     val glass: GlassSurfaces = GlassSurfaces(),

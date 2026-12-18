@@ -491,7 +491,7 @@ These strings are part of the product and are asserted by tests; change them del
 Three themes, each with a dark and a light variant:
 
 - **Borealis**: pine-black / pale-mint paper, a faint seafoam-to-lilac "northern lights" glow, gradient used only on the primary action and selected chips, Manrope titles. This is the reference theme: layouts and measurements are defined against Borealis dark.
-- **Frost**: iOS-style frosted glass over a muted dusty-blue / sand / slate backdrop, monochrome controls, hairline edges, black-ink buttons in light. Glass intensity is adjustable.
+- **Frost**: iOS-style frosted glass over a muted dusty-blue / sand / slate backdrop, monochrome controls, hairline edges. Emphasis is solid ink in both modes (the same rule as Material You over a grey wallpaper): the selected fill is the text colour with the page colour on it, and selected chips also carry a check tick. Glass intensity is adjustable.
 - **Material You**: colours from the wallpaper (or the custom colour).
 
 Mode: System (default, follows the phone), Dark, Light.
@@ -505,8 +505,8 @@ Each theme defines the same token set: background, text, muted text, accent, acc
 | Background | `#0A0F0E` | `#F2F5F3` | `#0E1013` | `#EDEFF2` |
 | Text | `#E6EEEB` | `#0F1F1A` | `#F2F4F7` | `#0F1115` |
 | Muted text | `#8FA39D` | `#5E716B` | `#9AA1AC` | `#6B717B` |
-| Accent | `#9FE3CF` | `#2F7D6B` | `#FFFFFF` | `#0F1115` |
-| Primary action | gradient `#9FE3CF` to `#B9A8F5`, text `#08120F` | gradient `#2F7D6B` to `#6B5BA8`, text white | glass (white 16%, 1 px white 30% border), text white | solid `#0F1115`, text white |
+| Accent | `#9FE3CF` | `#2F7D6B` | `#F2F4F7` (the text colour) | `#0F1115` |
+| Primary action | gradient `#9FE3CF` to `#B9A8F5`, text `#08120F` | gradient `#2F7D6B` to `#6B5BA8`, text white | solid `#F2F4F7` ink, text `#0E1013` (selected chips, filled buttons, finished progress, the chosen segment, a switch on; chips also get a tick) | solid `#0F1115` ink, text white (same rule) |
 | Card surface | white 3.5% | white 70% | glass: white 4-16% + blur up to 28 dp (token `#1E2026` 42% stays for contrast maths) | glass: white 30-65% + blur up to 28 dp (token white 48%) |
 | Hairline | accent 14% | accent 16% | white 14% (dividers); glass card edge white 10-20% | white 80% (dividers); glass card edge white 55-85% |
 | Corner radius (Round) | 22 dp cards | 22 dp | 26 dp | 26 dp |

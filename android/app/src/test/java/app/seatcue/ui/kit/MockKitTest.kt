@@ -206,6 +206,24 @@ class MockKitTest {
         assertEquals(0, rule.onAllNodesWithContentDescription("Selected", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 
+    @Test fun frostDarkSelectedChipShowsTickAndInkText() = frostChipTick(true)
+    @Test fun frostLightSelectedChipShowsTickAndInkText() = frostChipTick(false)
+
+    private fun frostChipTick(dark: Boolean) {
+        run {
+            val frost = Palettes.tokens(ThemeId.FROST, dark, 0, null, null)
+            rule.setContent {
+                SeatCueTheme(Appearance()) {
+                    androidx.compose.runtime.CompositionLocalProvider(app.seatcue.ui.theme.LocalSeatCueTokens provides frost) {
+                        MockChip("On", true, {}); MockChip("Off", false, {})
+                    }
+                }
+            }
+            assertEquals("dark=$dark", 1, rule.onAllNodesWithTag("chip-tick", useUnmergedTree = true).fetchSemanticsNodes().size)
+            assertTrue("dark=$dark", Contrast.ratio(chipTextColor(frost, true), frost.text) >= 4.5)
+        }
+    }
+
     @Test fun colouredSelectedChipHasNoTick() {
         rule.setContent { SeatCueTheme(Appearance()) { MockChip("On", true, {}) } }
         assertEquals(0, rule.onAllNodesWithTag("chip-tick", useUnmergedTree = true).fetchSemanticsNodes().size)

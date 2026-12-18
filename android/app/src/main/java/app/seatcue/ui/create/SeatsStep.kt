@@ -173,7 +173,8 @@ private fun ChipRow(content: @Composable () -> Unit) =
 private fun SegmentedSwitch(groups: List<PresetGroup>, shown: PresetGroup, onSelect: (PresetGroup) -> Unit) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(18.dp)
-    val tint = t.accent.copy(alpha = 0.16f)
+    val ink = t.mono && t.isGlass
+    val tint = if (ink) t.primaryStops.first() else t.accent.copy(alpha = 0.16f)
     Box(Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 5.dp).height(48.dp).testTag("preset-segments")) {
         Row(Modifier.align(Alignment.Center).fillMaxWidth().height(40.dp).clip(shape).border(1.dp, t.accent.copy(alpha = 0.2f), shape)) {
             groups.forEach { g -> Box(Modifier.weight(1f).fillMaxHeight().then(if (g == shown) Modifier.background(tint) else Modifier)) }
@@ -183,7 +184,7 @@ private fun SegmentedSwitch(groups: List<PresetGroup>, shown: PresetGroup, onSel
                 val on = g == shown
                 Box(Modifier.weight(1f).fillMaxHeight().testTag(g.tag).selectable(on, role = Role.Tab) { onSelect(g) }, contentAlignment = Alignment.Center) {
                     Text(
-                        g.label, color = if (on) Contrast.ensure(t.accent, tint.compositeOver(t.bg)) else chipTextColor(t, false), fontSize = 14.5.sp,
+                        g.label, color = if (on) (if (ink) t.onPrimary else Contrast.ensure(t.accent, tint.compositeOver(t.bg))) else chipTextColor(t, false), fontSize = 14.5.sp,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
                     )
                 }

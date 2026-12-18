@@ -48,7 +48,7 @@ class PalettesTest {
     @Test fun frostDarkMatchesSpec() {
         val k = t(ThemeId.FROST, true)
         assertEquals(Color(0xFF0E1013), k.bg)
-        assertEquals(Color(0xFFFFFFFF), k.accent)
+        assertEquals(Color(0xFFF2F4F7), k.accent)
         assertEquals(4, k.glow.size)
     }
 
@@ -231,11 +231,11 @@ class PalettesTest {
         assertEquals(a(0xFF1E2026, 0.42f), k.card)
         assertEquals(a(0xFFFFFFFF, 0.14f), k.hairline)
         assertEquals(a(0xFFFFFFFF, 0.12f), k.pillSecondaryBg)
-        assertEquals(listOf(a(0xFFFFFFFF, 0.16f).compositeOver(k.bg)), k.primaryStops)
+        assertEquals(listOf(Color(0xFFF2F4F7)), k.primaryStops)
         assertEquals(listOf(a(0xFF4A6A8F, 0.55f), a(0xFFA08A6A, 0.45f), a(0xFF5A6270, 0.55f), a(0xFF4A6A8F, 0.55f)), k.glow.map { it.color })
         assertEquals(0f, k.grainAlpha, 0f); assertEquals(26.dp, k.cornerCard); assertEquals(28.dp, k.cardBlur)
-        assertEquals(Color(0xFFF2F4F7), k.text); assertShiftOf("muted", Color(0xFF9AA1AC), k.muted, listOf(k.bg, surface) + k.glass.page); assertEquals(Color.White, k.accent)
-        assertEquals(Color.White, k.onPrimary); assertEquals(Color(0xFFE8ECF1), k.pillSecondaryText)
+        assertEquals(Color(0xFFF2F4F7), k.text); assertShiftOf("muted", Color(0xFF9AA1AC), k.muted, listOf(k.bg, surface) + k.glass.page); assertEquals(Color(0xFFF2F4F7), k.accent)
+        assertEquals(k.bg, k.onPrimary); assertEquals(Color(0xFFE8ECF1), k.pillSecondaryText)
         assertShiftOf("warning", Color(0xFFF5C38B), k.warning, listOf(k.bg, surface))
     }
 
@@ -327,6 +327,19 @@ class PalettesTest {
     }
 
     @Test fun otherThemesAreNeverMono() {
-        for (theme in listOf(ThemeId.BOREALIS, ThemeId.FROST)) assertFalse(Palettes.tokens(theme, true, 0, 0xFF808080.toInt(), null).mono)
+        for (theme in listOf(ThemeId.BOREALIS)) assertFalse(Palettes.tokens(theme, true, 0, 0xFF808080.toInt(), null).mono)
+    }
+
+    // Frost shares grey Material You's rule: emphasis is the solid text colour, the page colour on it.
+    @Test fun frostEmphasisIsSolidInk() {
+        for (dark in listOf(true, false)) {
+            val k = t(ThemeId.FROST, dark)
+            assertTrue("dark=$dark", k.mono)
+            assertEquals(listOf(k.text), k.primaryStops)
+            assertEquals(1f, k.primaryStops[0].alpha, 0f)
+            assertEquals(k.text, k.accent)
+            assertTrue("dark=$dark", Contrast.ratio(k.onPrimary, k.primaryStops[0]) >= 4.5)
+        }
+        assertEquals(Color(0xFF0E1013), t(ThemeId.FROST, true).onPrimary)
     }
 }

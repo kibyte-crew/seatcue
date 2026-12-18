@@ -164,15 +164,17 @@ fun <T> Segmented(
     val t = LocalSeatCueTokens.current
     val view = LocalView.current
     val muted = Contrast.ensure(t.muted, t.bg)
+    // Frost: the chosen segment is the solid ink fill like every other selected control, not the page colour.
+    val ink = t.mono && t.isGlass
     Row(Modifier.background(Color(0x1F7F7F7F), RoundedCornerShape(14.4.dp)).padding(2.9.dp)) {
         options.forEach { (value, label) ->
             val on = value == selected
             Text(
                 label,
-                Modifier.testTag("$tag-$label").clip(RoundedCornerShape(11.5.dp)).then(if (on) Modifier.background(t.bg) else Modifier)
+                Modifier.testTag("$tag-$label").clip(RoundedCornerShape(11.5.dp)).then(if (on) Modifier.background(if (ink) t.primaryStops.first() else t.bg) else Modifier)
                     .selectable(on, enabled, Role.RadioButton) { Haptics.tick(view); onSelect(value) }
                     .padding(horizontal = 11.5.dp, vertical = 7.2.dp),
-                color = if (on) t.text else muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                color = if (on) (if (ink) t.onPrimary else t.text) else muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
                 fontFamily = fontFor(value), maxLines = 1, textAlign = TextAlign.Center,
             )
         }

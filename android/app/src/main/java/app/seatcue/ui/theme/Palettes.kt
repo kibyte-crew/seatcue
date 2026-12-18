@@ -141,14 +141,14 @@ object Palettes {
         val card = if (dark) Color(0xFF1E2026).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.48f)
         val surface = card.compositeOver(bg)
         val strong = listOf(bg, surface) + glass.page
-        val accent = readable(if (dark) Color.White else Color(0xFF0F1115), strong + glass.shapes)
+        val inkText = readable(text, strong + glass.shapes)
         val pillBg = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f)
         val pillText = if (dark) Color(0xFFE8ECF1) else Color(0xFF2A2D33)
-        val primaryFill = if (dark) Color.White.copy(alpha = 0.16f) else Color(0xFF0F1115)
+        // One ink colour, like grey Material You: the selected fill is the solid text colour, with the page colour (white on light's ink) on it.
+        val onInk = Contrast.ensure(if (dark) bg else Color.White, inkText)
         return SeatCueTokens(
-            bg = bg, text = readable(text, strong + glass.shapes), muted = Contrast.ensureTwoTier(muted, strong, glass.shapes), accent = accent,
-            primaryBrush = SolidColor(primaryFill), primaryStops = listOf(primaryFill.compositeOver(bg)),
-            onPrimary = readable(Color.White, listOf(primaryFill.compositeOver(bg))),
+            bg = bg, text = inkText, muted = Contrast.ensureTwoTier(muted, strong, glass.shapes), accent = inkText,
+            primaryBrush = SolidColor(inkText), primaryStops = listOf(inkText), onPrimary = onInk,
             card = card, cardBlur = 28.dp, hairline = if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.8f),
             pillSecondaryBg = pillBg,
             pillSecondaryText = Contrast.ensureTwoTier(
@@ -158,7 +158,7 @@ object Palettes {
             grainAlpha = 0f, cornerCard = 26.dp,
             warning = Contrast.ensureTwoTier(Warning, strong, glass.shapes), failure = Contrast.ensureTwoTier(Failure, strong, glass.shapes),
             titleFamily = Fonts.title(ThemeId.FROST, TitleFont.SANS), isDark = dark,
-            glass = glass,
+            glass = glass, mono = true,
         )
     }
 
