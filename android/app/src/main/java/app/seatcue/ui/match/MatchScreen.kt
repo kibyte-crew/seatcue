@@ -59,7 +59,8 @@ import app.seatcue.ui.components.ticketFormat
 import app.seatcue.ui.kit.BottomFadeBox
 import app.seatcue.ui.kit.MockGlow
 import app.seatcue.ui.kit.PrimaryCta
-import app.seatcue.ui.kit.SecondaryCta
+import app.seatcue.ui.kit.OutlinedKitButton
+import app.seatcue.ui.kit.icons.SymbolIcons
 import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.kit.topFadeEdge
 import app.seatcue.ui.motion.SkeletonCard
@@ -155,11 +156,12 @@ fun MatchContent(
                     Spacer(Modifier.height(24.dp))
                 }
             }
-            Column(Modifier.padding(start = SidePad, end = SidePad, top = 6.dp, bottom = 21.dp).navigationBarsPadding()) {
-                SecondaryCta("Keep watching other shows", onKeepWatching)
+            Column(Modifier.padding(start = SidePad, end = SidePad, top = 10.dp, bottom = 21.dp).navigationBarsPadding()) {
+                // Book is the heavy action (56 dp, filled); Keep watching is the light one (48 dp, outlined), above it.
+                OutlinedKitButton("Keep watching other shows", SymbolIcons.Visibility, onKeepWatching, Modifier.fillMaxWidth().testTag("keep-watching"))
                 if (state.bookingUrl != null) {
-                    Spacer(Modifier.height(9.dp))
-                    PrimaryCta("Book on BookMyShow", true) { onBook(state.bookingUrl) }
+                    Spacer(Modifier.height(14.dp))
+                    Box(Modifier.testTag("book")) { PrimaryCta("Book on BookMyShow", true, { onBook(state.bookingUrl) }, SymbolIcons.ConfirmationNumber, 56.dp) }
                 }
             }
         }

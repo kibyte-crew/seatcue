@@ -18,7 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -304,16 +307,22 @@ fun ValueRow(
     }
 }
 
-/** Full-width gradient pill, 55 dp tall. Disabled = dimmed over an opaque backing, so scrolled content never shows through it. */
+/** Full-width gradient pill, [height] tall (55 dp), with an optional leading [icon]. Disabled = dimmed over an opaque backing, so scrolled content never shows through it. */
 @Composable
-fun PrimaryCta(text: String, enabled: Boolean, onClick: () -> Unit) {
+fun PrimaryCta(text: String, enabled: Boolean, onClick: () -> Unit, icon: ImageVector? = null, height: Dp = 55.dp) {
     val t = LocalSeatCueTokens.current
-    Box(Modifier.fillMaxWidth().height(55.dp).clip(CircleShape).background(t.bg)) {
-        Box(
+    Box(Modifier.fillMaxWidth().height(height).clip(CircleShape).background(t.bg)) {
+        Row(
             Modifier.fillMaxSize().alpha(if (enabled) 1f else 0.4f).background(t.primaryBrush)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) { Text(text, color = chipTextColor(t, true), fontSize = 17.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1) }
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = chipTextColor(t, true), modifier = Modifier.size(22.dp).testTag("cta-icon"))
+                Spacer(Modifier.width(10.dp))
+            }
+            Text(text, color = chipTextColor(t, true), fontSize = 17.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+        }
     }
 }
 

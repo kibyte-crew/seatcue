@@ -45,7 +45,7 @@ fun OutlinedKitButton(text: String, icon: ImageVector, onClick: () -> Unit, modi
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp).testTag("button-icon"))
         Spacer(Modifier.width(8.dp))
         Text(text, color = ink, fontSize = if (compact) 14.sp else 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }

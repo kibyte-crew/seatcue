@@ -1,6 +1,7 @@
 package app.seatcue.ui.match
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsDisplayed
@@ -117,6 +118,22 @@ class MatchScreenTest {
         compose.onNodeWithContentDescription("G10 matched").assertExists()
         compose.onNodeWithTag("freshness").performScrollTo()
         compose.onNodeWithText("Re-checked just now: G10, G11 still free · H12 was taken 30s ago").assertExists()
+    }
+
+    @Test fun bookIsTheBigInkButtonBelowTheOutlinedKeepWatching() {
+        show()
+        compose.onNodeWithTag("keep-watching").assertExists().assertHasClickAction()
+        compose.onNodeWithTag("book").assertExists()
+        compose.onNodeWithTag("button-icon", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("cta-icon", useUnmergedTree = true).assertExists()
+        val keep = compose.onNodeWithTag("keep-watching").getUnclippedBoundsInRoot()
+        val book = compose.onNodeWithTag("book").getUnclippedBoundsInRoot()
+        assertTrue("keep-watching (${keep.bottom}) sits above book (${book.top})", keep.bottom < book.top)
+        assertTrue("gap ${book.top - keep.bottom}", (book.top - keep.bottom).value >= 8f)
+        assertEquals(56f, (book.bottom - book.top).value, 0.5f)
+        assertEquals(48f, (keep.bottom - keep.top).value, 0.5f)
+        compose.onNodeWithTag("keep-watching").performClick(); assertEquals(1, kept)
+        compose.onNodeWithTag("book").performClick(); assertEquals(1, booked.size)
     }
 
     @Test fun matchShowsBothActions() {
