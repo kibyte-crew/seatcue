@@ -45,6 +45,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.semantics.contentDescription
 import app.seatcue.ui.components.cardSurface
 import app.seatcue.ui.kit.InlineErrorRow
+import app.seatcue.ui.kit.NotFoundState
 import app.seatcue.ui.kit.icons.SymbolIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -211,7 +212,7 @@ fun MovieStep(state: CreateState, vm: CreateViewModel) {
             MockChip("Any", state.draft.languages.isEmpty(), vm::anyLanguage)
             state.editionLanguages.forEach { l -> MockChip(l, l in state.draft.languages, { vm.toggleLanguage(l) }) }
         }
-        if (state.editionsFailed) InlineErrorRow("Couldn't load languages", vm::retryEditions, Modifier.padding(bottom = 6.dp).testTag("languages-failed"))
+        if (state.editionsFailed) InlineErrorRow("Couldn't load languages", vm::retryEditions, Modifier.padding(bottom = 6.dp))
     }
 }
 
@@ -221,7 +222,9 @@ private fun Dropdown(state: CreateState, vm: CreateViewModel, query: String, onP
     val t = LocalSeatCueTokens.current
     val typing = query.isNotBlank()
     val movies = if (typing) state.searchResults.orEmpty() else state.topMovies
-    val showTyped = typing && isValidMovieQuery(query) && !state.searching
+    val notFound = typing && isValidMovieQuery(query) && !state.searching && state.searchResults?.isEmpty() == true && state.queryError == null
+    // The not-found state carries its own "use as typed" button, so the pinned footer steps aside (never two at once).
+    val showTyped = typing && isValidMovieQuery(query) && !state.searching && !notFound
     val maxList = rememberDropdownMaxHeight(reserve = if (showTyped) TypedRowHeight else 0.dp)
     Box(Modifier.padding(bottom = 15.dp)) {
         HairlineCard {
@@ -229,6 +232,7 @@ private fun Dropdown(state: CreateState, vm: CreateViewModel, query: String, onP
                 movies.forEach { m -> key(m.eventCode) { MovieRow(m, state, vm, state.draft.movie?.eventCode == m.eventCode) { onPick(m) } } }
                 if (typing && state.searching && movies.isEmpty()) Text("Searching…", Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.sp)
                 state.queryError?.let { Text(it, Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = t.warning, fontSize = 14.sp) }
+                if (notFound) NotFoundState(query.trim(), { onPick(null) }, Modifier.testTag("not-found-state"))
                 // As tall as the pinned footer, so the last result row can scroll fully clear of it.
                 if (showTyped) Spacer(Modifier.fillMaxWidth().height(TypedRowHeight).testTag("dropdown-end-pad"))
             }
@@ -238,7 +242,7 @@ private fun Dropdown(state: CreateState, vm: CreateViewModel, query: String, onP
                 Modifier.fillMaxWidth().testTag("typed-row").clickable { onPick(null) }.height(TypedRowHeight).padding(horizontal = 15.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Icon(SymbolIcons.Edit, contentDescription = null, tint = Contrast.ensure(t.muted, t.card), modifier = Modifier.size(18.dp))
+                Icon(SymbolIcons.Edit, contentDescription = null, tint = Contrast.ensure(t.muted, t.card), modifier = Modifier.size(18.dp).testTag("typed-row-icon"))
                 Text("Use \"${query.trim()}\" as typed", color = Contrast.ensure(t.muted, t.card), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

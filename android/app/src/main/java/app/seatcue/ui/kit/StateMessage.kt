@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -87,7 +88,7 @@ fun NotFoundState(query: String, onUseAsTyped: () -> Unit, modifier: Modifier = 
 @Composable
 fun InlineErrorRow(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val t = LocalSeatCueTokens.current
-    Row(modifier.fillMaxWidth().padding(horizontal = SidePad, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.testTag("inline-error-row").fillMaxWidth().padding(horizontal = SidePad, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(SymbolIcons.CloudOff, contentDescription = null, tint = Contrast.ensure(t.muted, t.bg), modifier = Modifier.size(20.dp))
         Text(message, color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp, modifier = Modifier.padding(horizontal = 10.dp).weight(1f), maxLines = 2)
         OutlinedKitButton("Retry", SymbolIcons.Refresh, onRetry, compact = true)

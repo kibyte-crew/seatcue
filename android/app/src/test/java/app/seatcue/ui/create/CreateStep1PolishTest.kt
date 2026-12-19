@@ -4,6 +4,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -116,15 +118,37 @@ class CreateStep1PolishTest {
         search("moon")
         compose.onNodeWithTag("dropdown-end-pad", useUnmergedTree = true).assertHeightIsEqualTo(46.dp)
         compose.onNodeWithTag("typed-row").assertTextContains("Use \"moon\" as typed")
+        compose.onNodeWithTag("typed-row-icon", useUnmergedTree = true).assertExists()
     }
 
     @Test fun languagesErrorRowRetriesAndClears() {
         val b = FakeBackend().apply { failEditions = true }
         setScreen(b)
         compose.onNodeWithTag("poster-ET00100").performClick(); compose.waitForIdle()
-        compose.onNodeWithText("Couldn't load languages").assertExists()
+        compose.onNodeWithTag("inline-error-row").assertExists()
+        compose.onNode(hasTestTag("inline-error-row") and hasAnyDescendant(hasText("Couldn't load languages")), useUnmergedTree = true).assertExists()
+        compose.onNode(hasText("Retry") and hasAnyAncestor(hasTestTag("inline-error-row")), useUnmergedTree = true).assertExists()
         b.failEditions = false
         compose.onNodeWithText("Retry").performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()
-        compose.onAllNodesWithTag("languages-failed").assertCountEquals(0)
+        compose.onAllNodesWithTag("inline-error-row").assertCountEquals(0)
+    }
+
+    @Test fun noResultsShowsTheNotFoundStateAndNoSecondUseAsTypedAction() {
+        val vm = setScreen(FakeBackend().apply { found = emptyList() })
+        search("xyz")
+        compose.onNodeWithTag("not-found-state").assertExists()
+        compose.onNodeWithText("No movies match 'xyz'").assertExists()
+        compose.onAllNodesWithTag("typed-row").assertCountEquals(0)
+        compose.onAllNodes(hasText("as typed", substring = true)).assertCountEquals(1)
+        compose.onNodeWithText("Use 'xyz' as typed").performClick(); compose.waitForIdle()
+        assertEquals("xyz", vm.state.value.draft.movieQuery)
+        assertNull(vm.state.value.draft.movie)
+    }
+
+    @Test fun withResultsThereIsNoNotFoundState() {
+        setScreen(FakeBackend().apply { found = listOf(searched) })
+        search("moon")
+        compose.onAllNodesWithTag("not-found-state").assertCountEquals(0)
+        compose.onAllNodesWithTag("typed-row").assertCountEquals(1)
     }
 }
