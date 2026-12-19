@@ -66,6 +66,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -591,6 +600,25 @@ private fun AlertTile(
     }
 }
 
+/**
+ * A soft [color] glow around [shape], painted only OUTSIDE it. (An elevation `shadow()` shows through a translucent glass card as a dark box
+ * behind its content, because the platform only skips the shadow inside an opaque outline.)
+ */
+internal fun Modifier.outerGlow(shape: Shape, color: Color, radius: Dp): Modifier = drawBehind {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val path = Path().apply { addOutline(outline) }
+    clipPath(path, ClipOp.Difference) {
+        drawIntoCanvas { canvas ->
+            val paint = android.graphics.Paint().apply {
+                isAntiAlias = true
+                this.color = color.toArgb()
+                maskFilter = android.graphics.BlurMaskFilter(radius.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+            }
+            canvas.nativeCanvas.drawPath(path.asAndroidPath(), paint)
+        }
+    }
+}
+
 /** The spotlight: a card with the 2:3 poster on the left (a third of the width) and, bottom-aligned beside it, the pill, title, date line and venue line; seat crumbs under the details. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -608,7 +636,7 @@ private fun Hero(
     AlertTile(
         a, "hero-${a.id}", isNew, onOpen, onSetPaused, onDelete,
         Modifier.padding(start = CardMargin, end = CardMargin, bottom = 16.dp).fillMaxWidth()
-            .shadow(22.dp, shape, ambientColor = t.accent.copy(alpha = 0.45f), spotColor = t.accent.copy(alpha = 0.45f))
+            .outerGlow(shape, t.accent.copy(alpha = 0.3f), 22.dp)
             .cardSurface(shape, opaque = true),
     ) {
         Column(Modifier.padding(16.dp)) {
