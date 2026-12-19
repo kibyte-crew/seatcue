@@ -45,6 +45,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.seatcue.core.bms.Theatre
@@ -1596,6 +1598,49 @@ class CreateScreenTest {
         compose.onNodeWithTag("notify-card").assertExists()
         compose.onNodeWithTag("no-seat-watch").assertIsOff()
         assertEquals("the card is a sibling of the seat options, not one of them", 0, compose.onAllNodesWithTag("seats-dimmed").fetchSemanticsNodes().size)
+    }
+
+    @Test fun theMapCardLegendAndTitleShareTheScreensGutter() {
+        seatsScreen(fixedShow = true)
+        val card = compose.onNodeWithTag("seat-map-card").performScrollTo().getUnclippedBoundsInRoot()
+        val seats = compose.onNodeWithTag("seats-card").performScrollTo().getUnclippedBoundsInRoot()
+        assertEquals("map card left = the other cards' left", seats.left.value, card.left.value, 0.5f)
+        assertEquals("map card right = the other cards' right", seats.right.value, card.right.value, 0.5f)
+        val free = compose.onNodeWithText("free").performScrollTo().getUnclippedBoundsInRoot()
+        assertTrue("legend inside the gutter: ${free.left}", free.left >= seats.left)
+        assertTrue("zoom cluster stays inside the card", compose.onNodeWithTag("zoom-bar").getUnclippedBoundsInRoot().right <= card.right)
+    }
+
+    @Test fun theMapTitleIsTheTheatreOverTheTimeNotOneCutLine() {
+        seatsScreen(fixedShow = true)
+        val title = compose.onNodeWithTag("seat-map-title").performScrollTo().getUnclippedBoundsInRoot()
+        assertTrue("two lines tall: ${title.bottom - title.top}", (title.bottom - title.top) >= 28.dp)
+        compose.onNodeWithText("7:00 PM", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun theNotifyOnlyCardBreathesInside() {
+        seatsScreen(fixedShow = true)
+        val card = compose.onNodeWithTag("notify-card").performScrollTo().getUnclippedBoundsInRoot()
+        val row = compose.onNodeWithTag("no-seat-watch").getUnclippedBoundsInRoot()
+        assertTrue("label clear of the top border: ${row.top - card.top}", (row.top - card.top) >= 14.dp)
+        assertTrue("label clear of the bottom border: ${card.bottom - row.bottom}", (card.bottom - row.bottom) >= 14.dp)
+        val map = compose.onNodeWithTag("seat-map-title").getUnclippedBoundsInRoot()
+        assertTrue("16 dp below the card: ${map.top - card.bottom}", (map.top - card.bottom) >= 16.dp)
+    }
+
+    @Test fun clearEmptiesTheMarksAfterADragOnTheWideHallMap() {
+        val vm = seatsScreen(fixedShow = true)
+        compose.onNodeWithTag("seat-map").performScrollTo()
+        compose.onNodeWithTag("seat-map-card").performTouchInput { swipe(Offset(width * 0.45f, height * 0.4f), Offset(width * 0.6f, height * 0.6f), 400) }
+        compose.waitForIdle()
+        assertTrue("a drag marks a block: ${vm.state.value.draft.pickedSeatIds}", vm.state.value.draft.pickedSeatIds.isNotEmpty())
+        fun drawnWanted() = compose.onAllNodes(SemanticsMatcher("a wanted seat") { n -> n.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.endsWith(" wanted") || it.endsWith("booked and wanted") } == true }).fetchSemanticsNodes().size
+        assertTrue("the map draws the marked block", drawnWanted() > 0)
+        compose.onNodeWithTag("clear-marks").performScrollTo().performClick(); compose.waitForIdle()   // a real touch, not the semantics action
+        assertEquals("and no longer draws it after Clear", 0, drawnWanted())
+        assertTrue("Clear empties the selection", vm.state.value.draft.pickedSeatIds.isEmpty())
+        compose.onAllNodesWithTag("clear-marks").assertCountEquals(0)
+        compose.onNodeWithTag("legend-undo").assertExists()
     }
 
     @Test fun zoomButtonsChangeTheZoomAndFitResets() {

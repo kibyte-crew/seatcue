@@ -127,7 +127,7 @@ fun SeatMap(
     val items = remember(layout) { mapItems(layout) }
     val cols = remember(layout) { layout.rows.maxOfOrNull { it.seats.size } ?: 0 }
     // Readable labels: the map is drawn fitted (scaled down) to the screen, so the label size and room are worked out in content units to come out >= 10 sp on screen.
-    val availDp = LocalConfiguration.current.screenWidthDp - 30f
+    val availDp = LocalConfiguration.current.screenWidthDp - 2 * app.seatcue.ui.kit.SidePad.value
     // Wide-hall mode (Create step 4): row letters are one pinned column outside the scaled map, the map opens at a readable zoom, zoom controls float over it.
     val wide = readableLabels && zoomControls
     val labelSp = remember(cols, availDp, readableLabels, wide) {

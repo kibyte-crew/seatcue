@@ -72,7 +72,7 @@ import kotlinx.coroutines.delay
 internal const val UNDO_MS = 5_000L
 
 /** The mock's 15 dp of padding around the seat map. */
-private val MapPad = 15.dp
+private val MapPad = SidePad
 
 /**
  * Step 4 (mock "Seats"): the seat map when a show is fixed, then Seats needed, Together and the chips; without a map the same controls
@@ -97,11 +97,15 @@ fun SeatsStep(state: CreateState, vm: CreateViewModel) {
             state.layoutLoading -> SkeletonCard(Modifier.padding(horizontal = SidePad).testTag("skeleton"))
             layout != null -> {
                 val show = d.fixedShow
-                Text(
-                    "${show.venueName} · ${show.startsAt.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH))}",
-                    Modifier.fillMaxWidth().padding(start = MapPad + 4.dp, end = MapPad + 4.dp, bottom = 8.dp).testTag("seat-map-title"),
-                    color = Contrast.ensure(LocalSeatCueTokens.current.muted, LocalSeatCueTokens.current.bg), fontSize = 12.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                )
+                // Up to two lines: the theatre (ellipsized) over the time, so a long name never hides the time.
+                Column(Modifier.fillMaxWidth().padding(start = SidePad + 4.dp, end = SidePad + 4.dp, bottom = 8.dp).testTag("seat-map-title")) {
+                    val ink = Contrast.ensure(LocalSeatCueTokens.current.muted, LocalSeatCueTokens.current.bg)
+                    Text(show.venueName, color = ink, fontSize = 12.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(
+                        show.startsAt.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH)),
+                        color = ink, fontSize = 12.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
                 SeatMap(
                 layout, marked = d.pickedSeatIds, matched = emptySet(), onSeatTap = if (off) null else { s -> vm.toggleSeat(s.id) }, onRowTap = if (off) null else vm::toggleRow,
                 onPaint = if (off) null else vm::paint, zoomable = !off, modifier = Modifier.padding(horizontal = MapPad).testTag("seat-map"), reveal = false,
@@ -128,11 +132,13 @@ fun SeatsStep(state: CreateState, vm: CreateViewModel) {
 @Composable
 private fun NotifyCard(on: Boolean, vm: CreateViewModel) {
     val t = LocalSeatCueTokens.current
-    Box(Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 12.dp).testTag("notify-card").cardSurface(RoundedCornerShape(18.dp), edge = t.accent.copy(alpha = 0.10f))) {
-        SwitchRow(
-            "Don't watch seats, just tell me when shows are listed", on, { vm.setWatchSeats(!it) }, "no-seat-watch", pad = 15.dp,
-            leading = { Icon(SymbolIcons.Notifications, null, Modifier.padding(end = 12.dp).size(20.dp), tint = Contrast.ensure(t.text, t.bg)) },
-        )
+    Box(Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, top = 16.dp, bottom = 16.dp).testTag("notify-card").cardSurface(RoundedCornerShape(18.dp), edge = t.accent.copy(alpha = 0.10f))) {
+        Box(Modifier.padding(vertical = 14.dp)) {
+            SwitchRow(
+                "Don't watch seats, just tell me when shows are listed", on, { vm.setWatchSeats(!it) }, "no-seat-watch", pad = 15.dp,
+                leading = { Icon(SymbolIcons.Notifications, null, Modifier.padding(end = 12.dp).size(20.dp), tint = Contrast.ensure(t.text, t.bg)) },
+            )
+        }
     }
 }
 

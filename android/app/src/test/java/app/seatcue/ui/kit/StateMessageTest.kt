@@ -2,7 +2,13 @@ package app.seatcue.ui.kit
 
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.performClick
 import app.seatcue.data.Appearance
 import app.seatcue.testutil.SeatCueTestRunner
@@ -45,6 +51,18 @@ class StateMessageTest {
         var n = 0
         rule.setContent { SeatCueTheme(Appearance()) { NotFoundState("xyz", { n++ }) } }
         rule.onNodeWithText("No movies match 'xyz'").assertExists()
+        rule.onNodeWithText("Use 'xyz' as typed").performClick()
+        assertEquals(1, n)
+    }
+
+    @Test fun compactNotFoundStateIsShorterAndStillOffersTheButton() {
+        val compactState = androidx.compose.runtime.mutableStateOf(false)
+        var n = 0
+        rule.setContent { SeatCueTheme(Appearance()) { NotFoundState("xyz", { n++ }, Modifier.testTag("nf"), compact = compactState.value) } }
+        val full = rule.onNodeWithTag("nf").getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        compactState.value = true; rule.waitForIdle()
+        val small = rule.onNodeWithTag("nf").getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        assertTrue("compact $small < full $full", small < full - 60.dp)
         rule.onNodeWithText("Use 'xyz' as typed").performClick()
         assertEquals(1, n)
     }

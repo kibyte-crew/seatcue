@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -130,13 +131,14 @@ fun MockChip(
 fun CrumbStrip(items: List<String>) {
     if (items.isEmpty()) return
     val t = LocalSeatCueTokens.current
-    FlowRow(
-        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(7.6.dp), verticalArrangement = Arrangement.spacedBy(7.6.dp),
-    ) {
-        items.forEach {
-            Box(Modifier.height(24.4.dp).background(t.accentLine(0.10f), CircleShape).padding(horizontal = 10.7.dp), contentAlignment = Alignment.Center) {
-                Text(it, color = Contrast.ensure(t.accent, t.accentLine(0.10f).compositeOver(t.bg)), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 12.dp)) {
+        // Each pill is one line, at most as wide as the row: a long theatre name is ellipsized instead of making extra rows.
+        val cap = maxWidth
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(7.6.dp), verticalArrangement = Arrangement.spacedBy(7.6.dp)) {
+            items.forEach {
+                Box(Modifier.widthIn(max = cap).height(24.4.dp).background(t.accentLine(0.10f), CircleShape).padding(horizontal = 10.7.dp), contentAlignment = Alignment.Center) {
+                    Text(it, color = Contrast.ensure(t.accent, t.accentLine(0.10f).compositeOver(t.bg)), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
@@ -383,11 +385,11 @@ fun StepScaffold(
                 modifier = Modifier.testTag("step-title").padding(start = SidePad, end = SidePad, top = if (step == null) 21.dp else 6.dp),
             )
             Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp, modifier = Modifier.padding(start = SidePad, end = SidePad, top = 3.dp, bottom = 12.dp))
-            CrumbStrip(crumbs)
             val scroll = rememberScrollState()
             // The body's top 16 dp fades out (alpha mask, so no colour needs to match the glow) once it has scrolled; nothing is hard-cut under the header.
             BottomFadeBox(bottomFade, Modifier.weight(1f).fillMaxWidth(), enabled = bottomFade > 0.dp) {
                 Column(Modifier.fillMaxSize().topFadeEdge(16.dp) { scroll.value > 0 }.verticalScroll(scroll)) {
+                    CrumbStrip(crumbs)   // scrolls with the page, so it never pins over the first card
                     content()
                     Spacer(Modifier.height(56.dp + SidePad + SidePad).navigationBarsPadding())
                 }

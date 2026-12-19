@@ -226,13 +226,15 @@ private fun Dropdown(state: CreateState, vm: CreateViewModel, query: String, onP
     // The not-found state carries its own "use as typed" button, so the pinned footer steps aside (never two at once).
     val showTyped = typing && isValidMovieQuery(query) && !state.searching && !notFound
     val maxList = rememberDropdownMaxHeight(reserve = if (showTyped) TypedRowHeight else 0.dp)
+    // With the keyboard up the not-found card has ~230 dp above it: drop its icon so the "use as typed" button stays in view.
+    val imeUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     Box(Modifier.padding(bottom = 15.dp)) {
         HairlineCard {
             Column(Modifier.heightIn(max = maxList).verticalScroll(rememberScrollState()).testTag("movie-dropdown")) {
                 movies.forEach { m -> key(m.eventCode) { MovieRow(m, state, vm, state.draft.movie?.eventCode == m.eventCode) { onPick(m) } } }
                 if (typing && state.searching && movies.isEmpty()) Text("Searching…", Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.sp)
                 state.queryError?.let { Text(it, Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = t.warning, fontSize = 14.sp) }
-                if (notFound) NotFoundState(query.trim(), { onPick(null) }, Modifier.testTag("not-found-state"))
+                if (notFound) NotFoundState(query.trim(), { onPick(null) }, Modifier.testTag("not-found-state"), compact = imeUp)
                 // As tall as the pinned footer, so the last result row can scroll fully clear of it.
                 if (showTyped) Spacer(Modifier.fillMaxWidth().height(TypedRowHeight).testTag("dropdown-end-pad"))
             }

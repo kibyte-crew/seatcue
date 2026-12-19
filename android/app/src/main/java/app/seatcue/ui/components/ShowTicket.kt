@@ -229,8 +229,9 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
             color = Contrast.ensure(t.warning, t.bg), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         )
     }, right = {
-        if (venue.isNotBlank()) Row(Modifier.padding(end = if (fixedStubWidth != null) 30.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (venue.isNotBlank()) Row(Modifier.padding(end = if (fixedStubWidth != null) 22.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(painterResource(R.drawable.ic_pin), null, Modifier.size(15.dp).testTag("ticket-pin"), tint = accent)
+            // Step 3's fixed stub leaves a narrow column: two lines at most, word breaks, end ellipsis (only an over-long single word is cut).
             Text(venue, Modifier.testTag("ticket-venue"), color = t.text, fontSize = 14.5.sp, lineHeight = 19.sp, overflow = TextOverflow.Ellipsis, maxLines = 2)
         }
         if (screenLine.isNotBlank()) Text(screenLine, Modifier.testTag("ticket-screen"), color = Contrast.ensure(t.muted, t.bg), fontSize = 12.5.sp)

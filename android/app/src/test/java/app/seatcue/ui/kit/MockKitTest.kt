@@ -13,6 +13,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -105,6 +107,28 @@ class MockKitTest {
         bounds.forEach { assertTrue("crumb inside 360 dp: $it", it.right <= 360.dp && it.left >= 0.dp) }
         assertTrue("the last crumb is on a second line: $bounds", bounds.last().top > bounds.first().bottom)
         assertEquals("the first ones share a line", bounds[0].top, bounds[1].top)
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
+    fun aLongCrumbStaysOneEllipsizedLineAndDoesNotMakeExtraRows() {
+        val long = "Indra Venkataramana Padmavati Kachiguda ".repeat(6).trim()
+        rule.setContent { SeatCueTheme(Appearance()) { CrumbStrip(listOf("Avengers", long, "Sun 20 Dec")) } }
+        val b = rule.onNodeWithText(long).getUnclippedBoundsInRoot()
+        assertEquals("one 24.4 dp line", 24.4f, (b.bottom - b.top).value, 0.6f)
+        assertTrue("no wider than the row: $b", b.right <= 360.dp - 21.dp + 0.5.dp && b.left >= 21.dp - 0.5.dp)
+    }
+
+    @Test fun crumbsScrollWithTheContentInsteadOfPinning() {
+        rule.setContent {
+            SeatCueTheme(Appearance()) {
+                StepScaffold(3, "T", "Step 3 of 4", "Back", {}, listOf("Pinned?"), "Next", true, {}) { androidx.compose.foundation.layout.Column { repeat(40) { Text("row $it", androidx.compose.ui.Modifier.height(60.dp)) } } }
+            }
+        }
+        val before = rule.onNodeWithText("Pinned?").getUnclippedBoundsInRoot().top
+        rule.onNodeWithText("row 0").performTouchInput { swipeUp() }
+        rule.waitForIdle()
+        val after = rule.onNodeWithText("Pinned?").getUnclippedBoundsInRoot().top
+        assertTrue("the crumb moved up with the content: $before -> $after", after < before)
     }
 
     @Test fun radioCardDrawsRingAndDotWhenSelected() {

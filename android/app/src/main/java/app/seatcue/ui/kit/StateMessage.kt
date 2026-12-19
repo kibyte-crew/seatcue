@@ -51,20 +51,20 @@ fun OutlinedKitButton(text: String, icon: ImageVector, onClick: () -> Unit, modi
     }
 }
 
-/** Empty / error / not-found state: [icon] in a soft glass circle, [title], one-line [body] and an optional [action], centred. */
+/** Empty / error / not-found state: [icon] in a soft glass circle, [title], one-line [body] and an optional [action], centred. [compact] drops the icon and tightens the padding (for a short viewport, e.g. above the keyboard). */
 @Composable
-fun StateMessage(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+fun StateMessage(icon: ImageVector, title: String, body: String, modifier: Modifier = Modifier, compact: Boolean = false, action: (@Composable () -> Unit)? = null) {
     val t = LocalSeatCueTokens.current
-    Column(modifier.fillMaxWidth().padding(horizontal = SidePad + 11.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(64.dp).cardSurface(CircleShape), contentAlignment = Alignment.Center) {
+    Column(modifier.fillMaxWidth().padding(horizontal = SidePad + 11.dp, vertical = if (compact) 14.dp else 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!compact) Box(Modifier.size(64.dp).cardSurface(CircleShape), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = Contrast.ensure(t.text, t.bg), modifier = Modifier.size(28.dp))
         }
         Text(
             title, color = t.text, fontFamily = t.titleFamily, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 18.dp),
+            modifier = Modifier.padding(top = if (compact) 0.dp else 18.dp),
         )
         Text(body, color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-        if (action != null) Box(Modifier.padding(top = 22.dp)) { action() }
+        if (action != null) Box(Modifier.padding(top = if (compact) 12.dp else 22.dp)) { action() }
     }
 }
 
@@ -78,8 +78,8 @@ fun ErrorState(onRetry: () -> Unit, modifier: Modifier = Modifier) {
 
 /** A movie search with no results; [onUseAsTyped] keeps [query] as the typed name. */
 @Composable
-fun NotFoundState(query: String, onUseAsTyped: () -> Unit, modifier: Modifier = Modifier) {
-    StateMessage(SymbolIcons.MovieOff, "No movies match '$query'", "Not listed yet? You can still set an alert with the title as typed.", modifier) {
+fun NotFoundState(query: String, onUseAsTyped: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
+    StateMessage(SymbolIcons.MovieOff, "No movies match '$query'", "Not listed yet? You can still set an alert with the title as typed.", modifier, compact) {
         OutlinedKitButton("Use '$query' as typed", SymbolIcons.SearchOff, onUseAsTyped)
     }
 }
