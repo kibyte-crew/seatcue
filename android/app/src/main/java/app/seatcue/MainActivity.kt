@@ -1,7 +1,19 @@
 package app.seatcue
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.window.SplashScreenView
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import app.seatcue.ui.motion.OpeningOverlay
+import app.seatcue.ui.motion.SplashHandoff
+import app.seatcue.ui.motion.handleSplashExit
+import app.seatcue.ui.motion.openingDurationMs
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,16 +30,33 @@ import app.seatcue.ui.nav.SeatCueNav
 import app.seatcue.ui.theme.SeatCueTheme
 
 class MainActivity : ComponentActivity() {
+    private var opening by mutableStateOf<SplashHandoff?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         stopAlarmIfOpenedFromMatchLink(intent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { view -> onSplashExit(view) }
         setContent {
             val appearance by appGraph.prefs.appearance.collectAsState(Appearance())
             SeatCueTheme(appearance) {
                 // Debug builds (and the .baseline profile build) expose test tags as resource ids so on-device flows (android/e2e, baselineprofile) can find them.
                 val root = if (BuildConfig.DEBUG || BuildConfig.APPLICATION_ID.endsWith(".baseline")) Modifier.fillMaxSize().semantics { testTagsAsResourceId = true } else Modifier.fillMaxSize()
                 Surface(root) { SeatCueNav(this@MainActivity) }
+                opening?.let { OpeningOverlay(it) { opening = null } }
             }
+        }
+    }
+
+    /** Runs once the first frame is drawn: reads the Animations setting, then either removes the splash at once or hands it to the bloom. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
+    private fun onSplashExit(view: SplashScreenView) {
+        lifecycleScope.launch {
+            val duration = openingDurationMs(this@MainActivity, appGraph.prefs.appearance.first().animations)
+            handleSplashExit(duration, remove = { view.remove() }, startBloom = {
+                val icon = view.iconView ?: run { view.remove(); return@handleSplashExit }
+                val centre = if (icon.width > 0) Offset(icon.x + icon.width / 2f, icon.y + icon.height / 2f) else null
+                opening = SplashHandoff(icon.background ?: (icon as? android.widget.ImageView)?.drawable, icon.width.toFloat().coerceAtLeast(1f), centre) { view.remove() }
+            })
         }
     }
 

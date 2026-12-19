@@ -71,7 +71,7 @@ object MotionSpec {
     fun <T> spring() = spring<T>(dampingRatio = DAMPING)
 }
 
-private fun animatorScale(context: Context) =
+internal fun animatorScale(context: Context) =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
 
 /**
