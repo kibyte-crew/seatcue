@@ -8,6 +8,7 @@ import app.seatcue.data.Corners
 import app.seatcue.data.Mode
 import app.seatcue.data.ThemeId
 import androidx.compose.ui.graphics.luminance
+import com.materialkolor.ktx.toHct
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -42,7 +43,7 @@ class PalettesTest {
         assertEquals(Color(0xFFFFFFFF), k.onPrimary)
         assertEquals(28.dp, k.cardBlur)
         assertEquals(26.dp, k.cornerCard)
-        assertEquals(0f, k.grainAlpha, 0f)
+        assertEquals(0.16f, k.grainAlpha, 0f)
     }
 
     @Test fun frostDarkMatchesSpec() {
@@ -52,14 +53,56 @@ class PalettesTest {
         assertEquals(4, k.glow.size)
     }
 
-    @Test fun frostHasBackdropShapes() {
-        val rgb = { c: Color -> c.copy(alpha = 1f) }
-        val dark = t(ThemeId.FROST, true).glow.map { rgb(it.color) }
-        assertTrue("${dark.size} blobs", dark.size >= 3)
-        listOf(0xFF4A6A8F, 0xFFA08A6A, 0xFF5A6270).forEach { assertTrue("dusty blue / sand / slate ${Integer.toHexString(it.toInt())} in $dark", Color(it.toInt()) in dark) }
-        // Soft shapes: each is a radial gradient (a radius, never a hard disc) and the set is larger than one wash.
-        t(ThemeId.FROST, true).glow.forEach { assertTrue(it.radius in 0.2f..0.7f) }
-        assertTrue(t(ThemeId.FROST, false).glow.size >= 3)
+    private val frostDark = listOf(
+        listOf(0x4179C8, 0x6B51B8, 0x4EA9BC, 0x546CB6), listOf(0xAD54B6, 0x548DB6, 0x7D56B3, 0xAC5D98), listOf(0xC88041, 0xBC4E4E, 0xC86A41, 0xAF5A6F),
+        listOf(0x60A972, 0x685AAF, 0x5DACAC, 0x62A785), listOf(0x788391, 0x738596, 0x7B818E, 0x768993),
+    )
+    private val frostLight = listOf(
+        listOf(0x9ABFF4, 0xB4A1EC, 0xA0E1EE, 0xA2B5EB), listOf(0xE5A2EB, 0xA2CDEB, 0xC1A4EA, 0xE7A7D7), listOf(0xF4C49A, 0xEEA0A0, 0xF4B59A, 0xE9A5B6),
+        listOf(0xA8E6B7, 0xB0A5E9, 0xA7E7E7, 0xA9E5C7), listOf(0xB3C4DB, 0xB1C7DD, 0xB4C1D9, 0xB2CEDC),
+    )
+    private val frostPlaces = listOf(listOf(0.89f, 0.02f, 0.42f, 0.30f), listOf(-0.03f, 0.47f, 0.40f, 0.32f), listOf(1.00f, 0.84f, 0.46f, 0.34f), listOf(0.25f, 1.17f, 0.50f, 0.30f))
+
+    @Test fun frostBackdropIsFourFeatheredFieldsInTheMeshTableColours() {
+        for (dark in listOf(true, false)) for (i in 0..4) {
+            val alpha = if (dark) 0.55f else 0.80f
+            val glow = t(ThemeId.FROST, dark, i).glow
+            assertEquals("dark=$dark #$i", 4, glow.size)
+            glow.forEachIndexed { k, b ->
+                val rgb = (if (dark) frostDark else frostLight)[i][k]
+                assertEquals("dark=$dark #$i field $k", a(0xFF000000 or rgb.toLong(), alpha), b.color)
+                assertEquals(frostPlaces[k], listOf(b.x, b.y, b.radius, b.radiusY))
+            }
+        }
+    }
+
+    @Test fun frostCustomSeedFieldsAreRichAtToneFiftyDarkAndEightyLight() {
+        for (dark in listOf(true, false)) {
+            val glow = t(ThemeId.FROST, dark, 0, 0xFF3F51B5.toInt()).glow
+            assertEquals(4, glow.size)
+            assertEquals(glow[0].color, glow[3].color)
+            glow.forEach { b ->
+                assertEquals(if (dark) 0.55f else 0.80f, b.color.alpha, 0.01f)
+                assertEquals("tone dark=$dark", if (dark) 50.0 else 80.0, b.color.copy(alpha = 1f).toHct().tone, 1.5)
+                assertTrue("chroma kept dark=$dark: ${b.color.copy(alpha = 1f).toHct().chroma}", b.color.copy(alpha = 1f).toHct().chroma > 15.0)
+            }
+        }
+    }
+
+    @Test fun frostFilmGrainIsOnForEveryPaletteAndSeed() {
+        for (dark in listOf(true, false)) {
+            for (i in 0..4) assertEquals(if (dark) 0.10f else 0.16f, t(ThemeId.FROST, dark, i).grainAlpha, 0f)
+            assertEquals(if (dark) 0.10f else 0.16f, t(ThemeId.FROST, dark, 0, 0xFF3F51B5.toInt()).grainAlpha, 0f)
+        }
+    }
+
+    @Test fun borealisAndMaterialYouGlowIsStillCirclesWithTheirOwnGrain() {
+        for (dark in listOf(true, false)) {
+            t(ThemeId.BOREALIS, dark).glow.forEach { assertEquals(0f, it.radiusY, 0f) }
+            assertEquals(if (dark) 0.10f else 0.06f, t(ThemeId.BOREALIS, dark).grainAlpha, 0f)
+            assertTrue(t(ThemeId.MATERIAL_YOU, dark).glow.isEmpty())
+            assertEquals(0f, t(ThemeId.MATERIAL_YOU, dark).grainAlpha, 0f)
+        }
     }
 
     @Test fun borealisCardsUnchanged() {
@@ -68,40 +111,23 @@ class PalettesTest {
         assertEquals(0.dp, t(ThemeId.MATERIAL_YOU, true).cardBlur)
     }
 
-    @Test fun frostShapesAreDiscsWithAFeatheredRim() {
-        // A plateau of full colour, then a short rim: the blur has an edge to frost. Other themes keep the linear fade from the centre.
-        for (dark in listOf(true, false)) {
-            t(ThemeId.FROST, dark).glow.forEach { assertTrue("frost dark=$dark core ${it.core}", it.core in 0.85f..0.97f) }
-            for (theme in listOf(ThemeId.BOREALIS, ThemeId.MATERIAL_YOU)) t(theme, dark).glow.forEach { assertEquals(0f, it.core, 0f) }
-        }
-    }
-
-    @Test fun frostShapesDoNotOverlapSoNoCardSeesTwoStacked() {
-        // Two stacked shapes would be brighter than any single one the contrast guard covers; a phone is about 2.2 times as tall as wide.
-        val aspect = 2.2f
-        for (dark in listOf(true, false)) {
-            val glow = t(ThemeId.FROST, dark).glow
-            for (i in glow.indices) for (j in i + 1 until glow.size) {
-                val a = glow[i]; val b = glow[j]
-                val dist = Math.hypot((a.x - b.x).toDouble(), ((a.y - b.y) * aspect).toDouble()).toFloat()
-                assertTrue("dark=$dark shapes $i and $j overlap: $dist < ${a.radius * a.core + b.radius * b.core}", dist >= a.radius * a.core + b.radius * b.core)
-            }
-        }
-    }
-
     private fun Color.near(o: Color) = Math.abs(red - o.red) < 0.003f && Math.abs(green - o.green) < 0.003f && Math.abs(blue - o.blue) < 0.003f
 
     @Test fun frostGlassSurfacesAreTheWorstCaseUnderTheCardText() {
-        val k = t(ThemeId.FROST, true)
-        val discs = k.glow.map { it.color.compositeOver(k.bg) }
-        val brightest = discs.maxBy { it.luminance() }
-        assertTrue("heaviest tint over the brightest shape is guarded", k.glass.shapes.any { it.near(Color.White.copy(alpha = 0.16f).compositeOver(brightest)) })
-        assertTrue("both tints over the bare page are guarded", listOf(0.04f, 0.16f).all { a -> k.glass.page.any { it.near(Color.White.copy(alpha = a).compositeOver(k.bg)) } })
-        assertEquals("page: 2 tints; shapes: 2 tints x ${discs.size}", 2 + 2 * discs.size, k.glass.all.size)
-        assertTrue(k.glass.all.all { it.alpha == 1f })
-        val l = t(ThemeId.FROST, false)
-        val darkest = l.glow.map { it.color.compositeOver(l.bg) }.minBy { it.luminance() }
-        assertTrue("light mode guards the lightest tint over the darkest shape", l.glass.shapes.any { it.near(Color.White.copy(alpha = 0.30f).compositeOver(darkest)) })
+        // Both tints over the bare page, and over the brightest and the darkest colour the overlapping fields make anywhere on the screen.
+        for (dark in listOf(true, false)) {
+            val k = t(ThemeId.FROST, dark)
+            val tints = if (dark) listOf(0.04f, 0.16f) else listOf(0.30f, 0.65f)
+            assertTrue("both tints over the bare page are guarded", tints.all { a -> k.glass.page.any { it.near(Color.White.copy(alpha = a).compositeOver(k.bg)) } })
+            assertEquals("page: 2 tints; shapes: 2 tints x (brightest, darkest)", 6, k.glass.all.size)
+            assertTrue(k.glass.all.all { it.alpha == 1f })
+            // A field's own centre colour over the page is never brighter or darker than the extremes guarded (only one field is full strength at a time).
+            val lums = k.glass.shapes.map { it.luminance() }
+            for (f in k.glow) {
+                val over = Color.White.copy(alpha = tints.last()).compositeOver(f.color.compositeOver(k.bg)).luminance()
+                assertTrue("dark=$dark field ${f.color} over page ($over) is within ${lums.min()}..${lums.max()}", over <= lums.max() + 0.02f || over >= lums.min() - 0.02f)
+            }
+        }
         for (theme in listOf(ThemeId.BOREALIS, ThemeId.MATERIAL_YOU)) assertTrue(t(theme, true).glass.all.isEmpty())
     }
 
@@ -232,8 +258,8 @@ class PalettesTest {
         assertEquals(a(0xFFFFFFFF, 0.14f), k.hairline)
         assertEquals(a(0xFFFFFFFF, 0.12f), k.pillSecondaryBg)
         assertEquals(listOf(Color(0xFFF2F4F7)), k.primaryStops)
-        assertEquals(listOf(a(0xFF4A6A8F, 0.55f), a(0xFFA08A6A, 0.45f), a(0xFF5A6270, 0.55f), a(0xFF4A6A8F, 0.55f)), k.glow.map { it.color })
-        assertEquals(0f, k.grainAlpha, 0f); assertEquals(26.dp, k.cornerCard); assertEquals(28.dp, k.cardBlur)
+        assertEquals(listOf(a(0xFF4179C8, 0.55f), a(0xFF6B51B8, 0.55f), a(0xFF4EA9BC, 0.55f), a(0xFF546CB6, 0.55f)), k.glow.map { it.color })
+        assertEquals(0.10f, k.grainAlpha, 0f); assertEquals(26.dp, k.cornerCard); assertEquals(28.dp, k.cardBlur)
         assertEquals(Color(0xFFF2F4F7), k.text); assertShiftOf("muted", Color(0xFF9AA1AC), k.muted, listOf(k.bg, surface) + k.glass.page); assertEquals(Color(0xFFF2F4F7), k.accent)
         assertEquals(k.bg, k.onPrimary); assertEquals(Color(0xFFE8ECF1), k.pillSecondaryText)
         assertShiftOf("warning", Color(0xFFF5C38B), k.warning, listOf(k.bg, surface))
@@ -246,8 +272,8 @@ class PalettesTest {
         assertEquals(a(0xFFFFFFFF, 0.80f), k.hairline)
         assertEquals(Color.Black.copy(alpha = 0.06f), k.pillSecondaryBg)
         assertEquals(listOf(Color(0xFF0F1115)), k.primaryStops)
-        assertEquals(listOf(a(0xFFB4C8E4, 0.9f), a(0xFFE8DAC6, 0.9f), a(0xFFCDE1D7, 0.9f), a(0xFFB4C8E4, 0.9f)), k.glow.map { it.color })
-        assertEquals(0f, k.grainAlpha, 0f); assertEquals(26.dp, k.cornerCard); assertEquals(28.dp, k.cardBlur)
+        assertEquals(listOf(a(0xFF9ABFF4, 0.8f), a(0xFFB4A1EC, 0.8f), a(0xFFA0E1EE, 0.8f), a(0xFFA2B5EB, 0.8f)), k.glow.map { it.color })
+        assertEquals(0.16f, k.grainAlpha, 0f); assertEquals(26.dp, k.cornerCard); assertEquals(28.dp, k.cardBlur)
         assertEquals(Color(0xFF0F1115), k.text); assertEquals(Color(0xFF0F1115), k.accent); assertEquals(Color.White, k.onPrimary)
         assertEquals(Color(0xFF2A2D33), k.pillSecondaryText)
         assertShiftOf("muted", Color(0xFF6B717B), k.muted, listOf(k.bg, surface))

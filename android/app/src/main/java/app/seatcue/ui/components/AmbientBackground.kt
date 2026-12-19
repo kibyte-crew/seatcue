@@ -18,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.palette.graphics.Palette
 import app.seatcue.data.Ambience
@@ -58,7 +59,11 @@ fun AmbientBackground(glow: List<GlowBlob>, posterColors: List<Color>, movingEna
 @Composable
 internal fun DriftBackground(glow: List<GlowBlob>, posterColors: List<Color>, ambience: Ambience, movingEnabled: Boolean, modifier: Modifier = Modifier) {
     val blobs = remember(glow, posterColors, ambience) { tintGlow(glow, posterColors, ambience) }
-    val bg = LocalSeatCueTokens.current.bg
+    val tokens = LocalSeatCueTokens.current
+    val bg = tokens.bg
+    val glass = tokens.isGlass
+    val grain = tokens.grainAlpha
+    val dark = tokens.isDark
     val drift: State<Float> = if (movingEnabled && rememberMotionRunning()) {
         rememberInfiniteTransition(label = "drift").animateFloat(0f, 1f, infiniteRepeatable(tween(36_000, easing = LinearEasing), RepeatMode.Restart), label = "drift")
     } else remember { mutableFloatStateOf(0f) }
@@ -72,10 +77,13 @@ internal fun DriftBackground(glow: List<GlowBlob>, posterColors: List<Color>, am
             val dx = sin(angle + i) * 0.04f * size.width
             val dy = cos(angle + i * 1.7f) * 0.03f * size.height
             val c = Offset(b.x * size.width + dx, b.y * size.height + dy)
-            val fade = if (b.core > 0f) Brush.radialGradient(0f to b.color, b.core to b.color, 1f to Color.Transparent, center = c, radius = r)
-            else Brush.radialGradient(listOf(b.color, Color.Transparent), center = c, radius = r)
-            drawCircle(fade, radius = r, center = c)
+            if (b.radiusY > 0f) {
+                // An ellipse (Frost's fields): a same-colour clear end keeps the fade from greying toward transparent black.
+                val fade = Brush.radialGradient(listOf(b.color, b.color.copy(alpha = 0f)), center = c, radius = r)
+                scale(1f, b.radiusY * size.height / r, pivot = c) { drawCircle(fade, radius = r, center = c) }
+            } else drawCircle(Brush.radialGradient(listOf(b.color, Color.Transparent), center = c, radius = r), radius = r, center = c)
         }
+        if (glass) drawBackdropGrain(grain, dark)
     }
 }
 

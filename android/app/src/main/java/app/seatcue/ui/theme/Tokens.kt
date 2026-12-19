@@ -7,11 +7,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 
 /**
- * A soft radial glow behind the content. [x], [y] and [radius] are fractions of the screen width/height/width; [color] carries its alpha.
- * [core] is the fraction of [radius] held at the full colour before a short feathered rim fades it out (a disc with a soft edge);
- * 0 is a linear fade from the centre outwards.
+ * A soft radial glow behind the content, fading linearly from the centre colour to clear. [x], [y] and [radius] are fractions of the screen
+ * width/height/width; [color] carries its alpha. A [radiusY] above 0 (a fraction of the screen height) makes it an ellipse; 0 is a circle.
  */
-data class GlowBlob(val color: Color, val x: Float, val y: Float, val radius: Float, val core: Float = 0f)
+data class GlowBlob(val color: Color, val x: Float, val y: Float, val radius: Float, val radiusY: Float = 0f)
 
 /**
  * The opaque colours a translucent glass card (Frost) can show behind its text, each under the lightest and the heaviest glass tint:

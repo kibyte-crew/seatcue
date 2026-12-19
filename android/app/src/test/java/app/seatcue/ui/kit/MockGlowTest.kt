@@ -56,11 +56,12 @@ class MockGlowTest {
 
     private fun Color.near(o: Color, eps: Float = 0.02f) = Math.abs(red - o.red) < eps && Math.abs(green - o.green) < eps && Math.abs(blue - o.blue) < eps
 
-    @Test fun frostShapesAreSolidAcrossTheirCoreAndFadeOnlyAtTheRim() {
+    @Test fun frostFieldsHaveNoCoreAndFadeSmoothlyFromTheirCentreToClearAtTheirEdge() {
         var blob = app.seatcue.ui.theme.GlowBlob(Color.Unspecified, 0f, 0f, 0f)
         var bg = Color.Unspecified
         rule.setContent {
-            SeatCueTheme(Appearance(theme = ThemeId.FROST, mode = Mode.DARK)) {
+            SeatCueTheme(Appearance(theme = ThemeId.FROST, mode = Mode.DARK, grain = false)) {
+                // The second field sits on the left edge, so sample the first (top right) towards the screen's inside.
                 blob = LocalSeatCueTokens.current.glow.first(); bg = LocalSeatCueTokens.current.bg
                 Box(Modifier.size(300.dp, 600.dp).testTag("glow")) { MockGlow() }
             }
@@ -68,15 +69,45 @@ class MockGlowTest {
         val img = rule.onNodeWithTag("glow").captureToImage()
         val px = img.toPixelMap()
         val w = img.width.toFloat(); val h = img.height.toFloat()
-        fun at(dx: Float) = px[((blob.x + dx) * w).toInt(), (blob.y * h).toInt()].copy(alpha = 1f)
-        val centre = at(0f)
-        assertTrue("the shape shows over the page: $centre vs $bg", !centre.near(bg, 0.05f))
-        // Halfway to the rim and at the core's edge it is still the full colour: a disc, so the blur has an edge to work on.
-        assertTrue("plateau at 50 % of the radius: ${at(-blob.radius * 0.5f)} vs $centre", at(-blob.radius * 0.5f).near(centre))
-        assertTrue("plateau at 85 % of the radius: ${at(-blob.radius * 0.85f)} vs $centre", at(-blob.radius * 0.85f).near(centre))
-        // Past the radius it is the page again, and the rim between is a short fade, not a hard cut: a mid-rim point is in between.
-        assertTrue("clear beyond the radius: ${at(-blob.radius * 1.05f)} vs $bg", at(-blob.radius * 1.05f).near(bg, 0.03f))
-        val rim = at(-blob.radius * (blob.core + 1f) / 2f)
-        assertTrue("mid-rim $rim is neither the full colour nor the page", !rim.near(centre, 0.01f) && !rim.near(bg, 0.01f))
+        fun at(f: Float) = px[((blob.x - blob.radius * f) * w).toInt().coerceIn(0, img.width - 1), ((blob.y) * h).toInt().coerceIn(0, img.height - 1)].copy(alpha = 1f)
+        fun dist(c: Color) = Math.abs(c.red - bg.red) + Math.abs(c.green - bg.green) + Math.abs(c.blue - bg.blue)
+        val steps = listOf(0.05f, 0.25f, 0.5f, 0.75f, 0.95f).map { dist(at(it)) }
+        assertTrue("the centre shows over the page: ${dist(at(0.05f))}", steps[0] > 0.1f)
+        assertTrue("colour decreases strictly outwards, no plateau: $steps", steps.zipWithNext().all { (a, b) -> b < a - 0.01f })
+        assertTrue("clear past the radius: ${dist(at(1.05f))}", dist(at(1.05f)) < 0.03f)
+    }
+
+    @Test fun frostFieldsAreFourFieldsWithAnElliptical() {
+        var glow = emptyList<app.seatcue.ui.theme.GlowBlob>()
+        rule.setContent {
+            SeatCueTheme(Appearance(theme = ThemeId.FROST, mode = Mode.DARK)) {
+                glow = LocalSeatCueTokens.current.glow
+                Box(Modifier.size(300.dp, 600.dp)) { MockGlow() }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(4, glow.size)
+        assertTrue(glow.all { it.radiusY > 0f })
+    }
+
+    /** How rough a 40 px square of Frost's backdrop is: the mean change in colour between neighbouring pixels. A smooth gradient has almost none. */
+    private fun roughness(grain: Boolean): Float {
+        rule.setContent {
+            SeatCueTheme(Appearance(theme = ThemeId.FROST, mode = Mode.DARK, grain = grain)) { Box(Modifier.size(300.dp, 600.dp).testTag("glow")) { MockGlow() } }
+        }
+        val px = rule.onNodeWithTag("glow").captureToImage().toPixelMap()
+        var sum = 0f
+        for (x in 150 until 190) for (y in 300 until 340) sum += Math.abs(px[x, y].green - px[x + 1, y].green)
+        return sum / (40 * 40)
+    }
+
+    @Test fun frostGrainIsPaintedIntoTheBackdropWhenFilmGrainIsOn() {
+        val r = roughness(true)
+        assertTrue("grain adds texture: $r", r > 0.004f)
+    }
+
+    @Test fun frostBackdropIsSmoothWhenFilmGrainIsOff() {
+        val r = roughness(false)
+        assertTrue("no grain: $r", r < 0.002f)
     }
 }

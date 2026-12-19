@@ -5,11 +5,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import app.seatcue.data.ThemeId
 import app.seatcue.data.TitleFont
 import com.materialkolor.dynamicColorScheme
+import com.materialkolor.hct.Hct
 import com.materialkolor.ktx.toHct
 
 /**
@@ -39,20 +40,37 @@ object Palettes {
         Color(0xFFB5D99C) to Color(0xFF8EC5C2), Color(0xFFF2B8A2) to Color(0xFFB8A2F2),
     )
 
-    /** Frost backdrop blobs (light mode colours) from the appearance.html swatches; dark mode darkens them. */
-    private val frostSwatches = listOf(
-        listOf(0xFFB4C8E4, 0xFFE8DAC6, 0xFFCDE1D7), listOf(0xFFE6D3E8, 0xFFD3DFE8, 0xFFDCD0E6), listOf(0xFFF0DCC8, 0xFFE8C9C9, 0xFFF0D6C8),
-        listOf(0xFFCFE3D4, 0xFFD8D3EA, 0xFFCBDEDE), listOf(0xFFD9D9D9, 0xFFBFC6CF, 0xFFCED2D8),
-    ).map { row -> row.map { Color(it.toInt()) } }
-
-    /** Frost's shapes hold their full colour out to this fraction of their radius, then fade over a short rim: discs with a soft edge, so the blur has an edge to frost. */
-    private const val FrostCore = 0.93f
-
     /**
-     * Frost's backdrop shapes (x, y, radius as fractions of the screen), laid out as in the approved glass mock: discs about 60 % of the
-     * screen wide that do not overlap, each with a feathered rim, never a hard edge. The fourth repeats the first colour.
+     * Frost's backdrop is an aurora mesh: four wide fields (centre x, y as fractions of the screen, then the radius to fully clear in
+     * widths and heights) that fade smoothly from their centre colour to nothing and melt into each other, drawn in this order.
+     * From the approved mesh mock (`radial-gradient(w% h% at x% y%, colour, transparent 72%)` on a box 140 % of the screen).
      */
-    private val frostPositions = listOf(Triple(0.85f, 0.24f, 0.35f), Triple(0.09f, 0.65f, 0.29f), Triple(0.90f, 0.70f, 0.36f), Triple(0.36f, 0.86f, 0.26f))
+    private val frostFields = listOf(
+        listOf(0.89f, 0.02f, 0.42f, 0.30f), listOf(-0.03f, 0.47f, 0.40f, 0.32f), listOf(1.00f, 0.84f, 0.46f, 0.34f), listOf(0.25f, 1.17f, 0.50f, 0.30f),
+    )
+
+    /** The fields' colours per palette (alpha is applied separately: dark [FrostDarkAlpha], light [FrostLightAlpha]); dark keeps the colour rich rather than darkening it. */
+    private val frostDarkSwatches = listOf(
+        listOf(0xFF4179C8, 0xFF6B51B8, 0xFF4EA9BC, 0xFF546CB6), listOf(0xFFAD54B6, 0xFF548DB6, 0xFF7D56B3, 0xFFAC5D98),
+        listOf(0xFFC88041, 0xFFBC4E4E, 0xFFC86A41, 0xFFAF5A6F), listOf(0xFF60A972, 0xFF685AAF, 0xFF5DACAC, 0xFF62A785),
+        listOf(0xFF788391, 0xFF738596, 0xFF7B818E, 0xFF768993),
+    ).map { row -> row.map { Color(it.toInt()) } }
+    private val frostLightSwatches = listOf(
+        listOf(0xFF9ABFF4, 0xFFB4A1EC, 0xFFA0E1EE, 0xFFA2B5EB), listOf(0xFFE5A2EB, 0xFFA2CDEB, 0xFFC1A4EA, 0xFFE7A7D7),
+        listOf(0xFFF4C49A, 0xFFEEA0A0, 0xFFF4B59A, 0xFFE9A5B6), listOf(0xFFA8E6B7, 0xFFB0A5E9, 0xFFA7E7E7, 0xFFA9E5C7),
+        listOf(0xFFB3C4DB, 0xFFB1C7DD, 0xFFB4C1D9, 0xFFB2CEDC),
+    ).map { row -> row.map { Color(it.toInt()) } }
+    private const val FrostDarkAlpha = 0.55f
+    private const val FrostLightAlpha = 0.80f
+
+    /** The backdrop is sampled on a grid of this many steps across and down when looking for the colours glass can sit on. */
+    private const val GlassSamples = 40
+
+    /** The fraction of the screen's width and height at its edges where no card text sits (card margins, system bars), so the fields' strongest colour on the very edge is not guarded. */
+    private const val GlassInset = 0.06f
+
+    /** [c] kept at its HCT hue and chroma but moved to [tone], so a custom seed's fields are as rich as the palettes' and never muddy. */
+    private fun atTone(c: Color, tone: Double): Color = c.toHct().let { Color(Hct.from(it.hue, it.chroma, tone).toInt()) }
 
     fun tokens(theme: ThemeId, dark: Boolean, paletteIndex: Int, seed: Int?, wallpaperScheme: ColorScheme?): SeatCueTokens {
         val index = paletteIndex.coerceIn(0, 4)
@@ -68,13 +86,21 @@ object Palettes {
 
     /**
      * Every opaque colour Frost's glass card can show behind its text, under the lightest and the heaviest glass tint: over the bare
-     * [bg], and over each backdrop shape (they do not overlap). Text and actions are kept at 4.5:1 on all of them; captions and status
+     * [bg], and over the brightest and the darkest colour the [fields] make anywhere a card's text can be, the screen less a [GlassInset] margin (they overlap and fade, so this is
+     * sampled over the screen rather than read off one field). Text and actions are kept at 4.5:1 on all of them; captions and status
      * lines at 4.5:1 on the first group and 3:1 on the second.
      */
-    private fun glassSurfaces(blobs: List<Color>, bg: Color, dark: Boolean): GlassSurfaces {
+    private fun glassSurfaces(fields: List<GlowBlob>, bg: Color, dark: Boolean): GlassSurfaces {
         val tints = listOf(0f, 1f).map { glassStyle(it, dark, 0.dp).tintAlpha }
         fun under(u: Color) = tints.map { Color.White.copy(alpha = it).compositeOver(u) }
-        return GlassSurfaces(page = under(bg), shapes = blobs.flatMap { under(it.compositeOver(bg)) })
+        val seen = (0..GlassSamples).flatMap { iy -> (0..GlassSamples).map { ix -> ix.toFloat() / GlassSamples to iy.toFloat() / GlassSamples } }.map { (gx, gy) ->
+            val px = GlassInset + gx * (1f - 2 * GlassInset); val py = GlassInset + gy * (1f - 2 * GlassInset)
+            fields.fold(bg) { under, f ->
+                val d = Math.hypot(((px - f.x) / f.radius).toDouble(), ((py - f.y) / f.radiusY).toDouble()).toFloat()
+                f.color.copy(alpha = f.color.alpha * (1f - d).coerceIn(0f, 1f)).compositeOver(under)
+            }
+        }
+        return GlassSurfaces(page = under(bg), shapes = listOf(seen.maxBy { it.luminance() }, seen.minBy { it.luminance() }).flatMap { under(it) })
     }
 
     private fun scheme(seed: Color, dark: Boolean) = dynamicColorScheme(seed, dark, false)
@@ -126,18 +152,13 @@ object Palettes {
         val bg = if (dark) Color(0xFF0E1013) else Color(0xFFEDEFF2)
         val text = if (dark) Color(0xFFF2F4F7) else Color(0xFF0F1115)
         val muted = if (dark) Color(0xFF9AA1AC) else Color(0xFF6B717B)
-        val verbatim = index == 0 && seed == null
-        val backdrop = if (seed != null) scheme(Color(seed), false).let { listOf(it.primaryContainer, it.secondaryContainer, it.tertiaryContainer) }
-        else frostSwatches[index]
-        val blobs = when {
-            // Dusty blue, sand and slate: the three shapes of the glass mock, so frosting has something to blur.
-            verbatim && dark -> listOf(Color(0xFF4A6A8F).copy(alpha = 0.55f), Color(0xFFA08A6A).copy(alpha = 0.45f), Color(0xFF5A6270).copy(alpha = 0.55f))
-            dark -> backdrop.map { lerp(it, Color.Black, 0.5f).copy(alpha = 0.5f) }
-            else -> backdrop.map { it.copy(alpha = 0.9f) }
-        }.let { it + it.first() }
+        val colours = if (seed != null) scheme(Color(seed), dark).let { listOf(it.primary, it.tertiary, it.secondary, it.primary) }
+            .map { atTone(it, if (dark) 50.0 else 80.0).copy(alpha = if (dark) FrostDarkAlpha else FrostLightAlpha) }
+        else (if (dark) frostDarkSwatches else frostLightSwatches)[index].map { it.copy(alpha = if (dark) FrostDarkAlpha else FrostLightAlpha) }
+        val fields = colours.mapIndexed { i, c -> frostFields[i].let { GlowBlob(c, it[0], it[1], it[2], radiusY = it[3]) } }
         // The card is glass. Text and actions read at 4.5:1 on the page, the token card and every surface the glass can show. Captions and
         // status lines (they always carry a label or icon too) read at 4.5:1 on the page and glass over the plain page, and at 3:1 on glass over a shape.
-        val glass = glassSurfaces(blobs, bg, dark)
+        val glass = glassSurfaces(fields, bg, dark)
         val card = if (dark) Color(0xFF1E2026).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.48f)
         val surface = card.compositeOver(bg)
         val strong = listOf(bg, surface) + glass.page
@@ -154,8 +175,8 @@ object Palettes {
             pillSecondaryText = Contrast.ensureTwoTier(
                 pillText, listOf(bg, surface).map { pillBg.compositeOver(it) } + glass.page.map { pillBg.compositeOver(it) }, glass.shapes.map { pillBg.compositeOver(it) },
             ),
-            glow = blobs.mapIndexed { i, c -> frostPositions[i].let { GlowBlob(c, it.first, it.second, it.third, core = FrostCore) } },
-            grainAlpha = 0f, cornerCard = 26.dp,
+            glow = fields,
+            grainAlpha = if (dark) 0.10f else 0.16f, cornerCard = 26.dp,
             warning = Contrast.ensureTwoTier(Warning, strong, glass.shapes), failure = Contrast.ensureTwoTier(Failure, strong, glass.shapes),
             titleFamily = Fonts.title(ThemeId.FROST, TitleFont.SANS), isDark = dark,
             glass = glass, mono = true,
