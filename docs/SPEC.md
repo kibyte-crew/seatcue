@@ -332,7 +332,7 @@ The city chip (Home header, Create step 1, Setup "Your city", Settings "City") o
 
 Five screens, one flow, a close (✕) at the top-left of step 1 and "‹ Back" on later steps. Each of steps 1-4 shows "Step N of 4" as its subtitle and a **4-segment progress bar** (segments filled = step number, each filled segment a gradient). Review has no progress bar and the subtitle "Read it back once".
 
-**Step button.** The step action is a round arrow at the bottom right (56 dp), gradient fill, static glow; the mock's full-width bar was deliberately replaced.
+**Step button.** The step action is a round arrow at the bottom right (56 dp), gradient fill, a slow breathing glow while it is enabled; the mock's full-width bar was deliberately replaced.
 - A ring around it fills with progress: N/4 at step N, full at Review. It animates in step with the slide (instant under Reduced motion).
 - Disabled: the button turns dark with no glow, and a small hint pill at the bottom left says what is missing: "Pick a movie", "Pick a theatre and a date", "Pick a theatre" or "Pick a date".
 - Accessible names: "Next"; at Review a check icon named "Start watching"; while saving a spinner named "Saving…".
@@ -506,7 +506,7 @@ Each theme defines the same token set: background, text, muted text, accent, acc
 | Muted text | `#9AA1AC` | `#6B717B` |
 | Accent | `#F2F4F7` (the text colour) | `#0F1115` |
 | Primary action | solid `#F2F4F7` ink, text `#0E1013` (selected chips, filled buttons, finished progress, the chosen segment, a switch on; chips also get a tick) | solid `#0F1115` ink, text white (same rule) |
-| Card surface | glass: white 4-16% + blur up to 28 dp (token `#1E2026` 42% stays for contrast maths) | glass: white 30-65% + blur up to 28 dp (token white 48%) |
+| Card surface | glass: dark tint `#181B22` at 16-56% (0.40 at the default Glass intensity of 60%) + blur up to 28 dp (token `#1E2026` 42% stays for contrast maths) | glass: white 30-65% + blur up to 28 dp (token white 48%) |
 | Hairline | white 14% (dividers); glass card edge white 10-20% | white 80% (dividers); glass card edge white 55-85% |
 | Corner radius (Round) | 26 dp | 26 dp |
 
@@ -534,7 +534,7 @@ A live preview card at the top (the mock's size, not full-screen; its "Watching"
 |---|---|
 | Look | Mode (System / Dark / Light); True black (dark only, "Pure black in dark mode, saves OLED battery"); Theme tiles; Palette (5 curated palettes per theme + custom colour) |
 | Atmosphere | Poster ambience (Off / Subtle / Vivid, "Background glow from the spotlight poster"); Film grain; Glass intensity (Frost only; "How frosted the cards look", see 6.2) |
-| Motion | Animations (System / Full / Reduced); Moving background. **Hidden while signature motion is parked** (6.5); stored values are kept and ignored |
+| Motion | Animations (System / Full / Reduced); Moving background. Both apply while signature motion is on (6.5); with the build switch `MOTION_PARKED` set, they are hidden and their stored values ignored |
 | Shape and type | Titles (Sans / Serif); Corners (Round / Soft / Square) |
 | Seat map | Seat colours (Theme / High contrast); Colour-blind safe ("Adds shapes and patterns to every seat state"), with a preview of free, booked, wanted, match |
 | Seat alarm screen | Style (Theme / High contrast) |
@@ -544,8 +544,8 @@ Controls that do not apply are greyed with the reason in place of the helper tex
 
 ### 6.5 Motion
 
-- **Signature motion is parked.** One build-time switch (`MOTION_PARKED`) turns off the AGSL aurora, parallax, rolling counters, breathing and shimmer pills, seat ripples, the alarm's pulsing rings and particles, the light sweep trail and the shared-element transition. The code stays for later. The background is the static Borealis glow; the alarm's rings are drawn static.
-- **What still moves**: the plain horizontal slide between screens and Create steps (no crossfade double exposure), the step button's ring, and platform sheet and dropdown motion.
+- **Signature motion is on app-wide.** One build-time switch (`MOTION_PARKED`, currently false) can turn it all off again: the AGSL aurora, parallax, rolling counters, breathing and shimmer pills, seat ripples, the alarm's pulsing rings and particles, the light sweep trail and the shared-element transition. With it parked, the background is a static glow and the alarm's rings are drawn static.
+- **Always moves, even when parked**: the plain horizontal slide between screens and Create steps (no crossfade double exposure), the step button's ring, and platform sheet and dropdown motion.
 - **Reduced motion**: when Animations = Reduced, or System with the system animation scale at 0, every animation shows its static end state (no infinite transitions, no shader time).
 - Motion runs only while the UI is visible; it never affects the background watcher.
 - Predictive back is off (see the navigation note at the top of section 5). Leaving the app uses Android's default close.
@@ -694,5 +694,5 @@ None of these exist in the app yet; do not document or depend on them as behavio
 - **Keyboard-open hitch**: about five janky frames when the keyboard opens on Create step 1 (the inset-driven relayout is the suspect).
 - **Rows slider for repeated-letter halls**: halls that restart row letters per class (3.3) show slider stops only for rows whose letter is unique in the hall. A letter range such as "C–E" still matches rows C–E of every class (by row label), and marking seats, row-letter taps, Centre and Category work; a slider by row position with the class name is planned.
 - **TalkBack pass on a real device** across all screens.
-- Signature motion (6.5), once it can meet the smoothness bar, and the original design's richer motion list (shared-element transitions, parallax, ripples, rolling counters).
+- Smoothness checks on slower phones for the signature motion (6.5), which is now on.
 - Fixing the Node script's seat-layout parser for the zone token format (the Node `bms.js --seats` supports the classic and PVR/INOX formats only).

@@ -8,8 +8,8 @@
 @font-face { font-family: "Manrope"; src: url("../fonts/manrope-wght.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
 
 /* Palette "Velvet" (chosen 2026-12-17): warm theatre black, crimson velvet seats,
-   projector-white light, mint as the one "seat open" signal. Phone screens keep the
-   app's real Borealis theme via .app-theme (below). ?palette=borealis restores the old page palette. */
+   projector-white light, mint as the one "seat open" signal. Phone screens use their own
+   teal mock palette via .app-theme (below); the app itself no longer has a Borealis theme. ?palette=borealis restores the old page palette. */
 :root {
   color-scheme: dark;
 
@@ -115,8 +115,8 @@
   --hero-phone-edge: rgba(243, 236, 228, .16);
 }
 
-/* The app's own Borealis theme. Put .app-theme on every phone (story phones and .hero-phone)
-   so the mock screens match the real app, whatever the page palette is. */
+/* The landing page's own teal palette for the phone mockups (the class name is historical: the app's Borealis theme was removed). Put .app-theme on every phone (story phones and .hero-phone)
+   so the mock screens look alike, whatever the page palette is. */
 .app-theme {
   --bg: #0A0F0E;
   --bg-deep: #050807;

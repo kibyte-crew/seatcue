@@ -4,8 +4,21 @@ All notable changes to SeatCue are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- Create: a "Selected" card for a movie picked from search, monogram tiles for movies without a poster, a mini-ticket show picker, and a notify-only card.
+- Create: wide halls open zoomed in on the seat map, with row letters pinned on the left, zoom (Fit, +, -) and pan controls, and a pan bar that screen readers can move.
+- Create review: a warning callout with an icon when a format is not listed, icons, jump-back chips to edit each part, and a gently breathing Next button glow.
+- Alert details: a Status card for waiting and running alerts, a paused banner, clearer wording for ended alerts, and icons on the buttons.
+- Match: buttons with icons.
+- My Alerts: a first-run welcome.
+- Settings: list icons, city landmark glyphs, a Setup dialog with numbered steps, Appearance with stacking, a preview and captions, an ntfy explainer with a test notification, and About links and header (showing the icon you chose).
+- An opening animation.
+
 ### Changed
 
+- Motion is on app-wide.
+- Frost's glass cards are darker.
 - The Borealis theme is removed; Frost is now the default theme, with its first palette. Anyone who had Borealis selected opens as Frost, and every other setting is kept.
 
 ## [0.2.0] - 2026-12-19
