@@ -190,16 +190,16 @@ fun <T> Segmented(
 }
 
 /**
- * Row = title on the left, a [Segmented] on the right. A row with helper text (or a [reason]) is stacked instead: title + helper, then the
- * control full width on its own line below, so a wrapping helper never squeezes the control.
+ * Row = title + helper on the left, a [Segmented] on the right. With [stacked] (a helper that wraps, e.g. Poster ambience) the title + helper come
+ * first and the control goes full width on its own line below.
  */
 @Composable
 fun <T> ChoiceRow(
     title: String, subtitle: String?, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, tag: String, reason: String? = null,
-    fontFor: (T) -> FontFamily? = { null },
+    fontFor: (T) -> FontFamily? = { null }, stacked: Boolean = false,
 ) {
-    if (subtitle == null && reason == null) {
-        SettingRow(title, null) { Segmented(options, selected, onSelect, tag, true, fontFor) }
+    if (!stacked) {
+        SettingRow(title, subtitle, reason = reason) { Segmented(options, selected, onSelect, tag, reason == null, fontFor) }
         return
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 15.8.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -124,7 +124,7 @@ fun AppearanceContent(appearance: Appearance, onChange: (Appearance) -> Unit, on
             row {
                 ChoiceRow("Poster ambience", "Background glow from the spotlight poster",
                     listOf(Ambience.OFF to "Off", Ambience.SUBTLE to "Subtle", Ambience.VIVID to "Vivid"), appearance.posterAmbience,
-                    { onChange(appearance.copy(posterAmbience = it)) }, "ambience")
+                    { onChange(appearance.copy(posterAmbience = it)) }, "ambience", stacked = true)
             }
             row { ToggleRow("Film grain", null, appearance.grain, { onChange(appearance.copy(grain = it)) }, "grain") }
             row { GlassIntensity(appearance, onChange) }
@@ -166,6 +166,7 @@ fun AppearanceContent(appearance: Appearance, onChange: (Appearance) -> Unit, on
                     { onChange(appearance.copy(colourBlindSafe = it)) }, "colour-blind")
             }
         }
+        SectionLabel("Seat map")
         SeatPreview(appearance)
         SectionLabel("Seat alarm screen")
         GroupCard {

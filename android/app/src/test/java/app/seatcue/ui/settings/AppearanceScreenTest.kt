@@ -180,4 +180,14 @@ class AppearanceScreenTest {
         rule.onNodeWithTag("glass-intensity").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * 0.1f, centerY), androidx.compose.ui.geometry.Offset(width * 0.9f, centerY)) }
         assertEquals(before, appearance.glassIntensity)
     }
+
+    @Test fun styleRowControlStaysBesideItsLabelWhilePosterAmbienceStacks() {
+        show(Appearance())
+        val label = rule.onNodeWithText("High contrast is hardest to miss").performScrollTo().getUnclippedBoundsInRoot()
+        val control = rule.onNodeWithTag("alarm-style-Theme").getUnclippedBoundsInRoot()
+        assertTrue("Style control top ${control.top} must be above its helper bottom ${label.bottom}", control.top < label.bottom)
+        assertTrue("Style control must sit to the right of its helper", control.left >= label.right || control.left > label.left)
+        val poster = rule.onNodeWithText("Background glow from the spotlight poster").performScrollTo().getUnclippedBoundsInRoot()
+        assertTrue(rule.onNodeWithTag("ambience-Off").getUnclippedBoundsInRoot().top >= poster.bottom)
+    }
 }
