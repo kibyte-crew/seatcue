@@ -5,7 +5,7 @@ set -e
 H=$(cd "$(dirname "$0")/.." && pwd); A="$H/adb.sh"
 "$A" launch; sleep 5
 # The floating pill hides when every alert has ended (Home shows the calm card's own Create button instead).
-"$A" tapid create-pill 2>/dev/null || "$A" tapt "Create alert"; sleep 3
+"$A" tapid create-pill 2>/dev/null || "$A" tapid empty-create 2>/dev/null || "$A" tapt "Create alert"; sleep 3
 "$A" shot 01-movie@create1-movie
 "$A" tapt "Dune"; sleep 2
 "$A" shot 01b-tile-selected@create1-movie

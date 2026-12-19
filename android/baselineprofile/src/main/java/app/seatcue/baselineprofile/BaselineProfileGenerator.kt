@@ -34,14 +34,14 @@ class BaselineProfileGenerator {
             startActivityAndWait()
             // A fresh install opens the one-time Setup checklist first; Done leaves it (changes no permission).
             device.wait(Until.findObject(By.res(Pattern.compile("^(.*/)?setup-done$"))), 3000)?.click()
-            waitTag("create-pill")
+            waitTagRe("create-pill|empty-create")  // the pill, or the first-run empty state's own button
 
             // City sheet open + close
             tag("city-chip")?.click(); settle()
             device.pressBack(); settle()
 
             // Create: movie -> theatres -> show -> seats -> review, then back out (never saving)
-            tag("create-pill")?.click(); settle()
+            tagRe("create-pill|empty-create")?.click(); settle()
             tagRe("poster-(?!title).*")?.click(); settle()
             tag("movie-search")?.click(); settle()          // search focus (keyboard)
             device.pressBack(); settle()                    // closes the keyboard / dropdown
@@ -70,7 +70,7 @@ class BaselineProfileGenerator {
 
     private fun tag(id: String) = device.wait(Until.findObject(By.res(Pattern.compile("^(.*/)?$id$"))), 2500)
     private fun tagRe(re: String) = device.wait(Until.findObject(By.res(Pattern.compile("^(.*/)?($re)$"))), 2500)
-    private fun waitTag(id: String) = checkNotNull(tag(id)) { "Home never showed ($id)" }
+    private fun waitTagRe(re: String) = checkNotNull(tagRe(re)) { "Home never showed ($re)" }
 
     /** The pinned Next button, if it is enabled; otherwise the journey just moves on. */
     private fun next() {

@@ -155,17 +155,19 @@ class HomeViewModel(
     val nowShowing = MutableStateFlow<List<Movie>>(emptyList())
     private var nowShowingCity: City? = null
 
-    /** Loads the collage movies once per city; a failed load is retried on the next call. */
+    /** Loads the collage movies once per city, and only while there are no alerts; a failed load is retried on the next call. */
     fun loadNowShowing(city: City) {
-        if (nowShowingCity == city) return
+        if (nowShowingCity == city || lastAlerts.isNotEmpty()) return
         nowShowingCity = city
         viewModelScope.launch {
             try {
-                nowShowing.value = fetchNowShowing(city)
+                val movies = fetchNowShowing(city)
+                // A slow answer for a city the user has since left must not replace the current city's list.
+                if (nowShowingCity == city) nowShowing.value = movies
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                nowShowingCity = null
+                if (nowShowingCity == city) nowShowingCity = null
             }
         }
     }

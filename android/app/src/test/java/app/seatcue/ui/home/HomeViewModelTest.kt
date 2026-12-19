@@ -258,4 +258,56 @@ class HomeViewModelTest {
         assertEquals("2 alerts · 1 failing · 1 issue", buildHomeState(listOf(alertView(1), alertView(2, AlertStatus.FAILING)), true, NOW, listOf("Battery restricted")).subtitle)
         assertEquals("1 alert · all healthy", buildHomeState(listOf(alertView(1)), false, NOW).subtitle)
     }
+
+    // ---- now-showing collage loading ----
+
+    private val blr = app.seatcue.core.bms.City("Bengaluru", "bengaluru", "BANG")
+    private fun movie(code: String) = app.seatcue.core.bms.Movie(code, null, code, null)
+
+    private fun vm(alerts: List<app.seatcue.data.AlertView>, fetch: suspend (app.seatcue.core.bms.City) -> List<app.seatcue.core.bms.Movie>): HomeViewModel {
+        val vm = HomeViewModel(
+            MutableStateFlow(alerts), { emptyList() }, { null }, { NOW }, { _, _ -> }, {}, fetchNowShowing = fetch,
+        )
+        // The state flow only runs (and records the alerts) while collected.
+        kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { vm.state.collect { } }
+        return vm
+    }
+
+    @Test fun nowShowingLoadsOncePerCity() {
+        val calls = mutableListOf<String>()
+        val vm = vm(emptyList()) { calls += it.slug; listOf(movie(it.slug)) }
+        vm.loadNowShowing(hyd); vm.loadNowShowing(hyd)
+        assertEquals(listOf("hyderabad"), calls)
+        vm.loadNowShowing(blr)
+        assertEquals(listOf("hyderabad", "bengaluru"), calls)
+        assertEquals(listOf("bengaluru"), vm.nowShowing.value.map { it.eventCode })
+    }
+
+    @Test fun nowShowingNotLoadedWhenAlertsExist() {
+        var calls = 0
+        val vm = vm(listOf(alertView(1))) { calls++; listOf(movie("a")) }
+        vm.loadNowShowing(hyd)
+        assertEquals(0, calls)
+        assertTrue(vm.nowShowing.value.isEmpty())
+    }
+
+    @Test fun nowShowingRetriesAfterFailure() {
+        var calls = 0
+        val vm = vm(emptyList()) { calls++; if (calls == 1) throw java.io.IOException("offline") else listOf(movie("a")) }
+        vm.loadNowShowing(hyd)
+        assertTrue(vm.nowShowing.value.isEmpty())
+        vm.loadNowShowing(hyd)
+        assertEquals(2, calls)
+        assertEquals(listOf("a"), vm.nowShowing.value.map { it.eventCode })
+    }
+
+    @Test fun staleNowShowingResponseIsIgnored() {
+        val slow = kotlinx.coroutines.CompletableDeferred<List<app.seatcue.core.bms.Movie>>()
+        val vm = vm(emptyList()) { if (it == hyd) slow.await() else listOf(movie("blr")) }
+        vm.loadNowShowing(hyd)          // still waiting
+        vm.loadNowShowing(blr)          // the user changed city
+        assertEquals(listOf("blr"), vm.nowShowing.value.map { it.eventCode })
+        slow.complete(listOf(movie("hyd")))
+        assertEquals(listOf("blr"), vm.nowShowing.value.map { it.eventCode })
+    }
 }
