@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import org.robolectric.Shadows
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
@@ -561,23 +562,53 @@ class CreateScreenTest {
     }
     private fun at(hour: Int, minute: Int) = show("A", "20251213", "S$hour$minute").let { it.copy(startsAt = it.startsAt.withHour(hour).withMinute(minute)) }
 
-    @Test fun showTimeOneLine() {
+    @Test fun showTicketHasTimeDayTheatreScreenAndFormat() {
         toShowStep(at(12, 35))
-        compose.onNodeWithText("Sat 13 · 12:35 PM · Venue A").assertExists()
-        assertEquals(1, lineCount("step-show", "Sat 13 · 12:35 PM · Venue A"))
-        compose.onNodeWithText("Screen 1 · Dolby Cinema").assertExists()
+        compose.onNodeWithTag("ticket-time", useUnmergedTree = true).assertTextEquals("12:35 PM")
+        compose.onNodeWithTag("ticket-date", useUnmergedTree = true).assertTextEquals("Sat 13 Dec")
+        compose.onNodeWithTag("ticket-venue", useUnmergedTree = true).assertTextEquals("Venue A")
+        compose.onNodeWithTag("ticket-screen", useUnmergedTree = true).assertTextEquals("Screen 1")
+        compose.onNodeWithTag("ticket-pin", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("ticket-format", useUnmergedTree = true).assertExists()
     }
 
-    @Test fun showTimeStaysWholeWithALongVenue() {
-        val long = "Asian Lakshmikala Cinepride: Moosapet"
-        toShowStep(at(12, 35).copy(venueName = long))
-        val node = compose.onNode(hasText("Sat 13 · 12:35 PM", substring = true) and hasAnyAncestor(hasTestTag("step-show")), useUnmergedTree = true)
+    @Test fun showTicketKeepsTheTimeWholeWithALongVenue() {
+        toShowStep(at(12, 35).copy(venueName = "Asian Lakshmikala Cinepride: Moosapet"))
+        compose.onNodeWithTag("ticket-time", useUnmergedTree = true).assertTextEquals("12:35 PM")
         val r = mutableListOf<TextLayoutResult>()
-        node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+        compose.onNodeWithTag("ticket-time", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
         assertEquals(1, r.single().lineCount)
-        assertTrue(r.single().layoutInput.text.text.startsWith("Sat 13 · 12:35 PM · "))   // the full time is laid out; only the venue may be cut
-        assertTrue(r.single().layoutInput.text.text.contains("12:35 PM"))
-        assertTrue(r.single().getLineEnd(0, visibleEnd = true) >= "Sat 13 · 12:35 PM".length)
+    }
+
+    @Test fun screenlessShowHasNoScreenLine() {
+        toShowStep(at(12, 35).copy(screen = ""))
+        compose.onAllNodesWithTag("ticket-screen", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test fun tappingATicketSelectsIt() {
+        toShowStep(at(19, 30), at(21, 45))
+        compose.onAllNodesWithTag("show-tick", useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodesWithTag("show-option")[0].performScrollTo().performClick()
+        compose.onAllNodesWithTag("show-option")[0].assertIsSelected()
+        compose.onAllNodesWithTag("show-option")[1].assertIsNotSelected()
+        compose.onAllNodesWithTag("show-tick", useUnmergedTree = true).assertCountEquals(1)
+        compose.onNodeWithText("Any matching show").assertIsNotSelected()
+    }
+
+    @Test fun anyMatchingShowIsFirstAndRecommended() {
+        toShowStep(at(19, 30))
+        compose.onNodeWithText("Recommended").assertExists()
+        val any = compose.onNodeWithText("Any matching show").fetchSemanticsNode().positionInRoot.y
+        val ticket = compose.onAllNodesWithTag("show-option")[0].fetchSemanticsNode().positionInRoot.y
+        assertTrue(any < ticket)
+    }
+
+    @Test fun noListedShowsExplainsAndAnyStaysSelected() {
+        toShowStep()
+        compose.onNodeWithText("No shows listed yet").assertExists()
+        compose.onNodeWithText("Any matching show will catch them the moment they appear.").assertExists()
+        compose.onAllNodesWithTag("show-option").assertCountEquals(0)
+        compose.onNodeWithText("Any matching show").assertIsSelected()
     }
 
     @Test fun venueLabelIsShort() {
@@ -613,12 +644,12 @@ class CreateScreenTest {
         vm.toggleTheatre("A"); vm.toggleDate(SAT); compose.waitForIdle()
         click("next")
         compose.onNodeWithText("Couldn't check listed shows").assertExists()
-        compose.onAllNodes(hasText("No matching shows are listed yet", substring = true)).assertCountEquals(0)
+        compose.onAllNodes(hasText("No shows listed yet")).assertCountEquals(0)
         compose.onNodeWithText("Any matching show").assertIsSelected()
         b.failDays = false; b.days["A" to "20251213"] = listOf(at(19, 30))
         click("listed-retry")
         compose.onAllNodes(hasText("Couldn't check listed shows")).assertCountEquals(0)
-        compose.onNodeWithText("Sat 13 · 7:30 PM · Venue A").assertExists()
+        compose.onNodeWithTag("ticket-time", useUnmergedTree = true).assertTextEquals("7:30 PM")
     }
 
     @Test fun anyMatchingShowIsSelectedFirst() {
@@ -629,10 +660,10 @@ class CreateScreenTest {
 
     @Test fun listedShowSelectable() {
         toShowStep(at(19, 30), at(21, 45))
-        clickText("Sat 13 · 7:30 PM · Venue A")
-        compose.onNodeWithText("Sat 13 · 7:30 PM · Venue A").assertIsSelected()
+        compose.onAllNodesWithTag("show-option")[0].performScrollTo().performClick()
+        compose.onAllNodesWithTag("show-option")[0].assertIsSelected()
         compose.onNodeWithText("Any matching show").assertIsNotSelected()
-        compose.onNodeWithText("Sat 13 · 9:45 PM · Venue A").assertIsNotSelected()
+        compose.onAllNodesWithTag("show-option")[1].assertIsNotSelected()
     }
 
     @Test fun showCrumbsAddFormatTheatresAndWhen() {

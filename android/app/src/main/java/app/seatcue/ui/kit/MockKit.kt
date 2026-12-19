@@ -218,7 +218,7 @@ fun CheckRow(
  * In a glass theme (Frost) the card is the shared glass surface, with the accent tint and border laid over it when selected.
  */
 @Composable
-fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit, titleMaxLines: Int = Int.MAX_VALUE) {
+fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit, titleMaxLines: Int = Int.MAX_VALUE, badge: String? = null) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(21.dp)
     val paint = if (t.isGlass) {
@@ -240,6 +240,10 @@ fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -
             if (selected) drawCircle(ringColor, radius = size.minDimension * 0.22f)
         }
         Column(Modifier.weight(1f)) {
+            if (badge != null) Text(
+                badge, Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(12.dp)).background(t.accent.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 2.dp),
+                color = Contrast.ensure(t.accent, t.bg), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+            )
             Text(title, color = t.text, fontSize = 16.sp, maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
         }

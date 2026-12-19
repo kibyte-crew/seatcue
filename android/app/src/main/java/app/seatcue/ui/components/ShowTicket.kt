@@ -164,7 +164,7 @@ private fun TicketRow(stubMaxShare: Float, modifier: Modifier, content: @Composa
 @Composable
 internal fun TicketFrame(
     description: String, tag: String, modifier: Modifier, stub: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit,
-    compact: Boolean = false, stubMaxShare: Float = 1f,
+    compact: Boolean = false, stubMaxShare: Float = 1f, selected: Boolean = false,
 ) {
     val t = LocalSeatCueTokens.current
     val density = LocalDensity.current
@@ -179,7 +179,7 @@ internal fun TicketFrame(
     TicketRow(
         stubMaxShare,
         modifier.fillMaxWidth().testTag(tag).clearAndSetSemantics { contentDescription = description }
-            .background(Brush.linearGradient(listOf(t.accent.copy(alpha = 0.12f), second.copy(alpha = 0.10f))), shape).border(1.dp, line, shape),
+            .background(Brush.linearGradient(listOf(t.accent.copy(alpha = 0.12f), second.copy(alpha = 0.10f))), shape).border(if (selected) 2.dp else 1.dp, if (selected) Contrast.ensure(t.text, t.bg) else line, shape),
     ) {
         Column(Modifier.testTag("ticket-stub").onSizeChanged { stubWidth = it.width }.widthIn(min = if (compact) 84.dp else 100.dp).padding(pad), content = stub)
         Box(Modifier.width(1.5.dp).drawBehind {
@@ -199,7 +199,7 @@ internal fun TicketFrame(
  */
 @Composable
 fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: String?, now: () -> Instant, modifier: Modifier = Modifier,
-    compact: Boolean = false, note: String? = null,
+    compact: Boolean = false, note: String? = null, selected: Boolean = false,
 ) {
     val t = LocalSeatCueTokens.current
     val at = startsAt.atZone(THEATRE_ZONE)
@@ -212,7 +212,7 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
     val description = listOfNotNull(
         TIME.format(at), DATE_SPOKEN.format(at), tag?.let(::spoken), venue.takeIf { it.isNotBlank() }, screenText.takeIf { it.isNotBlank() }, note?.takeIf { it.isNotBlank() }, formatText,
     ).joinToString(", ")
-    TicketFrame(description, "ticket", modifier, compact = compact, stub = {
+    TicketFrame(description, "ticket", modifier, compact = compact, selected = selected, stub = {
         Text(
             TIME.format(at), Modifier.testTag("ticket-time"), color = accent, fontFamily = t.titleFamily, fontSize = if (compact) 20.sp else 26.sp, fontWeight = FontWeight.ExtraBold,
             letterSpacing = (-0.4).sp, maxLines = 1, softWrap = false,

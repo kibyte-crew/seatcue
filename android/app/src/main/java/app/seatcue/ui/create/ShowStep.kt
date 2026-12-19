@@ -1,6 +1,20 @@
 package app.seatcue.ui.create
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import app.seatcue.ui.components.THEATRE_ZONE
+import app.seatcue.ui.components.ShowTicket
+import app.seatcue.ui.components.ticketFormat
+import app.seatcue.ui.kit.StateMessage
+import app.seatcue.ui.kit.icons.SymbolIcons
+import java.time.Instant
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.semantics.Role
@@ -21,10 +35,6 @@ import app.seatcue.ui.motion.Haptics
 import app.seatcue.ui.motion.SkeletonCard
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val WHEN = DateTimeFormatter.ofPattern("EEE d · h:mm a", Locale.ENGLISH)
 
 /** The help line under "Any matching show"; the cap is the real one the watcher applies. */
 internal fun showAnyHelp() = "Wait for shows, then watch seats in the earliest ${WatchEngine.MAX_WATCHED}. Works even before booking opens."
@@ -59,7 +69,7 @@ fun ShowStep(state: CreateState, vm: CreateViewModel) {
     val fixed = state.draft.fixedShow
     RadioCard(
         "Any matching show", showAnyHelp(), fixed == null,
-        { Haptics.tick(view); vm.chooseShow(null) },
+        { Haptics.tick(view); vm.chooseShow(null) }, badge = "Recommended",
     )
     SectionLabel("Or a show already listed")
     when {
@@ -71,15 +81,19 @@ fun ShowStep(state: CreateState, vm: CreateViewModel) {
                 color = Contrast.ensure(t.accent, t.bg), fontSize = 16.sp, fontWeight = FontWeight.Bold,
             )
         }
-        state.matchingListed.isEmpty() -> Text(
-            "No matching shows are listed yet. \"Any matching show\" will catch them when they appear.",
-            Modifier.padding(horizontal = SidePad), color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp,
-        )
+        state.matchingListed.isEmpty() -> StateMessage(SymbolIcons.CalendarClock, "No shows listed yet", "Any matching show will catch them the moment they appear.")
         else -> state.matchingListed.forEach { s ->
-            RadioCard(
-                "${s.startsAt.format(WHEN)} · ${venueLabel(s.venueName)}", listOf(screenLabel(s.screen), FormatLogos.displayName(s.attributes)).filter { it.isNotBlank() }.joinToString(" · "),
-                fixed?.sessionId == s.sessionId && fixed.venueCode == s.venueCode, { Haptics.tick(view); vm.chooseShow(s) }, titleMaxLines = 1,
-            )
+            val picked = fixed?.sessionId == s.sessionId && fixed.venueCode == s.venueCode
+            Box(
+                Modifier.padding(start = SidePad, end = SidePad, bottom = 14.dp).testTag("show-option")
+                    .clickable(role = Role.RadioButton, onClick = { Haptics.tick(view); vm.chooseShow(s) }).semantics { selected = picked },
+            ) {
+                ShowTicket(s.startsAt.atZone(THEATRE_ZONE).toInstant(), s.venueName, s.screen, s.ticketFormat(), { Instant.now() }, selected = picked)
+                if (picked) Box(
+                    Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp).background(Contrast.ensure(t.text, t.bg), CircleShape).testTag("show-tick"),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(SymbolIcons.Check, null, tint = t.bg, modifier = Modifier.size(15.dp)) }
+            }
         }
     }
     if (state.listedPartial && !state.listedLoading) {
