@@ -209,7 +209,7 @@ class AlertDetailsScreenTest {
 
     @Test fun pauseResumeToggles() {
         show(alert(watched = three))
-        assertEquals("Pause", text("pause-label")); compose.onNodeWithTag("pause").performClick(); assertEquals(listOf("pause 7 true"), events)
+        assertTrue(has("pause-icon")); assertEquals("Pause", text("pause-label")); compose.onNodeWithTag("pause").performClick(); assertEquals(listOf("pause 7 true"), events)
     }
 
     @Test fun resumeWhenPaused() {

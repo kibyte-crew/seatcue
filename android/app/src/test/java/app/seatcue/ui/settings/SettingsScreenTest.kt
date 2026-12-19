@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import app.seatcue.core.bms.City
 import app.seatcue.data.Appearance
 import app.seatcue.data.Motion
@@ -96,7 +97,7 @@ class SettingsScreenTest {
             "Report a problem" to "https://github.com/kibyte-crew/seatcue/issues/new",
         ).forEach { (label, url) ->
             rule.onNodeWithTag("about-link-icon-$label", useUnmergedTree = true).assertExists()
-            rule.onNodeWithTag("about-link-$label").performClick()
+            rule.onNodeWithTag("about-link-$label").performScrollTo().performClick()
             assertEquals(url, urls.last())
         }
         assertEquals(4, urls.size)
@@ -109,6 +110,16 @@ class SettingsScreenTest {
         rule.onNodeWithTag("about-version").performClick()
         assertEquals(1, copied.size)
         assert(copied.single().startsWith("SeatCue "))
+    }
+
+    @Test fun aboutShowsAppHeaderCardAndSeparateVersionRow() {
+        rule.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AboutScreen(onBack = {}) } }
+        rule.onNodeWithTag("about-app-name").assertExists()
+        rule.onNode(hasText("Version ", substring = true) and hasTestTag("about-header-version")).assertExists()
+        rule.onNodeWithTag("about-description").assertExists()
+        rule.onNode(hasText("Watches BookMyShow for seats that open up and rings an alarm. Not affiliated with BookMyShow.")).assertExists()
+        rule.onNodeWithTag("about-version-value", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("about-version", useUnmergedTree = true).assertExists()
     }
 
     @Test fun aboutLicenceTextIsReflowed() {

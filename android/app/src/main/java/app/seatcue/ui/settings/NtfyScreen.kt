@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
+private val FieldShape = RoundedCornerShape(14.dp)
 private const val DEFAULT_SERVER = "https://ntfy.sh"
 
 @Composable
@@ -121,9 +123,9 @@ fun NtfyContent(saved: NtfyConfig?, onSave: (NtfyConfig?) -> Unit, onBack: () ->
             }
         } else {
             SettingsCard {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth().testTag("ntfy-server"), label = { Text("Server") }, singleLine = true)
-                    OutlinedTextField(topic, { topic = it }, Modifier.fillMaxWidth().testTag("ntfy-topic"), label = { Text("Topic") }, singleLine = true,
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth().testTag("ntfy-server"), label = { Text("Server") }, singleLine = true, shape = FieldShape)
+                    OutlinedTextField(topic, { topic = it }, Modifier.fillMaxWidth().testTag("ntfy-topic"), label = { Text("Topic") }, singleLine = true, shape = FieldShape,
                         supportingText = { Text("Anyone who knows this name can read your alerts. Share it only with friends.") })
                     val canSend = config != null && !testing
                     OutlinedKitButton(

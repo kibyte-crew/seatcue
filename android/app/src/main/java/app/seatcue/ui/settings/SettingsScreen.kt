@@ -1,6 +1,14 @@
 package app.seatcue.ui.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
@@ -124,17 +132,32 @@ fun AboutScreen(
     val t = LocalSeatCueTokens.current
     val context = LocalContext.current
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
+    val appIcon = remember {
+        runCatching { context.packageManager.getApplicationIcon(context.applicationInfo).toBitmap(144, 144).asImageBitmap() }.getOrNull()
+    }
     val licenceText = remember { reflowLicence(context.resources.openRawResource(R.raw.lucide_extended_licence).bufferedReader().use { it.readText().trim() }) }
     SettingsScaffold("About & licences", onBack) {
         SettingsCard {
-            Row(
-                Modifier.fillMaxWidth().testTag("about-version").clickable(role = Role.Button) { copyVersion("SeatCue $version") },
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text("SeatCue $version", color = t.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                Icon(SymbolIcons.ContentCopy, contentDescription = "Copy version", tint = t.muted, modifier = Modifier.size(18.dp).testTag("about-version-copy"))
+            Row(Modifier.fillMaxWidth().testTag("about-header"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (appIcon != null) Image(appIcon, contentDescription = null, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).testTag("about-app-icon"))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("SeatCue", Modifier.testTag("about-app-name"), color = t.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Version $version", Modifier.testTag("about-header-version"), color = t.muted, fontSize = 13.sp)
+                }
             }
-            Text("Watches BookMyShow for seats that open up and rings an alarm. Not affiliated with BookMyShow.", color = t.muted, fontSize = 13.sp)
+            Text("Watches BookMyShow for seats that open up and rings an alarm. Not affiliated with BookMyShow.", Modifier.testTag("about-description"), color = t.muted, fontSize = 13.sp)
+        }
+        GroupCard {
+            row {
+                Row(
+                    Modifier.fillMaxWidth().testTag("about-version").clickable(role = Role.Button, onClickLabel = "Copy version") { copyVersion("SeatCue $version") }.padding(horizontal = 15.8.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Version", color = t.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    Text(version, Modifier.testTag("about-version-value"), color = t.muted, fontSize = 15.sp)
+                    Icon(SymbolIcons.ContentCopy, contentDescription = "Copy version", tint = t.muted, modifier = Modifier.size(18.dp).testTag("about-version-copy"))
+                }
+            }
         }
         GroupCard {
             ABOUT_LINKS.forEach { link ->

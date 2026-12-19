@@ -315,7 +315,7 @@ private fun Actions(a: AlertView, kind: DetailsKind, onSetPaused: (Long, Boolean
         when {
             kind == DetailsKind.ENDED -> ActionButton("Watch again", "watch-again", Modifier.weight(1f), SymbolIcons.Refresh) { onWatchAgain(a.id) }
             kind == DetailsKind.PAUSED -> {}   // Resume lives in the banner
-            else -> ActionButton("Pause", "pause", Modifier.weight(1f)) { onSetPaused(a.id, true) }
+            else -> ActionButton("Pause", "pause", Modifier.weight(1f), SymbolIcons.Pause) { onSetPaused(a.id, true) }
         }
         ActionButton("Delete", "delete", Modifier.weight(if (kind == DetailsKind.PAUSED) 1f else 0.7f), SymbolIcons.Delete) { onDelete(a.id) }
     }

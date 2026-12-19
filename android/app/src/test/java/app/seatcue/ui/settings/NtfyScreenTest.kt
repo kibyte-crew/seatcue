@@ -44,6 +44,14 @@ class NtfyScreenTest {
         rule.onNodeWithTag("ntfy-topic").assertDoesNotExist()
     }
 
+    @Test fun onShowsLabelledServerAndTopicFields() {
+        show(NtfyConfig("https://ntfy.sh", "seatcue-7f3a"))
+        rule.onNodeWithTag("ntfy-server").assertIsDisplayed()
+        rule.onNodeWithTag("ntfy-topic").assertIsDisplayed()
+        rule.onNodeWithText("Server", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Topic", useUnmergedTree = true).assertExists()
+    }
+
     @Test fun onShowsTopicSendATestAndTheHelper() {
         show(NtfyConfig("https://ntfy.sh", "seatcue-7f3a"))
         rule.onNodeWithTag("ntfy-topic").assertIsDisplayed()
