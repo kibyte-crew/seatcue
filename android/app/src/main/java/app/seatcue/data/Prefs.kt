@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable data class NtfyConfig(val server: String = "https://ntfy.sh", val topic: String)
 
@@ -22,7 +24,7 @@ data class Intervals(val seatMs: Long = 60_000, val stage1Ms: Long = 300_000) {
 }
 
 class Prefs(private val dataStore: DataStore<Preferences>) {
-    val appearance: Flow<Appearance> = dataStore.data.map { decode(it[APPEARANCE], Appearance.serializer()) ?: Appearance() }
+    val appearance: Flow<Appearance> = dataStore.data.map { decodeAppearance(it[APPEARANCE]) }
     val intervals: Flow<Intervals> = dataStore.data.map {
         Intervals(
             (it[SEAT_MS] ?: Intervals().seatMs).coerceAtLeast(Intervals.MIN_SEAT_MS),
@@ -43,6 +45,13 @@ class Prefs(private val dataStore: DataStore<Preferences>) {
     private suspend fun put(key: Preferences.Key<String>, value: String) = dataStore.edit { it[key] = value }.let {}
     private suspend fun putOrRemove(key: Preferences.Key<String>, value: String?) =
         dataStore.edit { if (value == null) it.remove(key) else it[key] = value }.let {}
+
+    /** A saved Borealis theme with the icon following the theme had the Teal icon: keep it, so the launcher icon is not switched on upgrade. */
+    private fun decodeAppearance(raw: String?): Appearance {
+        val a = decode(raw, Appearance.serializer()) ?: return Appearance()
+        val stored = runCatching { Json.parseToJsonElement(raw!!).jsonObject["theme"]?.jsonPrimitive?.content }.getOrNull()
+        return if (stored == "BOREALIS" && a.appIcon == AppIcon.MATCH_THEME) a.copy(appIcon = AppIcon.BOREALIS) else a
+    }
 
     private fun <T> decode(raw: String?, s: KSerializer<T>): T? =
         raw?.let { runCatching { json.decodeFromString(s, it) }.getOrNull() }

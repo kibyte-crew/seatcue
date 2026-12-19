@@ -55,6 +55,20 @@ class PrefsTest {
         assertEquals(Appearance(theme = ThemeId.FROST, mode = Mode.DARK, paletteIndex = 2, trueBlack = true, appIcon = AppIcon.MONO), a)
     }
 
+    @Test fun aSavedBorealisWithMatchThemeIconKeepsTheTealIcon() = runBlocking {
+        val a = savedAppearance("""{"theme":"BOREALIS","appIcon":"MATCH_THEME"}""")
+        assertEquals(ThemeId.FROST, a.theme)
+        assertEquals(AppIcon.BOREALIS, a.appIcon)
+    }
+
+    @Test fun aSavedBorealisWithAnExplicitIconKeepsThatIcon() = runBlocking {
+        assertEquals(AppIcon.FROST, savedAppearance("""{"theme":"BOREALIS","appIcon":"FROST"}""").appIcon)
+    }
+
+    @Test fun aSavedFrostWithMatchThemeIconIsUnchanged() = runBlocking {
+        assertEquals(AppIcon.MATCH_THEME, savedAppearance("""{"theme":"FROST","appIcon":"MATCH_THEME"}""").appIcon)
+    }
+
     @Test fun anUnknownSavedThemeLoadsAsTheDefault() = runBlocking {
         val a = savedAppearance("""{"theme":"NEON","mode":"LIGHT"}""")
         assertEquals(Appearance(theme = ThemeId.FROST, mode = Mode.LIGHT), a)
