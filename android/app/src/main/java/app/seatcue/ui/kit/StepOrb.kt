@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -48,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.ui.motion.MotionSpec
+import app.seatcue.ui.motion.rememberLoopPhase
 import app.seatcue.ui.motion.rememberSlideMotion
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
@@ -57,6 +59,8 @@ enum class StepCtaIcon { Arrow, Check }
 
 internal val OrbSize = 56.dp
 private val RingWidth = 4.dp
+private val GlowRingWidth = 2.dp
+private val GlowRingGap = 2.dp
 
 /** What the orb disc is made of: the [stops] it is painted with (one = solid) and the [icon] colour drawn on them. */
 internal class OrbFill(val stops: List<Color>, val icon: Color) {
@@ -88,8 +92,14 @@ fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon,
     val track = t.accent.copy(alpha = 0.18f)
     val fill = if (enabled) orbEnabledFill(t) else orbDisabledFill(t)
     val iconColor = fill.icon
+    // Breathing glow ring while enabled: 0.35 <-> 0.7, 2.4 s each way, ease-in-out; a static 0.5 when motion is off. Read in the draw phase only.
+    val glow = rememberLoopPhase(2400, staticValue = (0.5f - 0.35f) / 0.35f, reverse = true)
     Box(
         modifier.size(OrbSize)
+            .then(if (enabled) Modifier.drawBehind {
+                val w = GlowRingWidth.toPx()
+                drawCircle(ringColor.copy(alpha = 0.35f + 0.35f * glow.value), size.minDimension / 2 + GlowRingGap.toPx() + w / 2, style = Stroke(w))
+            } else Modifier)
             .then(if (enabled) Modifier.shadow(14.dp, CircleShape, ambientColor = t.accent.copy(alpha = 0.6f), spotColor = t.accent.copy(alpha = 0.6f)) else Modifier)
             .clip(CircleShape).background(t.bg)
             .semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(progress.coerceIn(0f, 1f), 0f..1f) }   // the target: reading the animated value would rebuild the semantics every frame
