@@ -59,7 +59,7 @@ enum class StepCtaIcon { Arrow, Check }
 
 internal val OrbSize = 56.dp
 private val RingWidth = 4.dp
-private val GlowReach = 16.dp   // how far the soft halo feathers out past the orb's edge; < the dock's side padding so it never touches the screen edge
+private val GlowReach = 20.dp   // how far the soft halo feathers out past the orb's edge; < the dock's side padding so it never touches the screen edge
 
 /** What the orb disc is made of: the [stops] it is painted with (one = solid) and the [icon] colour drawn on them. */
 internal class OrbFill(val stops: List<Color>, val icon: Color) {
@@ -91,8 +91,8 @@ fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon,
     val track = t.accent.copy(alpha = 0.18f)
     val fill = if (enabled) orbEnabledFill(t) else orbDisabledFill(t)
     val iconColor = fill.icon
-    // Breathing soft halo while enabled: 0.35 <-> 0.7, 1.5 s each way, ease-in-out; a static 0.5 when motion is off. Read in the draw phase only.
-    val glow = rememberLoopPhase(1500, staticValue = (0.5f - 0.35f) / 0.35f, reverse = true)
+    // Breathing soft halo while enabled: 0.35 <-> 0.7, 1 s each way, ease-in-out; a static 0.5 when motion is off. Read in the draw phase only.
+    val glow = rememberLoopPhase(1000, staticValue = (0.5f - 0.35f) / 0.35f, reverse = true)
     Box(
         modifier.size(OrbSize)
             .then(if (enabled) Modifier.drawBehind {
