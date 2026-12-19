@@ -514,6 +514,7 @@ class CreateViewModelTest {
         val actions = listOf<(CreateViewModel) -> Unit>(
             { it.chooseShow(null) }, { it.toggleTheatre("B") }, { it.toggleDate(SUN) }, { it.toggleLanguage("Telugu") },
             { it.selectFormat("LASER") }, { it.toggleTimeChip(TimeChip.EVENING) }, { it.anyLanguage() },
+            { it.selectMovie(MOVIE.copy(eventCode = "ET-OTHER", title = "Other")) }, { it.clearMovie() }, { it.useTypedQuery("Other") },
         )
         for (act in actions) {
             val vm = vm(FakeBackend())

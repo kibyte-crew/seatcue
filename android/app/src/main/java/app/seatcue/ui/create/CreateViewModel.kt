@@ -498,7 +498,7 @@ class CreateViewModel(
     fun useTypedQuery(text: String): Boolean {
         val q = text.trim()
         if (!isValidMovieQuery(q)) { _state.update { it.copy(queryError = "Type a movie name") }; return false }
-        editDraft { it.copy(movie = null, movieQuery = q, languages = emptySet()) }
+        editDraft { it.copy(movie = null, movieQuery = q, languages = emptySet(), fixedShow = null) }
         _state.update { it.copy(queryError = null, editionLanguages = emptyList(), editionsFailed = false, releaseDate = null) }
         refreshListed()
         return true
@@ -506,13 +506,13 @@ class CreateViewModel(
 
     /** Drops the chosen movie (the Selected card's ×); the draft goes back to no movie and no typed name. */
     fun clearMovie() {
-        editDraft { it.copy(movie = null, movieQuery = "", languages = emptySet()) }
+        editDraft { it.copy(movie = null, movieQuery = "", languages = emptySet(), fixedShow = null) }
         _state.update { it.copy(queryError = null, editionLanguages = emptyList(), editionsFailed = false, releaseDate = null) }
         refreshListed()
     }
 
     fun selectMovie(movie: Movie) {
-        editDraft { it.copy(movie = movie, movieQuery = movie.title, languages = emptySet()) }
+        editDraft { it.copy(movie = movie, movieQuery = movie.title, languages = emptySet(), fixedShow = null) }
         _state.update { it.copy(queryError = null, editionLanguages = emptyList(), editionsFailed = false, releaseDate = null) }
         val city = _state.value.draft.city ?: return
         loadEditions(city, movie)
