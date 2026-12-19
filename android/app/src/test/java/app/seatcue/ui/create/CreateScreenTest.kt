@@ -1686,11 +1686,8 @@ class CreateScreenTest {
         compose.onAllNodesWithTag("zoom-in").assertCountEquals(1)
     }
 
-    @Test fun mapLabelsAreAtLeast10spOnScreenAndCategoriesArePills() {
+    @Test fun categoriesArePills() {
         seatsScreen(fixedShow = true)
-        val screenDp = 360f   // the Robolectric default width
-        val sp = app.seatcue.ui.components.readableLabelSp(alucLayout().rows.maxOf { it.seats.size }, screenDp - 30f)
-        assertTrue("content label size $sp", sp >= 10.7f)
         assertTrue("the GOLD section pill and its category chip", compose.onAllNodesWithText("GOLD").fetchSemanticsNodes().size >= 2)
     }
 

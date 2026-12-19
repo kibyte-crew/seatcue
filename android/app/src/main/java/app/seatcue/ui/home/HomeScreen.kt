@@ -57,6 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
@@ -604,17 +606,18 @@ private fun AlertTile(
  * A soft [color] glow around [shape], painted only OUTSIDE it. (An elevation `shadow()` shows through a translucent glass card as a dark box
  * behind its content, because the platform only skips the shadow inside an opaque outline.)
  */
-internal fun Modifier.outerGlow(shape: Shape, color: Color, radius: Dp): Modifier = drawBehind {
+internal fun Modifier.outerGlow(shape: Shape, color: Color, radius: Dp): Modifier = drawWithCache {
     val outline = shape.createOutline(size, layoutDirection, this)
     val path = Path().apply { addOutline(outline) }
-    clipPath(path, ClipOp.Difference) {
-        drawIntoCanvas { canvas ->
-            val paint = android.graphics.Paint().apply {
-                isAntiAlias = true
-                this.color = color.toArgb()
-                maskFilter = android.graphics.BlurMaskFilter(radius.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
-            }
-            canvas.nativeCanvas.drawPath(path.asAndroidPath(), paint)
+    val androidPath = path.asAndroidPath()
+    val paint = android.graphics.Paint().apply {
+        isAntiAlias = true
+        this.color = color.toArgb()
+        maskFilter = android.graphics.BlurMaskFilter(radius.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+    }
+    onDrawBehind {
+        clipPath(path, ClipOp.Difference) {
+            drawIntoCanvas { canvas -> canvas.nativeCanvas.drawPath(androidPath, paint) }
         }
     }
 }

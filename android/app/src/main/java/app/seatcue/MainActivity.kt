@@ -56,7 +56,12 @@ class MainActivity : ComponentActivity() {
             handleSplashExit(duration, remove = { view.remove() }, startBloom = {
                 // A fresh launcher-icon drawable: the splash view's own icon bitmap is recycled when the view is removed, and drawing it then crashed.
                 val icon = view.iconView ?: run { view.remove(); return@handleSplashExit }
-                val centre = if (icon.width > 0) Offset(icon.x + icon.width / 2f, icon.y + icon.height / 2f) else null
+                // Both in screen coordinates: the splash view covers the whole window, the overlay draws inside the content view (below the status bar before API 35).
+                val centre = if (icon.width > 0) {
+                    val a = IntArray(2); val b = IntArray(2)
+                    icon.getLocationOnScreen(a); findViewById<android.view.View>(android.R.id.content).getLocationOnScreen(b)
+                    Offset(a[0] - b[0] + icon.width / 2f, a[1] - b[1] + icon.height / 2f)
+                } else null
                 opening = SplashHandoff(splashIconCopy(icon), icon.width.toFloat().coerceAtLeast(1f), centre) { view.remove() }
             })
         }
@@ -64,8 +69,15 @@ class MainActivity : ComponentActivity() {
 
     /** The splash icon the system actually drew (the launcher alias in use, not always the default one), copied into our own bitmap so removing the splash view can't recycle it. */
     private fun splashIconCopy(icon: android.view.View): android.graphics.drawable.Drawable? =
-        runCatching { android.graphics.drawable.BitmapDrawable(resources, icon.drawToBitmap()) }.getOrNull()
+        runCatching { icon.drawToBitmap().takeIf { icon.width > 0 && icon.height > 0 && !it.looksBlank() } }.getOrNull()
+            ?.let { android.graphics.drawable.BitmapDrawable(resources, it) }
             ?: runCatching { packageManager.getApplicationIcon(applicationInfo) }.getOrNull()
+
+    /** True when a grid of sample pixels is all fully transparent (a splash icon that was not drawn yet). */
+    private fun android.graphics.Bitmap.looksBlank(): Boolean {
+        for (i in 1..4) for (j in 1..4) if (android.graphics.Color.alpha(getPixel(width * i / 5, height * j / 5)) != 0) return false
+        return true
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

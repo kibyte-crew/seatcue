@@ -135,6 +135,19 @@ class CardSurfaceTest {
         assertTrue("0 % is ${px[0]}, 100 % is ${px[1]}", px[0].red < px[1].red)
     }
 
+    @Test fun frostCardHonoursAnExplicitEdge() {
+        rule.setContent {
+            SeatCueTheme(Appearance(theme = ThemeId.FROST, mode = Mode.DARK)) {
+                Box(Modifier.size(120.dp).background(LocalSeatCueTokens.current.bg).testTag("page")) {
+                    Box(Modifier.size(100.dp).cardSurface(RoundedCornerShape(20.dp), edge = Color.Red))
+                }
+            }
+        }
+        val img = rule.onNodeWithTag("page").captureToImage()
+        val px = img.toPixelMap()[0, img.height / 2 - 10]   // on the card's left edge, clear of the corner
+        assertTrue("edge pixel is $px", px.red > 0.8f && px.green < 0.2f && px.blue < 0.2f)
+    }
+
     @Test fun materialYouCardStaysTheFlatTokenColour() {
         var card = Color.Unspecified
         var bg = Color.Unspecified

@@ -47,5 +47,5 @@ fun Modifier.cardSurface(shape: Shape, opaque: Boolean = false, edge: Color? = n
     } else clip(shape)
     return frosted.background(g.tintColor.copy(alpha = g.tintAlpha))
         .drawBehind { if (g.highlightAlpha > 0f) drawRect(Color.White.copy(alpha = g.highlightAlpha), size = Size(size.width, 1.dp.toPx())) }
-        .border(1.dp, Color.White.copy(alpha = g.hairlineAlpha), shape)
+        .border(1.dp, edge ?: Color.White.copy(alpha = g.hairlineAlpha), shape)
 }

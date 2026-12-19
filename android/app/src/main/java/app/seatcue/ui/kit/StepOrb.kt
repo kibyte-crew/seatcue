@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,7 +94,9 @@ fun StepOrb(progress: Float, enabled: Boolean, busy: Boolean, icon: StepCtaIcon,
     val fill = if (enabled) orbEnabledFill(t) else orbDisabledFill(t)
     val iconColor = fill.icon
     // Breathing soft halo while enabled: 0.35 <-> 0.7, 1.25 s each way, ease-in-out; a static 0.5 when motion is off. Read in the draw phase only.
-    val glow = rememberLoopPhase(1250, staticValue = (0.5f - 0.35f) / 0.35f, reverse = true)
+    val glowStatic = (0.5f - 0.35f) / 0.35f
+    // The loop only runs while the orb is enabled: a disabled orb draws no halo, so it should not keep ticking.
+    val glow = if (enabled) rememberLoopPhase(1250, staticValue = glowStatic, reverse = true) else remember { mutableFloatStateOf(glowStatic) }
     Box(
         modifier.size(OrbSize)
             .then(if (enabled) Modifier.drawBehind {

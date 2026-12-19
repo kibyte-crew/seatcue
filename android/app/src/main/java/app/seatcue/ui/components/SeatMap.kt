@@ -133,14 +133,12 @@ fun SeatMap(
     val labelSp = remember(cols, availDp, readableLabels, wide) {
         when {
             wide -> maxOf(10.7f, 9f / openingScale(cols * SeatDims.CellW.value, availDp - WideCardPad.value * 2 - SeatDims.LabelW.value, SeatDims.CellH.value, WideMap.ReadablePitchDp, SeatDims.MaxScale))
-            readableLabels -> readableLabelSp(cols, availDp)
             else -> 10.7f
         }
     }
     val metrics = remember(density, labelSp, readableLabels, wide) {
         when {
             wide -> MapMetrics(density, 0.dp, (labelSp * 1.2f + 10f).dp)
-            readableLabels -> MapMetrics(density, maxOf(SeatDims.LabelW, (labelSp * 1.3f).dp), maxOf(SeatDims.SectionH, (labelSp * 1.2f + 10f).dp))
             else -> MapMetrics(density)
         }
     }
@@ -221,17 +219,6 @@ fun SeatMap(
             legendLine()
         }
     }
-}
-
-/** Content-unit font size (sp) that is >= 10.5 sp once the fitted map is scaled to [availDp]; two passes because the label column grows with the font. */
-internal fun readableLabelSp(cols: Int, availDp: Float): Float {
-    var sp = 10.7f
-    repeat(2) {
-        val labelW = maxOf(SeatDims.LabelW.value, sp * 1.3f)
-        val fit = minOf(1f, availDp / (2 * labelW + cols * SeatDims.CellW.value))
-        sp = maxOf(10.7f, 10.5f / fit)
-    }
-    return sp
 }
 
 @Composable

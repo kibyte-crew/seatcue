@@ -2,6 +2,8 @@ package app.seatcue.ui.components
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -46,18 +48,25 @@ internal suspend fun PointerInputScope.seatMapGestures(
     val edge = 36.dp.toPx(); val maxStep = 7.dp.toPx()
     var active: DragState? = null
     var fingerAt = Offset.Zero
-    if (edgeScroll && zoomable) launch {
-        while (true) {
-            delay(16)
-            val d = active ?: continue
-            val v = edgeScrollSpeed(fingerAt.x, view.viewW, edge, maxStep)
-            if (v == 0f) continue
-            val s = view.scaleNow(true)
-            val before = view.clampX(view.ox, s)
-            val after = view.clampX(before - v, s)
-            if (after == before) continue
-            view.ox = after
-            d.moveTo(view, geo, layout, true, fingerAt, drag)
+    val loopScope: CoroutineScope = this
+    var edgeJob: Job? = null
+    fun stopDrag() { edgeJob?.cancel(); edgeJob = null; active = null }
+    // The timer exists only while a block drag is in progress, so an idle map never wakes the main thread.
+    fun startDrag(d: DragState) {
+        active = d
+        if (!(edgeScroll && zoomable)) return
+        edgeJob = loopScope.launch {
+            while (true) {
+                delay(16)
+                val v = edgeScrollSpeed(fingerAt.x, view.viewW, edge, maxStep)
+                if (v == 0f) continue
+                val s = view.scaleNow(true)
+                val before = view.clampX(view.ox, s)
+                val after = view.clampX(before - v, s)
+                if (after == before) continue
+                view.ox = after
+                d.moveTo(view, geo, layout, true, fingerAt, drag)
+            }
         }
     }
     awaitEachGesture {
@@ -84,7 +93,7 @@ internal suspend fun PointerInputScope.seatMapGestures(
                     break
                 }
                 if (zoomable && event.changes.count { it.pressed } >= 2) {
-                    if (mode == Mode.DRAGGING) { drag.value = null; dragging = null; active = null }
+                    if (mode == Mode.DRAGGING) { drag.value = null; dragging = null; stopDrag() }
                     mode = Mode.TRANSFORMING
                     val zoom = event.calculateZoom(); val pan = event.calculatePan(); val c = event.calculateCentroid()
                     if (zoom != 1f || pan != Offset.Zero) {
@@ -107,7 +116,7 @@ internal suspend fun PointerInputScope.seatMapGestures(
                             if (start is Hit.OnSeat && cb.onPaint.value != null) {
                                 mode = Mode.DRAGGING
                                 dragging = DragState(start, mark = geo.seat(start).id !in cb.marked.value).also { it.moveTo(view, geo, layout, zoomable, c.position, drag) }
-                                active = dragging; fingerAt = c.position
+                                fingerAt = c.position; startDrag(dragging!!)
                                 c.consume()
                             } else mode = Mode.IGNORED
                         }
@@ -121,7 +130,7 @@ internal suspend fun PointerInputScope.seatMapGestures(
                 }
             }
         } finally {
-            active = null
+            stopDrag()
             drag.value = null
         }
     }
