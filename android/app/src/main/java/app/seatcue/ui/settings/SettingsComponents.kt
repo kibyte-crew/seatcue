@@ -133,7 +133,7 @@ fun SettingRow(
 fun RowLabel(title: String, subtitle: String?, reason: String?, modifier: Modifier = Modifier) {
     val t = LocalSeatCueTokens.current
     Column(modifier) {
-        Text(title, color = t.text, fontSize = 15.1.sp)
+        Text(title, color = t.text, fontSize = 15.1.sp, fontWeight = FontWeight.Medium)
         val line = reason ?: subtitle
         if (line != null) Text(line, color = Contrast.ensure(t.muted, t.bg), fontSize = 12.2.sp, modifier = Modifier.padding(top = 1.dp))
     }
@@ -217,6 +217,6 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
         text,
         modifier.alpha(if (enabled) 1f else 0.45f).clip(RoundedCornerShape(50)).background(t.primaryBrush)
             .clickable(enabled, role = Role.Button) { Haptics.tick(view); onClick() }.padding(horizontal = 22.dp, vertical = 12.dp),
-        color = t.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+        color = t.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold,
     )
 }

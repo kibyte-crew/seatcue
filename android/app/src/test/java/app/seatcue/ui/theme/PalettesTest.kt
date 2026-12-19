@@ -95,14 +95,15 @@ class PalettesTest {
         // Both tints over the bare page, and over the brightest and the darkest colour the overlapping fields make anywhere on the screen.
         for (dark in listOf(true, false)) {
             val k = t(ThemeId.FROST, dark)
-            val tints = if (dark) listOf(0.04f, 0.16f) else listOf(0.30f, 0.65f)
-            assertTrue("both tints over the bare page are guarded", tints.all { a -> k.glass.page.any { it.near(Color.White.copy(alpha = a).compositeOver(k.bg)) } })
+            val tint = glassTint(dark)
+            val tints = if (dark) listOf(0.16f, 0.56f) else listOf(0.30f, 0.65f)
+            assertTrue("both tints over the bare page are guarded", tints.all { a -> k.glass.page.any { it.near(tint.copy(alpha = a).compositeOver(k.bg)) } })
             assertEquals("page: 2 tints; shapes: 2 tints x (brightest, darkest)", 6, k.glass.all.size)
             assertTrue(k.glass.all.all { it.alpha == 1f })
             // A field's own centre colour over the page is never brighter or darker than the extremes guarded (only one field is full strength at a time).
             val lums = k.glass.shapes.map { it.luminance() }
             for (f in k.glow) {
-                val over = Color.White.copy(alpha = tints.last()).compositeOver(f.color.compositeOver(k.bg)).luminance()
+                val over = tint.copy(alpha = tints.last()).compositeOver(f.color.compositeOver(k.bg)).luminance()
                 assertTrue("dark=$dark field ${f.color} over page ($over) is within ${lums.min()}..${lums.max()}", over <= lums.max() + 0.02f || over >= lums.min() - 0.02f)
             }
         }

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import app.seatcue.data.Appearance
 import app.seatcue.data.Motion
 import app.seatcue.testutil.SeatCueTestRunner
@@ -54,9 +55,9 @@ class SetupExplainDialogTest {
     @Test fun primaryFiresAndGotItDismisses() {
         show()
         rule.onNodeWithText("Open battery settings").assertExists()
-        rule.onNodeWithTag("fix-brand").performClick()
+        rule.onNodeWithTag("fix-brand").performScrollTo().performClick()
         assertEquals(1, primary)
-        rule.onNodeWithTag("explain-close").performClick()
+        rule.onNodeWithTag("explain-close").performScrollTo().performClick()
         assertEquals(1, closed)
     }
 
@@ -75,7 +76,7 @@ class SetupExplainDialogTest {
             }
         }
         rule.onNodeWithTag("setup-brand-why").performClick()
-        rule.onNodeWithTag("fix-brand").performClick()
+        rule.onNodeWithTag("fix-brand").performScrollTo().performClick()
         assertEquals(listOf("battery"), fixes)
     }
 }

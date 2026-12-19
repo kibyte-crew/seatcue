@@ -46,7 +46,7 @@ class CardSurfaceTest {
     @Test fun glassZeroIsClear() {
         val g = glassStyle(0f, dark = true, maxBlur = max)
         assertEquals(0.dp, g.blur)
-        assertEquals(0.04f, g.tintAlpha, 0.001f)
+        assertEquals(0.16f, g.tintAlpha, 0.001f)
         assertEquals(0.10f, g.hairlineAlpha, 0.001f)
         assertEquals(0f, g.highlightAlpha, 0f)
     }
@@ -54,7 +54,7 @@ class CardSurfaceTest {
     @Test fun glassFullIsHeavy() {
         val g = glassStyle(1f, dark = true, maxBlur = max)
         assertEquals(28.dp, g.blur)
-        assertEquals(0.16f, g.tintAlpha, 0.001f)
+        assertEquals(0.56f, g.tintAlpha, 0.001f)
         assertEquals(0.20f, g.hairlineAlpha, 0.001f)
         assertEquals(0.10f, g.highlightAlpha, 0.001f)
     }
@@ -62,9 +62,23 @@ class CardSurfaceTest {
     @Test fun glassMidIsFrosted() {
         val g = glassStyle(0.5f, dark = true, maxBlur = max)
         assertEquals(14.dp, g.blur)
-        assertEquals(0.10f, g.tintAlpha, 0.001f)
+        assertEquals(0.36f, g.tintAlpha, 0.001f)
         assertEquals(0.15f, g.hairlineAlpha, 0.001f)
         assertEquals(0f, g.highlightAlpha, 0.001f)
+    }
+
+    @Test fun darkGlassTintsWithTheMocksCardColourAndLandsAtFortyPercentByDefault() {
+        val g = glassStyle(0.6f, dark = true, maxBlur = max)
+        assertEquals(Color(0xFF181B22), g.tintColor)
+        assertEquals(0.40f, g.tintAlpha, 0.001f)
+        assertEquals(0.16f, g.hairlineAlpha, 0.001f)
+        val alphas = (0..10).map { glassStyle(it / 10f, dark = true, maxBlur = max).tintAlpha }
+        assertEquals(alphas.sorted(), alphas)
+    }
+
+    @Test fun lightGlassStaysWhite() {
+        assertEquals(Color.White, glassStyle(0.6f, dark = false, maxBlur = max).tintColor)
+        assertEquals(0.30f + 0.35f * 0.6f, glassStyle(0.6f, dark = false, maxBlur = max).tintAlpha, 0.001f)
     }
 
     @Test fun glassClampsOutOfRange() {
@@ -112,8 +126,8 @@ class CardSurfaceTest {
         // No Haze state in scope (API 30 / a screen without the backdrop): the slider still changes the tint.
         val (px, bg) = frostPixels(0f, 1f, haze = false)
         assertTrue("0 % is ${px[0]}, 100 % is ${px[1]}", px[0].red < px[1].red)
-        assertEquals(Color.White.copy(alpha = 0.04f).compositeOver(bg).red, px[0].red, 0.02f)
-        assertEquals(Color.White.copy(alpha = 0.16f).compositeOver(bg).red, px[1].red, 0.02f)
+        assertEquals(Color(0xFF181B22).copy(alpha = 0.16f).compositeOver(bg).red, px[0].red, 0.02f)
+        assertEquals(Color(0xFF181B22).copy(alpha = 0.56f).compositeOver(bg).red, px[1].red, 0.02f)
     }
 
     @Test fun frostIntensityTintsTheCardOverAMarkedHazeSource() {

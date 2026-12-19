@@ -90,8 +90,8 @@ object Palettes {
      * lines at 4.5:1 on the first group and 3:1 on the second.
      */
     private fun glassSurfaces(fields: List<GlowBlob>, bg: Color, dark: Boolean): GlassSurfaces {
-        val tints = listOf(0f, 1f).map { glassStyle(it, dark, 0.dp).tintAlpha }
-        fun under(u: Color) = tints.map { Color.White.copy(alpha = it).compositeOver(u) }
+        val tints = listOf(0f, 1f).map { glassStyle(it, dark, 0.dp) }
+        fun under(u: Color) = tints.map { it.tintColor.copy(alpha = it.tintAlpha).compositeOver(u) }
         val seen = (0..GlassSamples).flatMap { iy -> (0..GlassSamples).map { ix -> ix.toFloat() / GlassSamples to iy.toFloat() / GlassSamples } }.map { (gx, gy) ->
             val px = GlassInset + gx * (1f - 2 * GlassInset); val py = GlassInset + gy * (1f - 2 * GlassInset)
             fields.fold(bg) { under, f ->
