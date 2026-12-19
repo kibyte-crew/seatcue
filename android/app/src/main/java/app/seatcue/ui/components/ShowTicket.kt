@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -43,7 +41,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -53,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -135,11 +134,27 @@ internal class TicketShape(val dividerX: () -> Float, val notchRadius: Float, va
     }
 }
 
-/** Measures this at most [share] of the width on offer, so text in it wraps instead of taking the whole row from what sits beside it. */
-private fun Modifier.atMostShareOfWidth(share: Float): Modifier = if (share >= 1f) this else layout { measurable, constraints ->
-    val capped = if (constraints.hasBoundedWidth) (constraints.maxWidth * share).roundToInt().coerceAtLeast(constraints.minWidth) else constraints.maxWidth
-    val placeable = measurable.measure(constraints.copy(maxWidth = capped))
-    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+/**
+ * The stub, the 1.5 dp divider and the right side in a row as tall as the taller of the two sides. The stub takes its natural width, at most
+ * [stubMaxShare] of the row, so its text wraps instead of taking the row from the right side; the right side takes the rest.
+ * Measured directly rather than through `IntrinsicSize.Min`: a Row asks the stub's natural width without knowing the cap, so it sized the
+ * right side's height at a width it never gets (and the stub at half of its own natural width) and left the ticket far taller than its content.
+ */
+@Composable
+private fun TicketRow(stubMaxShare: Float, modifier: Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { measurables, constraints ->
+    val (stub, divider, right) = measurables
+    val dividerWidth = divider.maxIntrinsicWidth(0)
+    val stubCap = if (stubMaxShare >= 1f || !constraints.hasBoundedWidth) constraints.maxWidth else (constraints.maxWidth * stubMaxShare).roundToInt()
+    val stubPlaceable = stub.measure(Constraints(maxWidth = stubCap))
+    val rightWidth = (constraints.maxWidth - stubPlaceable.width - dividerWidth).coerceAtLeast(0)
+    val rightPlaceable = right.measure(Constraints(minWidth = rightWidth, maxWidth = rightWidth))
+    val height = maxOf(stubPlaceable.height, rightPlaceable.height).coerceIn(constraints.minHeight, constraints.maxHeight)
+    val dividerPlaceable = divider.measure(Constraints.fixed(dividerWidth, height))
+    layout(stubPlaceable.width + dividerWidth + rightWidth, height) {
+        stubPlaceable.place(0, 0)
+        dividerPlaceable.place(stubPlaceable.width, 0)
+        rightPlaceable.place(stubPlaceable.width + dividerWidth, 0)
+    }
 }
 
 /**
@@ -161,17 +176,18 @@ internal fun TicketFrame(
     val second = t.primaryStops.lastOrNull() ?: t.accent
     val line = t.accent.copy(alpha = 0.22f)
     val pad = if (compact) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else PaddingValues(horizontal = 15.dp, vertical = 12.dp)
-    Row(
-        modifier.fillMaxWidth().height(IntrinsicSize.Min).testTag(tag).clearAndSetSemantics { contentDescription = description }
+    TicketRow(
+        stubMaxShare,
+        modifier.fillMaxWidth().testTag(tag).clearAndSetSemantics { contentDescription = description }
             .background(Brush.linearGradient(listOf(t.accent.copy(alpha = 0.12f), second.copy(alpha = 0.10f))), shape).border(1.dp, line, shape),
     ) {
-        Column(Modifier.testTag("ticket-stub").onSizeChanged { stubWidth = it.width }.atMostShareOfWidth(stubMaxShare).widthIn(min = if (compact) 84.dp else 100.dp).padding(pad), content = stub)
-        Box(Modifier.width(1.5.dp).fillMaxHeight().drawBehind {
+        Column(Modifier.testTag("ticket-stub").onSizeChanged { stubWidth = it.width }.widthIn(min = if (compact) 84.dp else 100.dp).padding(pad), content = stub)
+        Box(Modifier.width(1.5.dp).drawBehind {
             val x = size.width / 2f
             // Stops short of the notches at both ends.
             drawLine(line.copy(alpha = 0.35f), Offset(x, notchR), Offset(x, size.height - notchR), strokeWidth = size.width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
         })
-        Column(Modifier.weight(1f).padding(pad), verticalArrangement = Arrangement.spacedBy(4.dp), content = right)
+        Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(4.dp), content = right)
     }
 }
 
