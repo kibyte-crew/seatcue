@@ -14,13 +14,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshotFlow
@@ -39,7 +39,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import app.seatcue.ui.components.cardSurface
+import app.seatcue.ui.kit.InlineErrorRow
+import app.seatcue.ui.kit.icons.SymbolIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -125,6 +131,29 @@ private fun PosterArt(eventCode: String, url: String?, modifier: Modifier = Modi
     }
 }
 
+/** Two initials for a poster-less tile: the first letters of the first two words, or the first two letters of a single word. Never empty. */
+internal fun monogramInitials(title: String): String {
+    val words = title.trim().split(Regex("\\s+")).filter { w -> w.any { it.isLetterOrDigit() } }.map { w -> w.dropWhile { !it.isLetterOrDigit() } }
+    fun first(w: String) = w.substring(0, w.offsetByCodePoints(0, 1))
+    return when {
+        words.isEmpty() -> "?"
+        words.size == 1 -> words[0].let { w -> val a = first(w); val rest = w.substring(a.length); (a + rest.take(1)).uppercase() }
+        else -> (first(words[0]) + first(words[1])).uppercase()
+    }
+}
+
+/** Which of the [Placeholders] gradients a title gets: the same title always gets the same one. */
+internal fun monogramPaletteIndex(title: String): Int = Math.floorMod(title.trim().lowercase().hashCode(), Placeholders.size)
+
+/** A movie without a poster: two initials on a gradient picked from the title, with a small film icon in the corner. */
+@Composable
+private fun MonogramTile(title: String, modifier: Modifier = Modifier, textSize: Int = 14) {
+    Box(modifier.background(CssAngleGradient(165f, Placeholders[monogramPaletteIndex(title)]))) {
+        Text(monogramInitials(title), Modifier.align(Alignment.Center).testTag("monogram-initials"), color = Color(0xFFF4F1EC), fontWeight = FontWeight.Bold, fontSize = textSize.sp, maxLines = 1)
+        Icon(SymbolIcons.Movie, contentDescription = null, tint = Color(0xB3F4F1EC), modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).size(12.dp))
+    }
+}
+
 /** Step 1 content: search with its dropdown, the now-showing and coming-soon rows, and the language chips. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -157,6 +186,10 @@ fun MovieStep(state: CreateState, vm: CreateViewModel) {
     }
     }
 
+    val picked = state.draft.movie
+    val inRows = picked != null && state.listings?.let { l -> (l.nowShowing + l.comingSoon).any { it.eventCode == picked.eventCode } } == true
+    if (picked != null && !inRows) SelectedMovieCard(picked, state) { query = ""; vm.clearMovie() }
+
     if (state.listingsLoading) {
         SectionLabel("Now showing")
         Row(Modifier.padding(horizontal = SidePad), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -178,7 +211,7 @@ fun MovieStep(state: CreateState, vm: CreateViewModel) {
             MockChip("Any", state.draft.languages.isEmpty(), vm::anyLanguage)
             state.editionLanguages.forEach { l -> MockChip(l, l in state.draft.languages, { vm.toggleLanguage(l) }) }
         }
-        if (state.editionsFailed) LookupFailedLine("Couldn't load languages", "languages-failed", "languages-retry", vm::retryEditions)
+        if (state.editionsFailed) InlineErrorRow("Couldn't load languages", vm::retryEditions, Modifier.padding(bottom = 6.dp).testTag("languages-failed"))
     }
 }
 
@@ -196,13 +229,18 @@ private fun Dropdown(state: CreateState, vm: CreateViewModel, query: String, onP
                 movies.forEach { m -> key(m.eventCode) { MovieRow(m, state, vm, state.draft.movie?.eventCode == m.eventCode) { onPick(m) } } }
                 if (typing && state.searching && movies.isEmpty()) Text("Searching…", Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.sp)
                 state.queryError?.let { Text(it, Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = t.warning, fontSize = 14.sp) }
+                // As tall as the pinned footer, so the last result row can scroll fully clear of it.
+                if (showTyped) Spacer(Modifier.fillMaxWidth().height(TypedRowHeight).testTag("dropdown-end-pad"))
             }
             // Pinned under the scrolling list so it is always in view: last, and smaller than the movie rows.
             if (showTyped) Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
-            if (showTyped) Text(
-                "Use \"${query.trim()}\" as typed", Modifier.fillMaxWidth().testTag("typed-row").clickable { onPick(null) }.height(TypedRowHeight).wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 15.dp),
-                color = Contrast.ensure(t.muted, t.card), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            if (showTyped) Row(
+                Modifier.fillMaxWidth().testTag("typed-row").clickable { onPick(null) }.height(TypedRowHeight).padding(horizontal = 15.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(SymbolIcons.Edit, contentDescription = null, tint = Contrast.ensure(t.muted, t.card), modifier = Modifier.size(18.dp))
+                Text("Use \"${query.trim()}\" as typed", color = Contrast.ensure(t.muted, t.card), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -237,7 +275,9 @@ private fun MovieRow(m: Movie, state: CreateState, vm: CreateViewModel, selected
         Modifier.fillMaxWidth().testTag("movie-row").clickable(role = Role.Button, onClick = onClick).padding(horizontal = 15.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        PosterArt(m.eventCode, m.posterUrl ?: state.posters[m.eventCode], Modifier.size(34.dp, 48.dp).clip(RoundedCornerShape(8.dp)).testTag("movie-thumb"))
+        val poster = m.posterUrl ?: state.posters[m.eventCode]
+        val thumb = Modifier.size(34.dp, 48.dp).clip(RoundedCornerShape(8.dp)).testTag("movie-thumb")
+        if (poster == null) MonogramTile(m.title, thumb, textSize = 12) else PosterArt(m.eventCode, poster, thumb)
         Text(
             m.title, Modifier.weight(1f), color = if (selected) Contrast.ensure(t.accent, t.card.compositeOver(t.bg)) else t.text,
             fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -252,19 +292,6 @@ private fun MoviesFailed(onRetry: () -> Unit) {
         Text("Couldn't load movies", color = t.warning, fontSize = 16.sp)
         Text(
             "Retry", Modifier.testTag("movies-retry").clickable(role = Role.Button, onClick = onRetry).padding(top = 9.dp, bottom = 12.dp, end = 24.dp),
-            color = Contrast.ensure(t.accent, t.bg), fontSize = 16.sp, fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
-/** An inline, muted "Couldn't ..." line with a Retry link, for a lookup that failed under a step's control. */
-@Composable
-private fun LookupFailedLine(message: String, tag: String, retryTag: String, onRetry: () -> Unit) {
-    val t = LocalSeatCueTokens.current
-    Column(Modifier.padding(start = SidePad, end = SidePad, bottom = 6.dp)) {
-        Text(message, color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, modifier = Modifier.testTag(tag))
-        Text(
-            "Retry", Modifier.testTag(retryTag).clickable(role = Role.Button, onClick = onRetry).padding(top = 6.dp, bottom = 12.dp, end = 24.dp),
             color = Contrast.ensure(t.accent, t.bg), fontSize = 16.sp, fontWeight = FontWeight.Bold,
         )
     }
@@ -306,5 +333,33 @@ private fun MovieTile(m: Movie, url: String?, width: Dp, height: Dp, selected: B
             m.title, Modifier.align(Alignment.BottomStart).padding(start = 9.dp, end = 9.dp, bottom = 7.6.dp).testTag("poster-title-${m.eventCode}"),
             color = Color(0xFFE6EEEB), fontFamily = t.titleFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** "Selected" card under the search field for a movie picked from search that no poster row shows: poster or monogram, title, "Language · year", check badge and a clear button. */
+@Composable
+private fun SelectedMovieCard(m: Movie, state: CreateState, onClear: () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    val muted = Contrast.ensure(t.muted, t.bg)
+    val poster = m.posterUrl ?: state.posters[m.eventCode]
+    val detail = listOfNotNull(state.editionLanguages.takeIf { it.isNotEmpty() }?.joinToString(", "), state.releaseDate?.year?.toString()).joinToString(" · ")
+    Row(
+        Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 15.dp).testTag("selected-card").cardSurface(RoundedCornerShape(18.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val art = Modifier.size(48.dp, 72.dp).clip(RoundedCornerShape(10.dp)).testTag("selected-art")
+        if (poster == null) MonogramTile(m.title, art, textSize = 16) else PosterArt(m.eventCode, poster, art)
+        Column(Modifier.weight(1f)) {
+            Text("Selected", color = muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(m.title, color = t.text, fontFamily = t.titleFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("selected-title"))
+            if (detail.isNotEmpty()) Text(detail, color = muted, fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).testTag("selected-detail"))
+        }
+        Box(Modifier.size(22.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(SymbolIcons.Check, contentDescription = null, tint = Color(0xFF0A0F0E), modifier = Modifier.size(16.dp))
+        }
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).testTag("selected-clear").clickable(role = Role.Button, onClick = onClear).semantics { contentDescription = "Clear selected movie" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(SymbolIcons.Close, contentDescription = null, tint = muted, modifier = Modifier.size(20.dp)) }
     }
 }

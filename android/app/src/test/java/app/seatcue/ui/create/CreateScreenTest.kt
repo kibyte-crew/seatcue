@@ -1533,9 +1533,9 @@ class CreateScreenTest {
         val b = FakeBackend().apply { failEditions = true }
         setScreen(b)
         click("poster-ET00100")
-        compose.onNodeWithTag("languages-failed").performScrollTo().assertTextEquals("Couldn't load languages")
+        compose.onNodeWithText("Couldn't load languages").performScrollTo().assertExists()
         b.failEditions = false
-        compose.onNodeWithTag("languages-retry").performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()   // the pinned Next may cover it
+        compose.onNodeWithText("Retry").performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()   // the pinned Next may cover it
         compose.onAllNodesWithTag("languages-failed").assertCountEquals(0)
         compose.onNodeWithText("Telugu").performScrollTo().assertExists()
     }

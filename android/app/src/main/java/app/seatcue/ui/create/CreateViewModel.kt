@@ -504,6 +504,13 @@ class CreateViewModel(
         return true
     }
 
+    /** Drops the chosen movie (the Selected card's ×); the draft goes back to no movie and no typed name. */
+    fun clearMovie() {
+        editDraft { it.copy(movie = null, movieQuery = "", languages = emptySet()) }
+        _state.update { it.copy(queryError = null, editionLanguages = emptyList(), editionsFailed = false, releaseDate = null) }
+        refreshListed()
+    }
+
     fun selectMovie(movie: Movie) {
         editDraft { it.copy(movie = movie, movieQuery = movie.title, languages = emptySet()) }
         _state.update { it.copy(queryError = null, editionLanguages = emptyList(), editionsFailed = false, releaseDate = null) }
