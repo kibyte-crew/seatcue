@@ -34,7 +34,7 @@ fun NavGraphBuilder.settingsScreen(nav: NavController, graph: AppGraph) {
     composable(SettingsRoutes.APPEARANCE) { AppearanceScreen(backUnlessLeaving(nav)) }
     composable(SettingsRoutes.INTERVALS) { IntervalsScreen(backUnlessLeaving(nav)) }
     composable(SettingsRoutes.NTFY) { NtfyScreen(backUnlessLeaving(nav)) }
-    composable(SettingsRoutes.ABOUT) { AboutScreen(backUnlessLeaving(nav)) }
+    composable(SettingsRoutes.ABOUT) { AboutScreen(onBack = backUnlessLeaving(nav)) }
 }
 
 /** Back from the screen being composed, dropped once that screen is leaving: a second tap during the slide away would pop the screen below as well. */

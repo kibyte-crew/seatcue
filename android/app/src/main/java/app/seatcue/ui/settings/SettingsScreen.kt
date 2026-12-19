@@ -14,6 +14,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import app.seatcue.alert.openBooking
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Arrangement
+import android.widget.Toast
+import android.os.Build
+import android.content.ClipboardManager
+import android.content.ClipData
+import android.content.Context
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -89,16 +100,52 @@ private val LOGO_CREDITS = listOf(
     "All logos are trademarks of their respective owners, shown only to identify screen formats, and removed on request.",
 )
 
+private class AboutLink(val label: String, val url: String, val icon: ImageVector)
+
+private val ABOUT_LINKS = listOf(
+    AboutLink("Website", "https://kibyte-crew.github.io/seatcue/", SymbolIcons.Language),
+    AboutLink("Source code (GitHub)", "https://github.com/kibyte-crew/seatcue", SymbolIcons.Code),
+    AboutLink("Privacy", "https://kibyte-crew.github.io/seatcue/privacy", SymbolIcons.PrivacyTip),
+    AboutLink("Report a problem", "https://github.com/kibyte-crew/seatcue/issues/new", SymbolIcons.BugReport),
+)
+
+private fun copyToClipboard(context: Context, text: String) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    cm.setPrimaryClip(ClipData.newPlainText("SeatCue version", text))
+    if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, "Version copied", Toast.LENGTH_SHORT).show()   // Android 13+ shows its own confirmation
+}
+
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(
+    openLink: (String) -> Unit = LocalContext.current.let { c -> { url -> openBooking(c, url) } },
+    copyVersion: (String) -> Unit = LocalContext.current.let { c -> { text -> copyToClipboard(c, text) } },
+    onBack: () -> Unit,
+) {
     val t = LocalSeatCueTokens.current
     val context = LocalContext.current
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
-    val licenceText = remember { context.resources.openRawResource(R.raw.lucide_extended_licence).bufferedReader().use { it.readText().trim() } }
+    val licenceText = remember { reflowLicence(context.resources.openRawResource(R.raw.lucide_extended_licence).bufferedReader().use { it.readText().trim() }) }
     SettingsScaffold("About & licences", onBack) {
         SettingsCard {
-            Text("SeatCue $version", color = t.text, fontSize = 16.sp)
+            Row(
+                Modifier.fillMaxWidth().testTag("about-version").clickable(role = Role.Button) { copyVersion("SeatCue $version") },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("SeatCue $version", color = t.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Icon(SymbolIcons.ContentCopy, contentDescription = "Copy version", tint = t.muted, modifier = Modifier.size(18.dp).testTag("about-version-copy"))
+            }
             Text("Watches BookMyShow for seats that open up and rings an alarm. Not affiliated with BookMyShow.", color = t.muted, fontSize = 13.sp)
+        }
+        GroupCard {
+            ABOUT_LINKS.forEach { link ->
+                row {
+                    SettingRow(
+                        link.label, null, Modifier.testTag("about-link-${link.label}").clickable(role = Role.Button) { openLink(link.url) },
+                        leadingIcon = link.icon, iconTag = "about-link-icon-${link.label}",
+                        trailing = { Icon(SymbolIcons.OpenInNew, contentDescription = null, tint = t.muted, modifier = Modifier.size(16.dp)) },
+                    )
+                }
+            }
         }
         SectionLabel("Open-source libraries")
         SettingsCard { LICENCES.forEach { Text(it, color = t.muted, fontSize = 13.sp) } }

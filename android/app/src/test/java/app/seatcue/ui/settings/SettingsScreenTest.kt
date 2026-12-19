@@ -86,6 +86,36 @@ class SettingsScreenTest {
         rule.onNode(hasText("IMAX: https://commons.wikimedia.org", substring = true)).assertExists()
     }
 
+    @Test fun aboutLinkRowsHaveIconsAndOpenTheirUrl() {
+        val urls = mutableListOf<String>()
+        rule.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AboutScreen(onBack = {}, openLink = { urls += it }) } }
+        listOf(
+            "Website" to "https://kibyte-crew.github.io/seatcue/",
+            "Source code (GitHub)" to "https://github.com/kibyte-crew/seatcue",
+            "Privacy" to "https://kibyte-crew.github.io/seatcue/privacy",
+            "Report a problem" to "https://github.com/kibyte-crew/seatcue/issues/new",
+        ).forEach { (label, url) ->
+            rule.onNodeWithTag("about-link-icon-$label", useUnmergedTree = true).assertExists()
+            rule.onNodeWithTag("about-link-$label").performClick()
+            assertEquals(url, urls.last())
+        }
+        assertEquals(4, urls.size)
+    }
+
+    @Test fun aboutVersionRowCopiesTheVersionText() {
+        val copied = mutableListOf<String>()
+        rule.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AboutScreen(onBack = {}, copyVersion = { copied += it }) } }
+        rule.onNodeWithTag("about-version-copy", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("about-version").performClick()
+        assertEquals(1, copied.size)
+        assert(copied.single().startsWith("SeatCue "))
+    }
+
+    @Test fun aboutLicenceTextIsReflowed() {
+        rule.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AboutScreen {} } }
+        rule.onNode(hasText("MERCHANTABILITY AND FITNESS. IN NO EVENT", substring = true)).assertExists()
+    }
+
     @Test fun aboutShowsFullLucideLicence() {
         rule.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AboutScreen {} } }
         rule.onNode(hasText("armchair-filled", substring = true)).assertExists()
