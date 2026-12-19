@@ -139,7 +139,7 @@ class CreateStep1PolishTest {
         compose.onNodeWithTag("not-found-state").assertExists()
         compose.onNodeWithText("No movies match 'xyz'").assertExists()
         compose.onAllNodesWithTag("typed-row").assertCountEquals(0)
-        compose.onAllNodes(hasText("as typed", substring = true)).assertCountEquals(1)
+        compose.onAllNodes(hasText("Use 'xyz' as typed")).assertCountEquals(1)
         compose.onNodeWithText("Use 'xyz' as typed").performClick(); compose.waitForIdle()
         assertEquals("xyz", vm.state.value.draft.movieQuery)
         assertNull(vm.state.value.draft.movie)
