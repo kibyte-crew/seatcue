@@ -130,15 +130,18 @@ class AlertDetailsScreenTest {
 
     @Test fun waitingShowsCheckRows() {
         show(alert(AlertStatus.WAITING_FOR_SHOWS, lastCheckedAt = NOW - 2 * 60_000L, nextDueAtMs = NOW + 2 * 60_000L + 5_000))
-        assertEquals("ALLU Kokapet + PVR Nexus Mall · 2 dates", text("row-Checking-value"))
-        assertEquals("5 min · next in 3 min", text("row-Every-value"))
-        assertEquals("2 min ago · no shows yet", text("row-Last check-value"))
+        assertTrue(has("status-card"))
+        assertEquals("Checking", text("row-Checking")); assertEquals("ALLU Kokapet + PVR Nexus Mall · 2 dates", text("row-Checking-detail"))
+        assertEquals("Every 5 min", text("row-Every")); assertEquals("Next check in 3 min", text("row-Every-detail"))
+        assertEquals("Last check 2 min ago", text("row-Last check")); assertEquals("No shows yet", text("row-Last check-detail"))
+        listOf("row-Checking-icon", "row-Every-icon", "row-Last check-icon").forEach { assertTrue(it, has(it)) }
         assertTrue(!has("watching-list"))
     }
 
     @Test fun waitingBeforeTheFirstCheck() {
         show(alert(AlertStatus.WAITING_FOR_SHOWS, lastCheckedAt = null, nextDueAtMs = 0))
-        assertEquals("5 min", text("row-Every-value")); assertEquals("not checked yet", text("row-Last check-value"))
+        assertEquals("Every 5 min", text("row-Every")); assertTrue("no next-check time yet", !has("row-Every-detail"))
+        assertEquals("Last check", text("row-Last check")); assertEquals("Not checked yet", text("row-Last check-detail"))
     }
 
     @Test fun failingShowsAmberCardAndFix() {
@@ -186,13 +189,21 @@ class AlertDetailsScreenTest {
 
     @Test fun pauseResumeToggles() {
         show(alert(watched = three))
-        assertEquals("Pause", text("pause")); compose.onNodeWithTag("pause").performClick(); assertEquals(listOf("pause 7 true"), events)
+        assertEquals("Pause", text("pause-label")); compose.onNodeWithTag("pause").performClick(); assertEquals(listOf("pause 7 true"), events)
     }
 
     @Test fun resumeWhenPaused() {
         show(alert(paused = true, watched = three))
-        assertEquals("Resume", text("pause")); compose.onNodeWithTag("pause").performClick(); assertEquals(listOf("pause 7 false"), events)
-        assertEquals("Paused · not checking", text("state-line"))
+        assertTrue("Resume lives in the banner", !has("pause")); assertTrue(!has("status-card"))
+        assertEquals("Paused — not checking", text("paused-banner-title")); assertTrue(has("paused-banner-icon"))
+        compose.onNodeWithTag("banner-resume").performScrollTo().performClick(); assertEquals(listOf("pause 7 false"), events)
+        assertTrue("Delete stays at the bottom", has("delete"))
+    }
+
+    @Test fun activeAlertHasNoPausedBanner() { show(alert(watched = three)); assertTrue(!has("paused-banner")) }
+
+    @Test fun bottomButtonsCarryIcons() {
+        show(alert(endedAt = NOW - 1)); assertTrue(has("watch-again-icon")); assertTrue(has("delete-icon"))
     }
 
     @Test fun deleteReturnsHomeWithUndo() {
@@ -204,9 +215,16 @@ class AlertDetailsScreenTest {
 
     @Test fun endedOffersWatchAgainInsteadOfPause() {
         show(alert(endedAt = NOW - 1, watched = emptyList()))
-        assertTrue(!has("pause")); assertEquals("Watch again", text("watch-again"))
-        assertEquals("Watched 0 shows · no seats opened", text("state-line"))
+        assertTrue(!has("pause")); assertEquals("Watch again", text("watch-again-label"))
+        assertEquals("Ended · the dates passed", text("state-line"))
         compose.onNodeWithTag("watch-again").performClick(); assertEquals(listOf("again 7"), events)
+    }
+
+    @Test fun endedFixedShowSaysTheDatePassed() {
+        val fixed = showAt(19, 30, 19)
+        show(alert(endedAt = NOW - 1, spec = ticketSpec(dates = listOf("20261219")).copy(fixedShow = fixed)))
+        assertEquals("Ended · the show's date passed", text("state-line"))
+        assertEquals("Last check", text("row-Last check")); assertEquals("18 Dec 2026", text("row-Last check-detail"))
     }
 
     @Test fun endedLineCountsTheWatchedShows() {

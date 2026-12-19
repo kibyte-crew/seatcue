@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,11 +16,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +33,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -49,13 +52,16 @@ import app.seatcue.data.AlertView
 import app.seatcue.ui.components.AlertTicket
 import app.seatcue.ui.components.ShowTicket
 import app.seatcue.ui.components.THEATRE_ZONE
+import app.seatcue.ui.components.cardSurface
 import app.seatcue.ui.components.rememberMinuteClock
 import app.seatcue.ui.components.ticketFormat
 import app.seatcue.ui.home.rememberNow
 import app.seatcue.ui.kit.BottomFadeBox
+import app.seatcue.ui.kit.HairlineCard
 import app.seatcue.ui.kit.MockGlow
 import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.kit.chipTextColor
+import app.seatcue.ui.kit.icons.SymbolIcons
 import app.seatcue.ui.kit.topFadeEdge
 import app.seatcue.ui.match.Hero
 import app.seatcue.ui.motion.SkeletonCard
@@ -117,7 +123,7 @@ fun AlertDetailsContent(
                         Spacer(Modifier.height(10.dp))
                     }
                     Summary(alert, state, now, muted = kind == DetailsKind.ENDED)
-                    Body(alert, kind, state, now)
+                    Body(alert, kind, state, now) { onSetPaused(alert.id, false) }
                     Spacer(Modifier.height(24.dp))
                 }
             }
@@ -139,7 +145,7 @@ private fun Summary(a: AlertView, state: AlertDetailsState, now: Long, muted: Bo
 
 /** What sits under the summary, per state. */
 @Composable
-private fun Body(a: AlertView, kind: DetailsKind, state: AlertDetailsState, now: Long) {
+private fun Body(a: AlertView, kind: DetailsKind, state: AlertDetailsState, now: Long, onResume: () -> Unit) {
     val t = LocalSeatCueTokens.current
     val ws = a.state
     when (kind) {
@@ -160,22 +166,83 @@ private fun Body(a: AlertView, kind: DetailsKind, state: AlertDetailsState, now:
                 }
             }
         }
-        DetailsKind.WAITING -> Column(Modifier.padding(top = 10.dp)) {
-            KvRow("Checking", checkingText(a, state.theatreNames, now))
-            KvRow("Every", listOfNotNull(everyLabel(state.intervals.stage1Ms), ws?.nextDueAtMs?.takeIf { it > 0 }?.let { nextInLabel(it, now) }).joinToString(" · "))
-            KvRow("Last check", ws?.lastCheckedAt?.let { "${agoLabel(it, now)} · no shows yet" } ?: "not checked yet")
+        DetailsKind.WAITING -> StatusCard {
+            StatusRow(SymbolIcons.Sensors, "Checking", checkingText(a, state.theatreNames, now), "row-Checking")
+            StatusRow(
+                SymbolIcons.Update, "Every ${everyLabel(state.intervals.stage1Ms)}",
+                ws?.nextDueAtMs?.takeIf { it > 0 }?.let { "Next check " + nextInLabel(it, now).removePrefix("next ") }, "row-Every",
+            )
+            StatusRow(
+                SymbolIcons.Schedule, ws?.lastCheckedAt?.let { "Last check ${agoLabel(it, now)}" } ?: "Last check", if (ws?.lastCheckedAt != null) "No shows yet" else "Not checked yet",
+                "row-Last check",
+            )
         }
         DetailsKind.FAILING -> Column(Modifier.padding(top = 10.dp)) { KvRow("Retrying", retryEvery(a, state.intervals)) }
         DetailsKind.STOPPED -> {}
-        DetailsKind.PAUSED -> StateLine("Paused · not checking")
-        DetailsKind.ENDED -> StateLine(endedLine(a))
+        DetailsKind.PAUSED -> PausedBanner(onResume)
+        DetailsKind.ENDED -> StatusCard {
+            StatusRow(SymbolIcons.HourglassEmpty, endedLine(a), null, "state-line")
+            ws?.lastCheckedAt?.let { StatusRow(SymbolIcons.Schedule, "Last check", endedDate(it), "row-Last check") }
+        }
     }
 }
 
+private fun endedDate(at: Long): String =
+    java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH).format(Instant.ofEpochMilli(at).atZone(THEATRE_ZONE))
+
+/** The glass "Status" card: a small caps label over icon rows (see [StatusRow]), under the ticket. */
 @Composable
-private fun StateLine(text: String) {
+private fun StatusCard(rows: @Composable ColumnScope.() -> Unit) {
     val t = LocalSeatCueTokens.current
-    Text(text, Modifier.padding(start = SidePad, end = SidePad, top = 10.dp).testTag("state-line"), color = Contrast.ensure(t.muted, t.bg), fontSize = 13.5.sp)
+    Column(Modifier.padding(top = 16.dp).testTag("status-card")) {
+        HairlineCard {
+            Text(
+                "STATUS", Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 2.dp),
+                color = Contrast.ensure(t.muted, t.bg), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
+            )
+            rows()
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+/** An icon, a bold [title] and an optional muted [detail]; [tag] tags the title and, with "-detail", the detail. */
+@Composable
+private fun StatusRow(icon: ImageVector, title: String, detail: String?, tag: String) {
+    val t = LocalSeatCueTokens.current
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Icon(icon, contentDescription = null, tint = Contrast.ensure(t.muted, t.bg), modifier = Modifier.size(20.dp).testTag("$tag-icon"))
+        Column(Modifier.weight(1f)) {
+            Text(title, Modifier.testTag(tag), color = t.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            if (detail != null) Text(detail, Modifier.padding(top = 2.dp).testTag("$tag-detail"), color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp)
+        }
+    }
+}
+
+/** The paused banner: it is not checking, and Resume sits right here (the ink-filled primary button). */
+@Composable
+private fun PausedBanner(onResume: () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    val muted = Contrast.ensure(t.muted, t.bg)
+    val shape = RoundedCornerShape(18.dp)
+    Column(Modifier.padding(start = SidePad, end = SidePad, top = 16.dp).fillMaxWidth().testTag("paused-banner").cardSurface(shape).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(SymbolIcons.Pause, contentDescription = null, tint = muted, modifier = Modifier.size(24.dp).testTag("paused-banner-icon"))
+            Column {
+                Text("Paused — not checking", Modifier.testTag("paused-banner-title"), color = t.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("Resume to start watching again", Modifier.padding(top = 2.dp), color = muted, fontSize = 13.sp)
+            }
+        }
+        Row(
+            Modifier.padding(top = 14.dp).testTag("banner-resume").fillMaxWidth().height(48.dp).clip(CircleShape).background(t.primaryBrush).clickable(role = Role.Button, onClick = onResume),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+        ) {
+            val ink = chipTextColor(t, true)
+            Icon(SymbolIcons.PlayArrow, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Resume", color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
 }
 
 /** A label on the left and its value on the right, under a hairline. */
@@ -234,24 +301,30 @@ private fun AmberCard(text: String, fix: Boolean, onFix: () -> Unit) {
 private fun Actions(a: AlertView, kind: DetailsKind, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit, onWatchAgain: (Long) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, top = 8.dp, bottom = 21.dp).navigationBarsPadding(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         when {
-            kind == DetailsKind.ENDED -> ActionButton("Watch again", "watch-again", Modifier.weight(1f)) { onWatchAgain(a.id) }
-            else -> ActionButton(if (a.paused) "Resume" else "Pause", "pause", Modifier.weight(1f)) { onSetPaused(a.id, !a.paused) }
+            kind == DetailsKind.ENDED -> ActionButton("Watch again", "watch-again", Modifier.weight(1f), SymbolIcons.Refresh) { onWatchAgain(a.id) }
+            kind == DetailsKind.PAUSED -> {}   // Resume lives in the banner
+            else -> ActionButton("Pause", "pause", Modifier.weight(1f)) { onSetPaused(a.id, true) }
         }
-        ActionButton("Delete", "delete", Modifier.weight(0.7f)) { onDelete(a.id) }
+        ActionButton("Delete", "delete", Modifier.weight(if (kind == DetailsKind.PAUSED) 1f else 0.7f), SymbolIcons.Delete) { onDelete(a.id) }
     }
 }
 
 @Composable
-private fun ActionButton(text: String, tag: String, modifier: Modifier, onClick: () -> Unit) {
+private fun ActionButton(text: String, tag: String, modifier: Modifier, icon: ImageVector? = null, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
     val primary = tag == "watch-again"
     val destructive = tag == "delete"
     val ink = when { primary -> chipTextColor(t, true); destructive -> Contrast.ensure(t.failure, t.bg); else -> Contrast.ensure(t.accent, t.bg) }
     val base = modifier.testTag(tag).height(52.dp).clip(CircleShape)
-    Text(
-        text,
+    Row(
         (if (primary) base.background(t.primaryBrush) else base.border(1.5.dp, (if (destructive) t.failure else t.accent).copy(alpha = if (destructive) 0.35f else 0.3f), CircleShape))
-            .clickable(role = Role.Button, onClick = onClick).wrapContentHeight(Alignment.CenterVertically),
-        color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
-    )
+            .clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp).testTag("$tag-icon"))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text, Modifier.testTag("$tag-label"), color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+    }
 }

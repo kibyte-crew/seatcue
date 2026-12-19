@@ -96,10 +96,11 @@ fun checkingText(a: AlertView, names: Map<String, String>, now: Long): String {
     return listOf(theatres, dates).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
-/** Ended alerts' line: how many shows it watched and whether seats ever opened for it. */
+/** Ended alerts' line: "Watched N shows" (and whether seats ever opened) once it watched any, else that the show's dates passed. */
 fun endedLine(a: AlertView): String {
     val s = a.state
     val keys = s?.watchedShows?.map { "${it.show.venueCode}:${it.show.sessionId}" }.orEmpty().toSet() + s?.listedSessionIds.orEmpty() + s?.alarmedShowKeys.orEmpty()
+    if (keys.isEmpty()) return if (a.spec.fixedShow != null) "Ended · the show's date passed" else "Ended · the dates passed"
     val opened = s?.alarmedShowKeys?.isNotEmpty() == true
     return "Watched ${keys.size} ${if (keys.size == 1) "show" else "shows"} · " + if (opened) "seats opened" else "no seats opened"
 }
