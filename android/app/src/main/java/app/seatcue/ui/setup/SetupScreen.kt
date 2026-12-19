@@ -17,9 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -189,16 +187,21 @@ fun SetupContent(
             // The row's current state, not the one at the tap: a fix may have landed meanwhile.
             val item = items.firstOrNull { it.id == shown.id } ?: shown
             val canFix = !item.ok && item.id != "brand"
-            AlertDialog(
-                onDismissRequest = { explaining = null },
+            // The brand tip has no intent of its own: its primary opens the battery screen the checklist already fixes.
+            val battery = items.firstOrNull { it.id == "battery" }
+            val primary = when {
+                item.id == "brand" -> battery?.takeIf { it.fixIntent != null }?.let { "Open battery settings" to it }
+                canFix -> fixLabel(item) to item
+                else -> null
+            }
+            SetupExplainDialog(
+                title = rowLabel(item),
+                reason = if (item.id == "brand") brandReason(item) else WHY[item.id].orEmpty(),
+                steps = if (item.id == "brand") brandSteps(item) else emptyList(),
+                primaryLabel = primary?.first, primaryTag = "fix-${item.id}",
+                onPrimary = { primary?.let { explaining = null; onFix(it.second) } },
+                onClose = { explaining = null },
                 modifier = if (BuildConfig.DEBUG) Modifier.semantics { testTagsAsResourceId = true } else Modifier,   // so on-device flows can find the dialog's tags
-                title = { Text(rowLabel(item)) },
-                text = { Text(if (item.id == "brand") item.label else WHY[item.id].orEmpty(), Modifier.testTag("setup-explanation")) },
-                confirmButton = {
-                    if (canFix) TextButton(onClick = { explaining = null; onFix(item) }, Modifier.testTag("fix-${item.id}")) { Text(fixLabel(item)) }
-                    else TextButton(onClick = { explaining = null }, Modifier.testTag("explain-close")) { Text("Got it") }
-                },
-                dismissButton = if (canFix) { { TextButton(onClick = { explaining = null }, Modifier.testTag("explain-close")) { Text("Got it") } } } else null,
             )
         }
         if (picking) CityPickerSheet(

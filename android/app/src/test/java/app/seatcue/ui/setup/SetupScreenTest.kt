@@ -77,9 +77,9 @@ class SetupScreenTest {
 
     @Test fun brandRowExplainsWithTheBrandAdvice() {
         show()
-        rule.onNodeWithText(advice).assertDoesNotExist()
+        rule.onNodeWithText("Never sleeping apps").assertDoesNotExist()
         rule.onNodeWithTag("setup-brand-why").performClick()
-        rule.onNodeWithText(advice).assertExists()
+        rule.onNodeWithText("Never sleeping apps").assertExists()   // the path now shows as numbered steps, not one run-on sentence
     }
 
     @Test fun fixValueActsInOneTap() {
@@ -99,7 +99,7 @@ class SetupScreenTest {
     @Test fun brandValueShowsTheTipNotAFix() {
         show()
         rule.onNodeWithTag("setup-brand-fix").performClick()
-        rule.onNodeWithText(advice).assertExists()
+        rule.onNodeWithText("Never sleeping apps").assertExists()
         assertTrue(fixes.isEmpty())
     }
 
