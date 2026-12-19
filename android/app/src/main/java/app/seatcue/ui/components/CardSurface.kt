@@ -29,7 +29,7 @@ import dev.chrisbanes.haze.blur.hazeBlur
 val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
 
 /**
- * The card paint every card shares. A theme without glass ([SeatCueTokens.isGlass] false: Borealis, Material You) gets today's flat `card` fill and
+ * The card paint every card shares. A theme without glass ([SeatCueTokens.isGlass] false: Material You) gets today's flat `card` fill and
  * [edge] (default the hairline); [opaque] composites the fill over the page first. Frost is glass at Appearance.glassIntensity: white
  * tint, white edge and a top highlight, and, on API 31+ with a [LocalHazeState] backdrop, a Haze blur of the backdrop under them.
  * Without the blur (API 30, or no backdrop in scope) the tint and edge still follow the slider. Also clips the content to [shape].

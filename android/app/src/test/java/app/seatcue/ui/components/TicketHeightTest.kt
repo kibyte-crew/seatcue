@@ -67,9 +67,9 @@ class TicketHeightTest {
         assertEquals(0f, slack(spec, width, theme, scale, theatreNames), 2f)
 
     @Test fun endedAlertHugsItsContentOnFrost360() = assertHugs(ended)
-    @Test fun endedAlertHugsItsContentOnBorealis411() = assertHugs(ended, width = 411, theme = ThemeId.BOREALIS)
+    @Test fun endedAlertHugsItsContentOnMaterialYou411() = assertHugs(ended, width = 411, theme = ThemeId.MATERIAL_YOU)
     @Test fun duneAlertHugsItsContentOnFrost360() = assertHugs(dune)
-    @Test fun duneAlertHugsItsContentOnBorealis411() = assertHugs(dune, width = 411, theme = ThemeId.BOREALIS)
+    @Test fun duneAlertHugsItsContentOnMaterialYou411() = assertHugs(dune, width = 411, theme = ThemeId.MATERIAL_YOU)
     @Test fun twoTheatresHugTheContent() = assertHugs(ended.copy(venueCodes = listOf("V1", "V2")))
     @Test fun aLongTheatreNameWrappingToTwoLinesHugsTheContent() =
         assertHugs(ended, theatreNames = mapOf("V1" to "Prasads Multiplex Large Screen Experience Gachibowli Hyderabad"))

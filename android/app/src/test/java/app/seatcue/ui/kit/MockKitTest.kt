@@ -231,7 +231,7 @@ class MockKitTest {
     }
 
     @Test fun colouredSelectedChipHasNoTick() {
-        rule.setContent { SeatCueTheme(Appearance()) { MockChip("On", true, {}) } }
+        rule.setContent { SeatCueTheme(Appearance(theme = ThemeId.MATERIAL_YOU)) { MockChip("On", true, {}) } }
         assertEquals(0, rule.onAllNodesWithTag("chip-tick", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
 }

@@ -92,7 +92,7 @@ SPEC='{"city":"hyderabad","regionCode":"HYD","movieQuery":"idupu kayitham","movi
 adb shell am broadcast -n app.seatcue.debug/app.seatcue.debug.DebugReceiver -a app.seatcue.DEBUG_SEED --es spec "'$SPEC'"
 adb shell am broadcast -n app.seatcue.debug/app.seatcue.debug.DebugReceiver -a app.seatcue.DEBUG_ALARM    # rings through the real alarm path for a paused debug alert ("DEBUG matched alert", G10 + G11, offline seat map); slide to open shows its Match
 adb shell am broadcast -n app.seatcue.debug/app.seatcue.debug.DebugReceiver -a app.seatcue.DEBUG_CLEAR    # deletes every alert
-adb shell am broadcast -n app.seatcue.debug/app.seatcue.debug.DebugReceiver -a app.seatcue.DEBUG_APPEARANCE --es theme FROST --es mode LIGHT   # theme BOREALIS|FROST|MATERIAL_YOU, mode SYSTEM|DARK|LIGHT
+adb shell am broadcast -n app.seatcue.debug/app.seatcue.debug.DebugReceiver -a app.seatcue.DEBUG_APPEARANCE --es theme FROST --es mode LIGHT   # theme FROST|MATERIAL_YOU, mode SYSTEM|DARK|LIGHT
 adb shell am broadcast -n app.seatcue.debug/app.seatcue.debug.DebugReceiver -a app.seatcue.DEBUG_APPEARANCE --ez restore true                      # puts back the look the first change found
 ```
 

@@ -66,7 +66,7 @@ class AppearanceScreenTest {
     }
 
     @Test fun glassIntensityDisabledOutsideFrost() {
-        show(Appearance(theme = ThemeId.BOREALIS))
+        show(Appearance(theme = ThemeId.MATERIAL_YOU))
         rule.onNodeWithTag("glass-intensity").assertIsNotEnabled()
         rule.onNodeWithText("Frost only").assertExists()
     }
@@ -172,7 +172,7 @@ class AppearanceScreenTest {
     }
 
     @Test fun glassSliderOffFrostIsDisabledAndInert() {
-        show(Appearance(theme = ThemeId.BOREALIS))
+        show(Appearance(theme = ThemeId.MATERIAL_YOU))
         val before = appearance.glassIntensity
         rule.onNodeWithTag("glass-intensity").performScrollTo().assertIsNotEnabled()
         rule.onNodeWithText("Frost only").assertExists()

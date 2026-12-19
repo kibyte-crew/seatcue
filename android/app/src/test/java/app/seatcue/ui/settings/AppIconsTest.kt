@@ -100,14 +100,14 @@ class AppIconsTest {
     @Test fun syncConvergesFromAnyEnabledState() = runBlocking {
         AppIcons.apply(app, Appearance(appIcon = AppIcon.FROST))
         enable(AppIcons.MONO, true)                                   // two enabled, neither the wanted one
-        assertTrue(AppIcons.sync(app, Appearance(theme = ThemeId.BOREALIS)))
+        assertTrue(AppIcons.sync(app, Appearance()))
         assertEquals(listOf(AppIcons.BOREALIS), enabled())
     }
 
     @Test fun syncTreatsADefaultStateAsTheManifestDefault() = runBlocking {
         // nothing set yet: Borealis is the enabled default, so wanting Borealis is already correct
         var writes = 0
-        assertFalse(AppIcons.sync(app, Appearance(theme = ThemeId.BOREALIS)) { _, _ -> writes++ })
+        assertFalse(AppIcons.sync(app, Appearance()) { _, _ -> writes++ })
         assertEquals(0, writes)
     }
 
@@ -132,8 +132,6 @@ class AppIconsTest {
 
     @Test fun matchThemeMapsToVariant() {
         fun alias(theme: ThemeId, mode: Mode, systemDark: Boolean) = AppIcons.aliasFor(Appearance(theme = theme, mode = mode, appIcon = AppIcon.MATCH_THEME), systemDark)
-        assertEquals("Teal", AppIcons.labelFor(alias(ThemeId.BOREALIS, Mode.SYSTEM, false)))
-        assertEquals("Teal", AppIcons.labelFor(alias(ThemeId.BOREALIS, Mode.DARK, true)))
         assertEquals("Light", AppIcons.labelFor(alias(ThemeId.FROST, Mode.LIGHT, true)))
         assertEquals("Light", AppIcons.labelFor(alias(ThemeId.FROST, Mode.SYSTEM, false)))
         assertEquals("Dark", AppIcons.labelFor(alias(ThemeId.FROST, Mode.DARK, false)))

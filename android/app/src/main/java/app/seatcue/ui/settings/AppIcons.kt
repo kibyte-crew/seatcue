@@ -28,12 +28,11 @@ object AppIcons {
     fun labelFor(alias: String): String = when (alias) { BOREALIS -> "Teal"; FROST -> "Light"; MATERIAL_YOU -> "Dark"; else -> "Mono" }
 
     /**
-     * The alias [a] asks for. MATCH_THEME follows the theme: Borealis is Teal, Frost is Light, or Dark (the Material You alias) when the
+     * The alias [a] asks for. MATCH_THEME follows the theme: Frost is Light, or Dark (the Material You alias) when the
      * app is dark ([systemDark] decides for Mode.SYSTEM), Material You is Dark.
      */
     fun aliasFor(a: Appearance, systemDark: Boolean): String = when (a.appIcon) {
         AppIcon.MATCH_THEME -> when (a.theme) {
-            ThemeId.BOREALIS -> BOREALIS
             ThemeId.FROST -> if (a.mode == Mode.DARK || (a.mode == Mode.SYSTEM && systemDark)) MATERIAL_YOU else FROST
             ThemeId.MATERIAL_YOU -> MATERIAL_YOU
         }

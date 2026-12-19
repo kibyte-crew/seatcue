@@ -19,7 +19,6 @@ object Fonts {
     /** Frost uses the platform sans (no bundled SF); Material You its system default. */
     fun title(theme: ThemeId, choice: TitleFont): FontFamily = when {
         choice == TitleFont.SERIF -> InstrumentSerif
-        theme == ThemeId.BOREALIS -> Manrope
         else -> FontFamily.SansSerif
     }
 

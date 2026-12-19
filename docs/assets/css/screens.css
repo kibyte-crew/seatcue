@@ -168,17 +168,16 @@
 .flat{flex:1;container-type:inline-size}
 .idle__t{flex:none;font:400 12.5px var(--font-mono);color:var(--muted)}
 .f-idle .fcard__viz{container-type:inline-size}
-/* themes: the Appearance screen's three theme tiles */
-.tiles{display:grid!important;grid-template-columns:1fr 1fr 1.55fr;gap:8px!important;align-items:stretch!important}
+/* themes: the Appearance screen's two theme tiles */
+.tiles{display:grid!important;grid-template-columns:1fr 1.55fr;gap:8px!important;align-items:stretch!important}
 .tile{position:relative;min-width:0;height:96px;border-radius:20px;overflow:hidden;border:1px solid var(--line);display:flex;align-items:flex-end;padding:8px}
 .tile b{position:relative;z-index:1;font:700 11.5px/1.3 "Inter",var(--font-body);white-space:nowrap}
-.tile--b{background:radial-gradient(circle at 20% 10%,var(--tile-borealis-a),transparent 75%),radial-gradient(circle at 90% 30%,var(--tile-borealis-b),transparent 75%),var(--tile-borealis);color:var(--tile-borealis-ink)}
 .tile--f{background:radial-gradient(circle at 20% 30%,var(--tile-frost-a),transparent 75%),radial-gradient(circle at 85% 60%,var(--tile-frost-b),transparent 75%),var(--tile-frost);color:var(--tile-frost-ink)}
 .tile--m{background:linear-gradient(135deg,var(--tile-my-a),var(--tile-my-b));color:var(--tile-my-ink)}
 .tile::after{content:"";position:absolute;inset:0;border-radius:inherit;border:2.9px solid var(--mint);opacity:0;animation:tilesel 9s infinite}
-.tile--f::after{animation-delay:3s}.tile--m::after{animation-delay:6s}
+.tile--m::after{animation-delay:4.5s}
 @keyframes tilesel{0%{opacity:0}4%,30%{opacity:1}34%,100%{opacity:0}}
-.motion-paused .tile::after{animation:none}.motion-paused .tile--b::after{opacity:1}
+.motion-paused .tile::after{animation:none}.motion-paused .tile--f::after{opacity:1}
 .motion-paused .fcard *,.motion-paused .fcard *::after{animation:none!important}
 .motion-paused .bell,.motion-paused .ripple,.motion-paused .mode::after{animation:none}
 

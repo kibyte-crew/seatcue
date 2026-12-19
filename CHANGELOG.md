@@ -2,6 +2,12 @@
 
 All notable changes to SeatCue are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- The Borealis theme is removed; Frost is now the default theme, with its first palette. Anyone who had Borealis selected opens as Frost, and every other setting is kept.
+
 ## [0.2.0] - 2026-12-19
 
 A polish and fix release: a new Frost look, a clearer alarm, and many layout fixes found on a real phone.

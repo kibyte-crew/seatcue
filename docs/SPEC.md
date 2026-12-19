@@ -342,7 +342,7 @@ Five screens, one flow, a close (✕) at the top-left of step 1 and "‹ Back" o
 
 **Summary crumbs.** A read-only crumb strip shows only choices already made and scrolls horizontally; nothing is cut mid-word. Step 2 shows the movie (+ languages); format, theatres and dates appear from step 3.
 
-**Chips** (all screens): one style, fixed height, one line, ellipsis if needed. Selected = filled accent tint (the primary gradient on dark Borealis) with strong accent text; unselected = hairline outline with muted text. Labels like "Weekend" share a line with the date or are dropped; chips are never two lines.
+**Chips** (all screens): one style, fixed height, one line, ellipsis if needed. Selected = filled accent tint with strong accent text; unselected = hairline outline with muted text. Labels like "Weekend" share a line with the date or are dropped; chips are never two lines.
 
 ### 5.4 Create steps
 
@@ -488,9 +488,8 @@ These strings are part of the product and are asserted by tests; change them del
 
 ### 6.1 Themes
 
-Three themes, each with a dark and a light variant:
+Two themes, each with a dark and a light variant. Frost is the default, with its first palette (palette 1). (Borealis, an earlier theme, was removed after 0.2.0: a saved Borealis choice opens as Frost.)
 
-- **Borealis**: pine-black / pale-mint paper, a faint seafoam-to-lilac "northern lights" glow, gradient used only on the primary action and selected chips, Manrope titles. This is the reference theme: layouts and measurements are defined against Borealis dark.
 - **Frost**: iOS-style frosted glass over a muted dusty-blue / sand / slate backdrop, monochrome controls, hairline edges. Emphasis is solid ink in both modes (the same rule as Material You over a grey wallpaper): the selected fill is the text colour with the page colour on it, and selected chips also carry a check tick. Glass intensity is adjustable.
 - **Material You**: colours from the wallpaper (or the custom colour).
 
@@ -500,24 +499,24 @@ Mode: System (default, follows the phone), Dark, Light.
 
 Each theme defines the same token set: background, text, muted text, accent, accent 2 (the primary gradient's second stop), on-accent text, card surface, hairline, secondary pill colours, background glow, warning, failure and the seat-state colours. Defaults:
 
-| Token | Borealis dark | Borealis light | Frost dark | Frost light |
-|---|---|---|---|---|
-| Background | `#0A0F0E` | `#F2F5F3` | `#0E1013` | `#EDEFF2` |
-| Text | `#E6EEEB` | `#0F1F1A` | `#F2F4F7` | `#0F1115` |
-| Muted text | `#8FA39D` | `#5E716B` | `#9AA1AC` | `#6B717B` |
-| Accent | `#9FE3CF` | `#2F7D6B` | `#F2F4F7` (the text colour) | `#0F1115` |
-| Primary action | gradient `#9FE3CF` to `#B9A8F5`, text `#08120F` | gradient `#2F7D6B` to `#6B5BA8`, text white | solid `#F2F4F7` ink, text `#0E1013` (selected chips, filled buttons, finished progress, the chosen segment, a switch on; chips also get a tick) | solid `#0F1115` ink, text white (same rule) |
-| Card surface | white 3.5% | white 70% | glass: white 4-16% + blur up to 28 dp (token `#1E2026` 42% stays for contrast maths) | glass: white 30-65% + blur up to 28 dp (token white 48%) |
-| Hairline | accent 14% | accent 16% | white 14% (dividers); glass card edge white 10-20% | white 80% (dividers); glass card edge white 55-85% |
-| Corner radius (Round) | 22 dp cards | 22 dp | 26 dp | 26 dp |
+| Token | Frost dark | Frost light |
+|---|---|---|
+| Background | `#0E1013` | `#EDEFF2` |
+| Text | `#F2F4F7` | `#0F1115` |
+| Muted text | `#9AA1AC` | `#6B717B` |
+| Accent | `#F2F4F7` (the text colour) | `#0F1115` |
+| Primary action | solid `#F2F4F7` ink, text `#0E1013` (selected chips, filled buttons, finished progress, the chosen segment, a switch on; chips also get a tick) | solid `#0F1115` ink, text white (same rule) |
+| Card surface | glass: white 4-16% + blur up to 28 dp (token `#1E2026` 42% stays for contrast maths) | glass: white 30-65% + blur up to 28 dp (token white 48%) |
+| Hairline | white 14% (dividers); glass card edge white 10-20% | white 80% (dividers); glass card edge white 55-85% |
+| Corner radius (Round) | 26 dp | 26 dp |
 
-**Frost glass.** Every card in Frost (grouped rows, check and radio rows, Home's spotlight and "nothing is being watched" cards) is one shared surface that follows Appearance > Glass intensity (0-100 %, default 60 %): a backdrop blur of 28 dp x intensity, a white tint (dark 4 -> 16 %, light 30 -> 65 %), a white 1 dp edge (dark 10 -> 20 %, light 55 -> 85 %) and, above 50 %, a faint highlight along the top edge (up to 10 %). The blur needs Android 12 (API 31); on Android 11 only the tint and edge change. One blur backdrop is provided above every screen and each screen's background marks itself as its source. Borealis and Material You cards stay flat and ignore the slider; tickets keep their own tinted gradient. Frost's backdrop is a soft aurora mesh: four wide colour fields (ellipses roughly 80-100 % of the screen wide and 60-70 % as tall, at the top right, left, bottom right and bottom left) that fade smoothly from their centre colour to clear and melt into each other, with no edges and no visible shapes, plus fine film grain (dark: overlay at 10 %, light: soft light at 16 %; follows Appearance > Film grain) painted into the backdrop itself, so glass blurs it away and shows as a smoother, softer patch. Colours are rich mid-tones at 55 % alpha in dark mode (palette 1: `#4179C8`, `#6B51B8`, `#4EA9BC`, `#546CB6`) and pastels at 80 % in light (`#9ABFF4`, `#B4A1EC`, `#A0E1EE`, `#A2B5EB`); palettes 2-5 keep their own hues, and a custom seed gives primary, tertiary, secondary, primary re-toned to HCT tone 50 (dark) or 80 (light). Glass intensity deepens the tint over the mesh, so the slider stays visible. A glass card can sit on any part of it, so Frost's contrast has two tiers. Text and actions (text, accent) are never below 4.5:1 on any surface the glass can show: the lightest and the heaviest tint, over the bare page and over the brightest and the darkest colour the overlapping fields make anywhere text can sit (the screen less a 6 % margin). Captions and status lines (muted, warning, failure, pill text), which always carry a label or an icon too, are held at 4.5:1 on the page and on glass over the plain page, and may drop to 3:1 on glass over the fields at heavy frost. Each is moved only as far from its table value as that needs (Frost dark: muted about `#B6BCC3`, failure about `#FFA2A2`, warning unchanged; Frost light: muted about `#686D77`).
+**Frost glass.** Every card in Frost (grouped rows, check and radio rows, Home's spotlight and "nothing is being watched" cards) is one shared surface that follows Appearance > Glass intensity (0-100 %, default 60 %): a backdrop blur of 28 dp x intensity, a white tint (dark 4 -> 16 %, light 30 -> 65 %), a white 1 dp edge (dark 10 -> 20 %, light 55 -> 85 %) and, above 50 %, a faint highlight along the top edge (up to 10 %). The blur needs Android 12 (API 31); on Android 11 only the tint and edge change. One blur backdrop is provided above every screen and each screen's background marks itself as its source. Material You cards stay flat and ignore the slider; tickets keep their own tinted gradient. Frost's backdrop is a soft aurora mesh: four wide colour fields (ellipses roughly 80-100 % of the screen wide and 60-70 % as tall, at the top right, left, bottom right and bottom left) that fade smoothly from their centre colour to clear and melt into each other, with no edges and no visible shapes, plus fine film grain (dark: overlay at 10 %, light: soft light at 16 %; follows Appearance > Film grain) painted into the backdrop itself, so glass blurs it away and shows as a smoother, softer patch. Colours are rich mid-tones at 55 % alpha in dark mode (palette 1: `#4179C8`, `#6B51B8`, `#4EA9BC`, `#546CB6`) and pastels at 80 % in light (`#9ABFF4`, `#B4A1EC`, `#A0E1EE`, `#A2B5EB`); palettes 2-5 keep their own hues, and a custom seed gives primary, tertiary, secondary, primary re-toned to HCT tone 50 (dark) or 80 (light). Glass intensity deepens the tint over the mesh, so the slider stays visible. A glass card can sit on any part of it, so Frost's contrast has two tiers. Text and actions (text, accent) are never below 4.5:1 on any surface the glass can show: the lightest and the heaviest tint, over the bare page and over the brightest and the darkest colour the overlapping fields make anywhere text can sit (the screen less a 6 % margin). Captions and status lines (muted, warning, failure, pill text), which always carry a label or an icon too, are held at 4.5:1 on the page and on glass over the plain page, and may drop to 3:1 on glass over the fields at heavy frost. Each is moved only as far from its table value as that needs (Frost dark: muted about `#B6BCC3`, failure about `#FFA2A2`, warning unchanged; Frost light: muted about `#686D77`).
 
-Status colours: warning `#F5C38B` (dark), failure `#FF9A9A`. Borealis dark's working values (from which dp sizes derive): hairlines at 10-14% accent, unselected chip border at 20%, checkbox border at 40%; the glow is two layered radials (seafoam top-left, lilac top-right) over the background; the alarm screen uses darker `#050807`.
+Status colours: warning `#F5C38B` (dark), failure `#FF9A9A`. The alarm screen uses darker `#050807`.
 
 Custom colours: the user picks **one** colour and the app derives the whole palette and enforces readable text contrast (`Contrast.ensure`). Every foreground/background pair from custom or themed colours is passed through the contrast guard.
 
-Typography: titles Manrope (700-800, slight negative letter spacing) in Borealis, a system sans in Frost, body Inter; the Serif title option uses Instrument Serif. Section labels are uppercase 12-13 sp with letter spacing.
+Typography: titles a system sans in Frost, body Inter; the Serif title option uses Instrument Serif. Section labels are uppercase 12-13 sp with letter spacing.
 
 ### 6.3 Layout rules
 
@@ -539,7 +538,7 @@ A live preview card at the top (the mock's size, not full-screen; its "Watching"
 | Shape and type | Titles (Sans / Serif); Corners (Round / Soft / Square) |
 | Seat map | Seat colours (Theme / High contrast); Colour-blind safe ("Adds shapes and patterns to every seat state"), with a preview of free, booked, wanted, match |
 | Seat alarm screen | Style (Theme / High contrast) |
-| App icon | Icon variants (match theme, Borealis, Frost, Material You, mono) and "Match theme automatically" (off by default: a fresh install keeps the Borealis icon; installs that saved it on keep it) |
+| App icon | Icon variants (match theme, Teal, Light, Dark, mono; the Teal icon is the one the manifest enables by default) and "Match theme automatically" (off by default: a fresh install keeps the Teal icon; installs that saved it on keep it) |
 
 Controls that do not apply are greyed with the reason in place of the helper text ("Frost only", "Dark mode only").
 
@@ -620,7 +619,7 @@ Theatres found only through the search fallback use screen formats only. Format 
 - **Chain logo**: every response also teaches the chain. The chain is the part of the venue name before the first ":", trimmed, case-insensitive ("PVR: Nexus Mall" gives "pvr"; "AMB Cinemas: Gachibowli" gives "amb cinemas"); a name without ":" is used whole, so independent single screens ("Sri ...", "Sai ...") never share a logo. Learned chains are kept on disk, so any theatre of a known chain shows its logo even if it is not showing the chosen movie.
 - **Seed table** for first use: names beginning with pvr, inox, cinepolis, asian, amb, prasads, miraj, movietime, aparna, connplex, cineverse, art cinev1, gpr, jp, movie max, mahalaxmi, roongta resolve to their `cinema-icon` file by prefix.
 - **Preference order**: the venue's own logo, then the chain's, then a monogram. BookMyShow's `default.png` is never shown.
-- **Monogram**: a 32 dp rounded tile in the accent tint holding the first two letters of the chain word in accent text ("AL" for ALLU, "AA" for AAA), legible in Borealis and Frost.
+- **Monogram**: a 32 dp rounded tile in the accent tint holding the first two letters of the chain word in accent text ("AL" for ALLU, "AA" for AAA), legible in Frost.
 - Logos show at 32 dp, rounded, in the dropdown and in ticked rows.
 
 ### 7.5 Names

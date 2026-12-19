@@ -38,7 +38,7 @@ class DebugReceiver : BroadcastReceiver() {
                         graph.sink.dispatch(alert, listOf(DebugMatchedAlert.event(alert)))
                     }
                     ACTION_APPEARANCE -> {
-                        // --es theme FROST|BOREALIS|MATERIAL_YOU, --es mode LIGHT|DARK|SYSTEM (either may be left out); --ez restore true puts back what the first change found.
+                        // --es theme FROST|MATERIAL_YOU, --es mode LIGHT|DARK|SYSTEM (either may be left out); --ez restore true puts back what the first change found.
                         val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
                         val backup = app.getSharedPreferences("debug-appearance", Context.MODE_PRIVATE)
                         val now = graph.prefs.appearance.first()

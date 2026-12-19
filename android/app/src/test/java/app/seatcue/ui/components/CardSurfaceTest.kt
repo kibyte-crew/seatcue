@@ -121,11 +121,11 @@ class CardSurfaceTest {
         assertTrue("0 % is ${px[0]}, 100 % is ${px[1]}", px[0].red < px[1].red)
     }
 
-    @Test fun borealisCardStaysTheFlatTokenColour() {
+    @Test fun materialYouCardStaysTheFlatTokenColour() {
         var card = Color.Unspecified
         var bg = Color.Unspecified
         rule.setContent {
-            SeatCueTheme(Appearance(theme = ThemeId.BOREALIS, mode = Mode.DARK, glassIntensity = 1f)) {
+            SeatCueTheme(Appearance(theme = ThemeId.MATERIAL_YOU, mode = Mode.DARK, glassIntensity = 1f)) {
                 card = LocalSeatCueTokens.current.card; bg = LocalSeatCueTokens.current.bg
                 Box(Modifier.size(120.dp).background(bg).testTag("page")) { Box(Modifier.size(100.dp).cardSurface(RoundedCornerShape(20.dp))) }
             }
@@ -134,6 +134,6 @@ class CardSurfaceTest {
         val px = img.toPixelMap()[img.width / 4, img.height / 4]
         val want = card.compositeOver(bg)
         assertEquals(want.red, px.red, 0.01f); assertEquals(want.green, px.green, 0.01f); assertEquals(want.blue, px.blue, 0.01f)
-        assertNotEquals("glass intensity must not touch Borealis", Color.White.copy(alpha = 0.16f).compositeOver(bg).red, px.red, 0.01f)
+        assertNotEquals("glass intensity must not touch Material You", Color.White.copy(alpha = 0.16f).compositeOver(bg).red, px.red, 0.01f)
     }
 }

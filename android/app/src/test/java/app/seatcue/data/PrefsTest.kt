@@ -1,6 +1,8 @@
 package app.seatcue.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import app.seatcue.core.bms.City
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -33,6 +35,33 @@ class PrefsTest {
         val custom = Appearance(theme = ThemeId.FROST, mode = Mode.DARK, customSeed = 0x123456, glassIntensity = 0.3f, appIcon = AppIcon.MONO)
         p.setAppearance(custom)
         assertEquals(custom, p.appearance.first())
+    }
+
+    @Test fun freshInstallDefaultsToFrostWithTheFirstPalette() = runBlocking {
+        val a = prefs().appearance.first()
+        assertEquals(ThemeId.FROST, a.theme)
+        assertEquals(0, a.paletteIndex)
+        assertEquals(Mode.SYSTEM, a.mode)
+    }
+
+    private suspend fun savedAppearance(json: String): Appearance {
+        val store = PreferenceDataStoreFactory.create(produceFile = { File(tmp.root, "saved.preferences_pb") })
+        store.edit { it[stringPreferencesKey("appearance")] = json }
+        return Prefs(store).appearance.first()
+    }
+
+    @Test fun aSavedBorealisThemeLoadsAsFrostAndKeepsTheOtherSettings() = runBlocking {
+        val a = savedAppearance("""{"theme":"BOREALIS","mode":"DARK","paletteIndex":2,"trueBlack":true,"appIcon":"MONO"}""")
+        assertEquals(Appearance(theme = ThemeId.FROST, mode = Mode.DARK, paletteIndex = 2, trueBlack = true, appIcon = AppIcon.MONO), a)
+    }
+
+    @Test fun anUnknownSavedThemeLoadsAsTheDefault() = runBlocking {
+        val a = savedAppearance("""{"theme":"NEON","mode":"LIGHT"}""")
+        assertEquals(Appearance(theme = ThemeId.FROST, mode = Mode.LIGHT), a)
+    }
+
+    @Test fun aSavedMaterialYouThemeIsUntouched() = runBlocking {
+        assertEquals(ThemeId.MATERIAL_YOU, savedAppearance("""{"theme":"MATERIAL_YOU"}""").theme)
     }
 
     @Test fun ntfyNullWhenDisabledAndPersists() = runBlocking {

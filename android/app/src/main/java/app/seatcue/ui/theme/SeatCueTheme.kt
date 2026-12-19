@@ -25,7 +25,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.seatcue.data.Appearance
 import app.seatcue.data.Corners
 import app.seatcue.data.Mode
@@ -78,7 +77,7 @@ fun SeatCueTheme(appearance: Appearance, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSeatCueTokens provides tokens, LocalAppearance provides appearance, LocalMotion provides motion, LocalMotionRunning provides rememberMotionRunningPolicy(motion)) {
         MaterialTheme(
             colorScheme = remember(tokens) { tokens.toColorScheme() },
-            typography = remember(tokens, body) { typography(body, tokens.titleFamily, appearance.theme) },
+            typography = remember(tokens, body) { typography(body, tokens.titleFamily) },
             shapes = remember(tokens.cornerCard) { Shapes(medium = RoundedCornerShape(tokens.cornerCard), large = RoundedCornerShape(tokens.cornerCard)) },
             content = content,
         )
@@ -109,13 +108,12 @@ private fun SeatCueTokens.toColorScheme(): ColorScheme {
     }
 }
 
-/** Titles and headlines in the title family (bold, slightly tight on Borealis), everything else in the body family. */
-private fun typography(body: FontFamily, title: FontFamily, theme: ThemeId): Typography {
+/** Titles and headlines in the title family (bold), everything else in the body family. */
+private fun typography(body: FontFamily, title: FontFamily): Typography {
     val d = Typography()
     fun TextStyle.b() = copy(fontFamily = body)
     fun TextStyle.t() = copy(
         fontFamily = title, fontWeight = if (title == Fonts.InstrumentSerif) FontWeight.Normal else FontWeight.Bold,
-        letterSpacing = if (theme == ThemeId.BOREALIS) (-0.4).sp else letterSpacing,
     )
     return Typography(
         displayLarge = d.displayLarge.t(), displayMedium = d.displayMedium.t(), displaySmall = d.displaySmall.t(),

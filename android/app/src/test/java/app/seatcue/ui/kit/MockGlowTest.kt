@@ -111,16 +111,6 @@ class MockGlowTest {
         assertTrue("no grain: $r", r < 0.002f)
     }
 
-    @Test fun borealisGrainIsPaintedIntoTheBackdropWhenFilmGrainIsOn() {
-        val r = roughness(true, ThemeId.BOREALIS)
-        assertTrue("grain adds texture: $r", r > 0.003f)
-    }
-
-    @Test fun borealisBackdropIsSmoothWhenFilmGrainIsOff() {
-        val r = roughness(false, ThemeId.BOREALIS)
-        assertTrue("no grain: $r", r < 0.002f)
-    }
-
     @Test fun materialYouBackdropStaysSmoothBecauseItsGrainTokenIsZero() {
         val r = roughness(true, ThemeId.MATERIAL_YOU)
         assertTrue("no grain token: $r", r < 0.002f)

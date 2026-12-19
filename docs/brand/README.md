@@ -13,7 +13,7 @@ A **magnifying glass with an armchair in the lens**: "SeatCue searches for your 
 
 ## Colour
 - Brand teal `#0E9F87`. On dark: mint `#5FE0C4`. Light tint `#9AD9CC`.
-- The app's Borealis theme stays as is (mint `#9FE3CF` → lilac `#B9A8F5`); teal is the brand and icon colour.
+- The app's Borealis theme (mint `#9FE3CF` → lilac `#B9A8F5`) has been removed; teal stays the brand and icon colour.
 
 ## Wordmark
 "SeatCue", Manrope ExtraBold (800), letter-spacing −0.5 to −1 at display sizes, set to the right of the mark. Use dark `#141817` on light and `#E6EEEB` on dark.

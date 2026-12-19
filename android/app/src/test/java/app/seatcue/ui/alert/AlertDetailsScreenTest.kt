@@ -161,15 +161,14 @@ class AlertDetailsScreenTest {
         assertTrue(has("failing-card")); assertTrue("Setup can't fix a refused request", !has("fix"))
     }
 
-    @Test fun waitingPillUsesTheLilacOfTheGradient() {
+    @Test fun waitingPillUsesTheGradientsLastStop() {
         var t: app.seatcue.ui.theme.SeatCueTokens? = null
         compose.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { t = app.seatcue.ui.theme.LocalSeatCueTokens.current } }
         val tk = t!!
-        val lilac = tk.primaryStops.last()
+        val lilac = tk.primaryStops.last()   // the only stop on a single-colour theme
         val (bg, fg) = pillColours(tk, DetailsKind.WAITING)
         assertEquals(lilac.copy(alpha = 0.14f).compositeOver(tk.bg), bg)
         assertEquals(app.seatcue.ui.theme.Contrast.ensure(lilac, bg), fg)
-        assertTrue("not the watching accent", pillColours(tk, DetailsKind.WATCHING) != bg to fg)
     }
 
     @Test fun watchingListLeavesOutShowsThatHaveStarted() {

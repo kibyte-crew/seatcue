@@ -12,6 +12,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import app.seatcue.data.Appearance
 import app.seatcue.data.Motion
+import app.seatcue.data.ThemeId
 import app.seatcue.testutil.SeatCueTestRunner
 import app.seatcue.ui.theme.SeatCueTheme
 import org.junit.Assert.assertEquals
@@ -38,7 +39,7 @@ class ReviewKvRowTest {
 
     @Test fun reviewValuesShareTheRightEdge() {
         rule.setContent {
-            SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+            SeatCueTheme(Appearance(theme = ThemeId.MATERIAL_YOU, animations = Motion.REDUCED)) {
                 Column(Modifier.width(360.dp)) { rows.forEachIndexed { i, (k, v) -> KvRow(k, v, tag = "value-$i") } }
             }
         }

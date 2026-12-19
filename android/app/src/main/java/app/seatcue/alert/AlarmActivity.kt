@@ -163,7 +163,7 @@ internal fun AlarmScreen(
     val t = LocalSeatCueTokens.current.forAlarm(style)
     val chipText = Contrast.ensure(t.bg, t.accent)
     val themed = style == AlarmStyle.THEME
-    // Mock phone bg #050807 is Borealis's #0A0F0E at half; light themes keep their own bg.
+    // Mock phone bg #050807 is #0A0F0E at half; light themes keep their own bg.
     val bg = if (themed && t.isDark) lerp(t.bg, Color.Black, 0.5f) else t.bg
     val soft = if (t.isDark) Color(0xFFCFE0DA) else t.text
     val second = t.primaryStops.lastOrNull() ?: t.accent

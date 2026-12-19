@@ -36,9 +36,8 @@ class PaletteSwatchStopsTest {
         for (i in 1..4) assertEquals(paletteSwatchStops(ThemeId.MATERIAL_YOU, true, i, null), paletteSwatchStops(ThemeId.MATERIAL_YOU, true, i, blue))
     }
 
-    @Test fun borealisAndFrostSwatchOneIgnoreTheWallpaper() {
-        for (theme in listOf(ThemeId.BOREALIS, ThemeId.FROST))
-            assertEquals(paletteSwatchStops(theme, true, 0, null), paletteSwatchStops(theme, true, 0, blue))
+    @Test fun frostSwatchOneIgnoresTheWallpaper() {
+        assertEquals(paletteSwatchStops(ThemeId.FROST, true, 0, null), paletteSwatchStops(ThemeId.FROST, true, 0, blue))
     }
 
     @Test fun frostSwatchesAreTheOpaqueFourColourMesh() {

@@ -181,7 +181,7 @@ a=near(0.30,0.35); b=near(0.62,0.60); print(*a,*b)')
   WXY=$(echo "$I" | python3 -c 'import sys,json;d=json.load(sys.stdin);w=sorted(d["wanted_at"]);m=w[len(w)//2];print(m[0]+d["px"]//2,m[1]+d["py"]//2)')
   pixel(){ ffmpeg -v error -i "$1" -vf "crop=1:1:$2:$3" -f rawvideo -pix_fmt rgb24 - | od -An -tu1 | tr -s ' \n' ' ' | sed 's/^ //; s/ $//'; }
   dist(){ python3 -c 'import sys;a=list(map(int,sys.argv[1].split()));b=list(map(int,sys.argv[2].split()));print(sum(abs(x-y) for x,y in zip(a,b)))' "$1" "$2"; }
-  for LOOK in "BOREALIS DARK 04e-seats-dark" "BOREALIS LIGHT 04f-seats-light" "FROST DARK 04g-seats-frost" "FROST LIGHT 04h-seats-frost-light"; do
+  for LOOK in "FROST DARK 04g-seats-frost" "FROST LIGHT 04h-seats-frost-light"; do
     set -- $LOOK
     "$A" broadcast DEBUG_APPEARANCE --es theme "$1" --es mode "$2" >/dev/null; sleep 2.5
     need seat-map
@@ -196,7 +196,7 @@ a=near(0.30,0.35); b=near(0.62,0.60); print(*a,*b)')
     fi
     PREV_PX=$NOW_PX
   done
-  for PAIR in "BOREALIS_DARK BOREALIS_LIGHT 60 the mode" "FROST_DARK FROST_LIGHT 60 the mode" "BOREALIS_DARK FROST_DARK 24 the theme" "BOREALIS_LIGHT FROST_LIGHT 24 the theme"; do
+  for PAIR in "FROST_DARK FROST_LIGHT 60 the mode"; do
     set -- $PAIR
     eval "P=\$PX_$1; Q=\$PX_$2"
     D=$(dist "$P" "$Q")

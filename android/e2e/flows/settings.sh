@@ -22,7 +22,7 @@ for n in E.fromstring(sys.stdin.read()).iter("node"):
 done; echo "scrolltop: could not bring '$1' to the top" >&2; exit 1; }
 scrollup(){ for _ in 1 2 3 4 5 6 7 8; do "$A" swipe 700 1200 700 2200 300; sleep 0.4; done; }
 
-"$A" broadcast DEBUG_APPEARANCE --es theme BOREALIS --es mode DARK >/dev/null; sleep 1
+"$A" broadcast DEBUG_APPEARANCE --es theme FROST --es mode DARK >/dev/null; sleep 1
 "$A" launch; sleep 5
 "$A" tapid settings-gear; sleep 2
 expect "My Alerts"; expect "Appearance"

@@ -199,16 +199,12 @@
   --app-scrim: #0A0F0E;
 }
 :root {
-  --tile-borealis: #0A0F0E;
-  --tile-borealis-a: rgba(94, 234, 212, .45);
-  --tile-borealis-b: rgba(167, 139, 250, .4);
   --tile-frost: #E9ECF0;
   --tile-frost-a: #B4C8E4;
   --tile-frost-b: #E8DAC6;
   --tile-frost-ink: #0F1115;
   --tile-my-a: #4F378B;
   --tile-my-b: #D0BCFF;
-  --tile-borealis-ink: #E6EEEB;
   --tile-my-ink: #FFFFFF;
   --app-sheen: #FFFFFF;
 }

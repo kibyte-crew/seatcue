@@ -231,9 +231,6 @@ private fun DrawScope.glow(color: Color, cx: Float, cy: Float) =
     drawRect(Brush.radialGradient(listOf(color, Color.Transparent), center = Offset(size.width * cx, size.height * cy), radius = size.width * 0.75f))
 
 private val THEME_TILES = listOf(
-    ThemeTile(ThemeId.BOREALIS, "Borealis", Color(0xFFE6EEEB)) {
-        drawRect(Color(0xFF0A0F0E)); glow(Color(0x735EEAD4), 0.2f, 0.1f); glow(Color(0x66A78BFA), 0.9f, 0.3f)
-    },
     ThemeTile(ThemeId.FROST, "Frost", Color(0xFF0F1115)) {
         drawRect(Color(0xFFE9ECF0)); glow(Color(0xFFB4C8E4), 0.2f, 0.3f); glow(Color(0xFFE8DAC6), 0.85f, 0.6f)
     },
@@ -242,7 +239,7 @@ private val THEME_TILES = listOf(
     },
 )
 
-/** Three theme tiles in a row; the chosen one gets a 2.9 dp ring in the accent colour. */
+/** Two theme tiles in a row; the chosen one gets a 2.9 dp ring in the accent colour. */
 @Composable
 private fun ThemeTiles(a: Appearance, onChange: (Appearance) -> Unit) {
     val t = LocalSeatCueTokens.current

@@ -18,24 +18,6 @@ import org.junit.Test
 class PalettesTest {
     private fun t(theme: ThemeId, dark: Boolean, index: Int = 0, seed: Int? = null) = Palettes.tokens(theme, dark, index, seed, null)
 
-    @Test fun borealisDarkMatchesSpec() {
-        val k = t(ThemeId.BOREALIS, true)
-        assertEquals(Color(0xFF0A0F0E), k.bg)
-        assertEquals(Color(0xFF9FE3CF), k.accent)
-        assertEquals(Color(0xFFE6EEEB), k.text)
-        assertEquals(Color(0xFF8FA39D), k.muted)
-        assertEquals(Color(0xFF08120F), k.onPrimary)
-        assertEquals(0.10f, k.grainAlpha, 0f)
-        assertEquals(22.dp, k.cornerCard)
-    }
-
-    @Test fun borealisLightMatchesSpec() {
-        val k = t(ThemeId.BOREALIS, false)
-        assertEquals(Color(0xFFF2F5F3), k.bg)
-        assertEquals(listOf(Color(0xFF2F7D6B), Color(0xFF6B5BA8)), k.primaryStops)
-        assertEquals(0.06f, k.grainAlpha, 0f)
-    }
-
     @Test fun frostLightMatchesSpec() {
         val k = t(ThemeId.FROST, false)
         assertEquals(Color(0xFFEDEFF2), k.bg)
@@ -96,18 +78,14 @@ class PalettesTest {
         }
     }
 
-    @Test fun borealisAndMaterialYouGlowIsStillCirclesWithTheirOwnGrain() {
+    @Test fun materialYouGlowIsStillEmptyWithItsOwnGrain() {
         for (dark in listOf(true, false)) {
-            t(ThemeId.BOREALIS, dark).glow.forEach { assertEquals(0f, it.radiusY, 0f) }
-            assertEquals(if (dark) 0.10f else 0.06f, t(ThemeId.BOREALIS, dark).grainAlpha, 0f)
             assertTrue(t(ThemeId.MATERIAL_YOU, dark).glow.isEmpty())
             assertEquals(0f, t(ThemeId.MATERIAL_YOU, dark).grainAlpha, 0f)
         }
     }
 
-    @Test fun borealisCardsUnchanged() {
-        assertEquals(0.dp, t(ThemeId.BOREALIS, true).cardBlur)
-        assertEquals(0.dp, t(ThemeId.BOREALIS, false).cardBlur)
+    @Test fun materialYouCardsStayFlat() {
         assertEquals(0.dp, t(ThemeId.MATERIAL_YOU, true).cardBlur)
     }
 
@@ -128,7 +106,7 @@ class PalettesTest {
                 assertTrue("dark=$dark field ${f.color} over page ($over) is within ${lums.min()}..${lums.max()}", over <= lums.max() + 0.02f || over >= lums.min() - 0.02f)
             }
         }
-        for (theme in listOf(ThemeId.BOREALIS, ThemeId.MATERIAL_YOU)) assertTrue(t(theme, true).glass.all.isEmpty())
+        for (theme in listOf(ThemeId.MATERIAL_YOU)) assertTrue(t(theme, true).glass.all.isEmpty())
     }
 
     /**
@@ -220,37 +198,6 @@ class PalettesTest {
 
     private fun a(c: Long, a: Float) = Color(c.toInt()).copy(alpha = a)
 
-    @Test fun borealisDarkTable() {
-        val k = t(ThemeId.BOREALIS, true); val surface = k.card.compositeOver(k.bg)
-        assertEquals(Color(0xFF0A0F0E), k.bg)
-        assertEquals(a(0xFFFFFFFF, 0.035f), k.card)
-        assertEquals(a(0xFF9FE3CF, 0.14f), k.hairline)
-        assertEquals(a(0xFF9FE3CF, 0.10f), k.pillSecondaryBg)
-        assertEquals(listOf(Color(0xFF9FE3CF), Color(0xFFB9A8F5)), k.primaryStops)
-        assertEquals(listOf(a(0xFF5EEAD4, 0.20f), a(0xFFA78BFA, 0.16f)), k.glow.map { it.color })
-        assertEquals(0.10f, k.grainAlpha, 0f); assertEquals(22.dp, k.cornerCard); assertEquals(0.dp, k.cardBlur)
-        assertEquals(Color(0xFFE6EEEB), k.text); assertEquals(Color(0xFF8FA39D), k.muted)
-        assertEquals(Color(0xFF9FE3CF), k.accent); assertEquals(Color(0xFF08120F), k.onPrimary)
-        assertEquals(Color(0xFF9FE3CF), k.pillSecondaryText)
-        assertShiftOf("warning", Color(0xFFF5C38B), k.warning, listOf(k.bg, surface))
-    }
-
-    @Test fun borealisLightTable() {
-        val k = t(ThemeId.BOREALIS, false); val surface = k.card.compositeOver(k.bg)
-        assertEquals(Color(0xFFF2F5F3), k.bg)
-        assertEquals(a(0xFFFFFFFF, 0.70f), k.card)
-        assertEquals(a(0xFF2F7D6B, 0.16f), k.hairline)
-        assertEquals(a(0xFF2F7D6B, 0.10f), k.pillSecondaryBg)
-        assertEquals(listOf(Color(0xFF2F7D6B), Color(0xFF6B5BA8)), k.primaryStops)
-        assertEquals(listOf(a(0xFF5EEAD4, 0.25f), a(0xFFA78BFA, 0.20f)), k.glow.map { it.color })
-        assertEquals(0.06f, k.grainAlpha, 0f); assertEquals(22.dp, k.cornerCard); assertEquals(0.dp, k.cardBlur)
-        assertEquals(Color(0xFF0F1F1A), k.text); assertEquals(Color(0xFF5E716B), k.muted); assertEquals(Color.White, k.onPrimary)
-        assertShiftOf("accent", Color(0xFF2F7D6B), k.accent, listOf(k.bg, surface))
-        assertShiftOf("pillText", Color(0xFF2F7D6B), k.pillSecondaryText, listOf(k.pillSecondaryBg.compositeOver(k.bg), k.pillSecondaryBg.compositeOver(surface)))
-        assertShiftOf("warning", Color(0xFFF5C38B), k.warning, listOf(k.bg, surface))
-        assertShiftOf("failure", Color(0xFFFF9A9A), k.failure, listOf(k.bg, surface))
-    }
-
     @Test fun frostDarkTable() {
         val k = t(ThemeId.FROST, true); val surface = k.card.compositeOver(k.bg)
         assertEquals(Color(0xFF0E1013), k.bg)
@@ -283,7 +230,7 @@ class PalettesTest {
     @Test fun alarmThemeStyleIsAlwaysDark() {
         val k = resolveTokens(Appearance(mode = Mode.LIGHT).forAlarm(), systemDark = false, wallpaper = null)
         assertTrue(k.isDark)
-        assertEquals(Color(0xFF0A0F0E), k.bg)
+        assertEquals(Color(0xFF0E1013), k.bg)
         assertEquals(Color.Black, resolveTokens(Appearance(mode = Mode.LIGHT, trueBlack = true).forAlarm(), false, null).bg)
     }
 
@@ -291,7 +238,7 @@ class PalettesTest {
         val a = Appearance(trueBlack = true, mode = Mode.DARK)
         assertEquals(Color.Black, resolveTokens(a, systemDark = false, wallpaper = null).bg)
         val l = Appearance(trueBlack = true, mode = Mode.LIGHT)
-        assertEquals(Color(0xFFF2F5F3), resolveTokens(l, systemDark = true, wallpaper = null).bg)
+        assertEquals(Color(0xFFEDEFF2), resolveTokens(l, systemDark = true, wallpaper = null).bg)
     }
 
     @Test fun modeSystemFollowsPhoneAndExplicitModeWins() {
@@ -350,10 +297,6 @@ class PalettesTest {
             val k = mono(dark)
             assertTrue("dark=$dark", Contrast.ratio(k.onPrimary, k.primaryStops[0]) >= 4.5)
         }
-    }
-
-    @Test fun otherThemesAreNeverMono() {
-        for (theme in listOf(ThemeId.BOREALIS)) assertFalse(Palettes.tokens(theme, true, 0, 0xFF808080.toInt(), null).mono)
     }
 
     // Frost shares grey Material You's rule: emphasis is the solid text colour, the page colour on it.

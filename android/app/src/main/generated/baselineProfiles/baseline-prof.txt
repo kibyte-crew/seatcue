@@ -22446,7 +22446,6 @@ SPLapp/seatcue/ui/theme/GlowBlob;-><init>(JFFFLkotlin/jvm/internal/DefaultConstr
 Lapp/seatcue/ui/theme/Palettes;
 SPLapp/seatcue/ui/theme/Palettes;-><clinit>()V
 SPLapp/seatcue/ui/theme/Palettes;-><init>()V
-SPLapp/seatcue/ui/theme/Palettes;->borealis(ZILjava/lang/Integer;)Lapp/seatcue/ui/theme/SeatCueTokens;
 SPLapp/seatcue/ui/theme/Palettes;->brush(Ljava/util/List;)Landroidx/compose/ui/graphics/Brush;
 SPLapp/seatcue/ui/theme/Palettes;->readable-5vOe2sY(JLjava/util/List;)J
 SPLapp/seatcue/ui/theme/Palettes;->tokens(Lapp/seatcue/data/ThemeId;ZILjava/lang/Integer;Landroidx/compose/material3/ColorScheme;)Lapp/seatcue/ui/theme/SeatCueTokens;

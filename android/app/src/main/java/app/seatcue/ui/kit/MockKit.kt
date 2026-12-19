@@ -74,7 +74,7 @@ import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.SeatCueTokens
 
-// Mock spec section 0 geometry. Colours come from the active theme's tokens; Borealis dark equals the mock values.
+// Mock spec section 0 geometry. Colours come from the active theme's tokens.
 internal val SidePad = 21.dp
 private val RowShape = RoundedCornerShape(18.dp)
 

@@ -58,7 +58,7 @@ BookMyShow doesn't tell you. SeatCue checks for you and rings like an alarm cloc
 | **Theatres** | Every BookMyShow seat-map format, from multiplexes to single screens that restart row letters per class. Chain logos, with a monogram when a theatre has none. |
 | **When** | Pick dates (Opening day, Premiere and Weekend marked) and a time of day, or one listed show. Fully sold-out shows are watched too: their released seats ring. |
 | **Alerts** | A poster grid on Home; each alert has a details screen with its status (Watching, Waiting for shows, Failing, Paused, Ended), what it checks and when, Pause, Delete with Undo and *Watch again*. |
-| **Look** | Borealis, Frost and Material You themes, dark or light, true black, palettes, and a choice of app icons. |
+| **Look** | Frost and Material You themes, dark or light, true black, palettes, and a choice of app icons. |
 | **Setup** | A first-run checklist for the phone settings that keep watching alive: battery, notifications, full-screen alarm, alarms. |
 | **ntfy** | Optional: send the same alerts to a topic on the ntfy server you choose. |
 

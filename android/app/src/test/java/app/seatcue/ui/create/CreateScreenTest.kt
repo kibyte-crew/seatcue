@@ -308,8 +308,8 @@ class CreateScreenTest {
         compose.onNodeWithText("Looking up formats…").assertDoesNotExist()
     }
 
-    @Test fun monogramColoursLegibleInBorealisAndFrost() {
-        for ((theme, dark) in listOf(app.seatcue.data.ThemeId.BOREALIS to true, app.seatcue.data.ThemeId.FROST to false, app.seatcue.data.ThemeId.FROST to true)) {
+    @Test fun monogramColoursLegibleInFrost() {
+        for ((theme, dark) in listOf(app.seatcue.data.ThemeId.FROST to false, app.seatcue.data.ThemeId.FROST to true)) {
             val t = app.seatcue.ui.theme.Palettes.tokens(theme, dark, 0, null, null)
             val (tile, ink) = app.seatcue.ui.components.monogramColors(t)
             assertTrue("$theme dark=$dark", app.seatcue.ui.theme.Contrast.ratio(ink, tile) >= 4.5)

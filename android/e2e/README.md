@@ -36,7 +36,7 @@ are reached with the debug broadcasts only.
 writes the touch screen's events with `sendevent`; it exits 2 and does nothing if the phone does not allow that. Both fingers are lifted by a trap in
 the same shell and again by a separate adb call afterwards, so a dropped session cannot leave one on the glass; the gesture takes about 0.4 s.
 `broadcast DEBUG_SEED --es spec "'<AlertSpec json>'"`, `broadcast DEBUG_ALARM`, `broadcast DEBUG_CLEAR`, `broadcast DEBUG_APPEARANCE --es theme FROST --es mode LIGHT`
-(theme BOREALIS|FROST|MATERIAL_YOU, mode SYSTEM|DARK|LIGHT; `--ez restore true` puts back the look the first change found, so a flow that
+(theme FROST|MATERIAL_YOU, mode SYSTEM|DARK|LIGHT; `--ez restore true` puts back the look the first change found, so a flow that
 switches it must restore it at the end) go to the debug receiver of
 `$APP` (default `app.seatcue.debug`). Seed with a past show date so the watcher can never find seats and ring.
 
