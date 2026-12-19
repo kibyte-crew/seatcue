@@ -58,6 +58,9 @@ fun agoLabel(then: Long, now: Long): String {
 /** "5 min", "30 s": a polling interval. */
 fun everyLabel(ms: Long): String = if (ms >= 60_000 && ms % 60_000 == 0L) "${ms / 60_000} min" else "${ms / 1000} s"
 
+/** The seat-check interval as the mock writes it: seconds below two minutes ("60 s"), else [everyLabel]. */
+fun seatEveryLabel(ms: Long): String = if (ms < 120_000) "${ms / 1000} s" else everyLabel(ms)
+
 /** "next in 3 min" (rounded up), or "due now" once the time has come. */
 fun nextInLabel(dueAt: Long, now: Long): String {
     val left = dueAt - now

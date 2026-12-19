@@ -126,7 +126,28 @@ class AlertDetailsScreenTest {
             .map { it.config.getOrNull(SemanticsProperties.Text)!!.joinToString("") { t -> t.text } })
     }
 
-    @Test fun watchingBuildsNoCheckRows() { show(alert(watched = three)); assertTrue(!has("row-Checking")) }
+    @Test fun watchingShowsStatusCardRows() {
+        show(alert(watched = three, nextDueAtMs = NOW + 2 * 60_000L + 5_000))
+        assertTrue(has("status-card"))
+        assertEquals("ALLU Kokapet + PVR Nexus Mall · 2 dates", text("row-Checking-detail"))
+        assertEquals("Every 60 s", text("row-Every")); assertEquals("Next check in 3 min", text("row-Every-detail"))
+        assertEquals("Shows watched", text("row-Shows watched")); assertEquals("3 shows", text("row-Shows watched-detail"))
+        assertEquals("Last check", text("row-Last check")); assertEquals("40 s ago", text("row-Last check-detail"))
+        assertTrue(has("watching-list"))
+    }
+
+    @Test fun watchingStatusCardHasNoNextCheckWhenUnknown() {
+        show(alert(watched = listOf(three[0])))
+        assertEquals("Every 60 s", text("row-Every")); assertTrue(!has("row-Every-detail")); assertEquals("1 show", text("row-Shows watched-detail"))
+    }
+
+    @Test fun watchingStatusCardUsesTheSeatInterval() { show(alert(watched = three), intervals = Intervals(30_000, 300_000)); assertEquals("Every 30 s", text("row-Every")) }
+
+    @Test fun fixedShowStatusCardCarriesLastCheck() {
+        val fixed = showAt(19, 30, 19)
+        show(alert(spec = ticketSpec(dates = listOf("20261219")).copy(fixedShow = fixed), watched = listOf(fixed)))
+        assertEquals("40 s ago", text("row-Last check-detail")); assertEquals("1 show", text("row-Shows watched-detail"))
+    }
 
     @Test fun waitingShowsCheckRows() {
         show(alert(AlertStatus.WAITING_FOR_SHOWS, lastCheckedAt = NOW - 2 * 60_000L, nextDueAtMs = NOW + 2 * 60_000L + 5_000))

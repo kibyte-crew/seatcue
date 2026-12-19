@@ -152,8 +152,19 @@ private fun Body(a: AlertView, kind: DetailsKind, state: AlertDetailsState, now:
         DetailsKind.WATCHING -> {
             val shows = ws?.watchedShows?.map { it.show }?.filter { it.startsAt.atZone(THEATRE_ZONE).toInstant().toEpochMilli() > now }?.sortedBy { it.startsAt }.orEmpty()
             val checked = ws?.seatsCheckedAt()?.let { "checked ${agoLabel(it, now)}" }
-            if (a.spec.fixedShow != null) ws?.seatsCheckedAt()?.let { KvRow("Last check", agoLabel(it, now)) }
-            else if (shows.isNotEmpty()) {
+            val watchedN = ws?.watchedShows?.size ?: 0
+            StatusCard {
+                StatusRow(SymbolIcons.Sensors, "Checking", checkingText(a, state.theatreNames, now), "row-Checking")
+                StatusRow(
+                    SymbolIcons.Update, "Every ${seatEveryLabel(state.intervals.seatMs)}",
+                    ws?.nextDueAtMs?.takeIf { it > 0 }?.let { "Next check " + nextInLabel(it, now).removePrefix("next ") }, "row-Every",
+                )
+                StatusRow(SymbolIcons.FactCheck, "Shows watched", "$watchedN ${if (watchedN == 1) "show" else "shows"}", "row-Shows watched")
+                StatusRow(
+                    SymbolIcons.Schedule, "Last check", ws?.seatsCheckedAt()?.let { agoLabel(it, now) } ?: "Not checked yet", "row-Last check",
+                )
+            }
+            if (a.spec.fixedShow == null && shows.isNotEmpty()) {
                 Text(
                     "WATCHING SEATS IN", Modifier.padding(start = SidePad, end = SidePad, top = 16.dp, bottom = 7.dp).testTag("watching-heading"),
                     color = Contrast.ensure(t.muted, t.bg), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
