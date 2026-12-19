@@ -166,7 +166,6 @@ fun AppearanceContent(appearance: Appearance, onChange: (Appearance) -> Unit, on
                     { onChange(appearance.copy(colourBlindSafe = it)) }, "colour-blind")
             }
         }
-        SectionLabel("Seat map")
         SeatPreview(appearance)
         SectionLabel("Seat alarm screen")
         GroupCard {
