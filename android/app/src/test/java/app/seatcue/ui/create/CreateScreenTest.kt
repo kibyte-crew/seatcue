@@ -596,6 +596,22 @@ class CreateScreenTest {
         compose.onNodeWithText("Any matching show").assertIsNotSelected()
     }
 
+    @Test fun everyStepThreeTicketHasTheSameStubWidthAndTheTickIsInset() {
+        toShowStep(at(9, 5), at(12, 5).copy(venueName = "Asian Lakshmikala Cinepride: Moosapet", screen = "3:CHANDRAKALA IMAX"), at(21, 45))
+        val widths = (0..2).map { i ->
+            compose.onAllNodesWithTag("show-option")[i].performScrollTo()
+            compose.onAllNodesWithTag("ticket-stub", useUnmergedTree = true)[i].fetchSemanticsNode().boundsInRoot.width
+        }
+        assertEquals(3, widths.size)
+        assertTrue("stub widths differ: $widths", widths.all { Math.abs(it - widths[0]) < 1f })
+        compose.onAllNodesWithTag("show-option")[1].performScrollTo().performClick()
+        val ticket = compose.onAllNodesWithTag("show-option")[1].fetchSemanticsNode().boundsInRoot
+        val tick = compose.onNodeWithTag("show-tick", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val d = compose.density.density
+        assertTrue("tick >= 10 dp from the top: ${(tick.top - ticket.top) / d}", (tick.top - ticket.top) / d >= 10f)
+        assertTrue("tick >= 10 dp from the right: ${(ticket.right - tick.right) / d}", (ticket.right - tick.right) / d >= 10f)
+    }
+
     @Test fun anyMatchingShowIsFirstAndRecommended() {
         toShowStep(at(19, 30))
         compose.onNodeWithText("Recommended").assertExists()
@@ -1553,6 +1569,24 @@ class CreateScreenTest {
         assertEquals(true, vm.state.value.draft.watchSeats)
     }
 
+    @Test fun seatsNeededAndTogetherAreCardsWithAGapAndStillWork() {
+        val vm = seatsScreen(fixedShow = true)
+        for ((card, inner) in listOf("seats-card" to "seats-needed", "together-card" to "together")) {
+            val c = compose.onNodeWithTag(card).performScrollTo().getUnclippedBoundsInRoot()
+            val i = compose.onNodeWithTag(inner).getUnclippedBoundsInRoot()
+            assertTrue("$inner inside $card", i.left >= c.left && i.right <= c.right && i.top >= c.top && i.bottom <= c.bottom)
+        }
+        val seats = compose.onNodeWithTag("seats-card").getUnclippedBoundsInRoot()
+        val together = compose.onNodeWithTag("together-card").getUnclippedBoundsInRoot()
+        val notify = compose.onNodeWithTag("notify-card").getUnclippedBoundsInRoot()
+        assertEquals("same width as the notify card", notify.width.value, seats.width.value, 0.5f)
+        assertEquals(notify.width.value, together.width.value, 0.5f)
+        assertTrue("gap between the cards >= 8 dp: ${together.top - seats.bottom}", (together.top - seats.bottom).value >= 8f)
+        compose.onNodeWithTag("seats-plus").performClick()
+        assertEquals(3, vm.state.value.draft.seatsNow)
+        compose.onNodeWithTag("together").performScrollTo().assertIsOff().performClick().assertIsOn()
+    }
+
     @Test fun notifyOnlyIsItsOwnCardAboveTheMap() {
         seatsScreen(fixedShow = true)
         val card = compose.onNodeWithTag("notify-card").getUnclippedBoundsInRoot()
@@ -1606,7 +1640,7 @@ class CreateScreenTest {
         val density = compose.density.density
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot.right / density
         val track = compose.onNodeWithTag("together-track", useUnmergedTree = true).performScrollTo().fetchSemanticsNode().boundsInRoot
-        val rowEnd = root - 21f                       // the kit's side padding: where the mock puts the toggle's right edge
+        val rowEnd = root - 21f - 15f                 // the kit's side padding plus the card's 15 dp: the toggle's right edge in its glass card
         assertEquals("the scaled track ends on the margin, not 4.7 dp inside it", rowEnd, track.right / density, 1f)
         assertEquals("and is the mock's 42.7 dp wide", 42.7f, (track.right - track.left) / density, 1.5f)
     }

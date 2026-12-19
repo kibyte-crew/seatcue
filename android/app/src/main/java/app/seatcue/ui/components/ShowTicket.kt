@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -164,7 +165,7 @@ private fun TicketRow(stubMaxShare: Float, modifier: Modifier, content: @Composa
 @Composable
 internal fun TicketFrame(
     description: String, tag: String, modifier: Modifier, stub: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit,
-    compact: Boolean = false, stubMaxShare: Float = 1f, selected: Boolean = false,
+    compact: Boolean = false, stubMaxShare: Float = 1f, selected: Boolean = false, fixedStubWidth: Dp? = null,
 ) {
     val t = LocalSeatCueTokens.current
     val density = LocalDensity.current
@@ -181,7 +182,11 @@ internal fun TicketFrame(
         modifier.fillMaxWidth().testTag(tag).clearAndSetSemantics { contentDescription = description }
             .background(Brush.linearGradient(listOf(t.accent.copy(alpha = 0.12f), second.copy(alpha = 0.10f))), shape).border(if (selected) 2.dp else 1.dp, if (selected) Contrast.ensure(t.text, t.bg) else line, shape),
     ) {
-        Column(Modifier.testTag("ticket-stub").onSizeChanged { stubWidth = it.width }.widthIn(min = if (compact) 84.dp else 100.dp).padding(pad), content = stub)
+        Column(
+            Modifier.testTag("ticket-stub").onSizeChanged { stubWidth = it.width }
+                .then(if (fixedStubWidth != null) Modifier.width(fixedStubWidth) else Modifier.widthIn(min = if (compact) 84.dp else 100.dp)).padding(pad),
+            content = stub,
+        )
         Box(Modifier.width(1.5.dp).drawBehind {
             val x = size.width / 2f
             // Stops short of the notches at both ends.
@@ -195,11 +200,11 @@ internal fun TicketFrame(
  * The show as a cinema ticket (mock `show-info-options.html` option B plus the owner's pin and "in N" tag): time, date and the
  * amber tag on the stub; a perforated divider; pin + venue, screen and the format on the right. One TalkBack description.
  * [compact] is the small row of alert details: a smaller time, no "in N" tag and no format badge, and [note] ("checked 40 s ago")
- * after the screen.
+ * after the screen. [fixedStubWidth] (step 3 only) gives every ticket the same stub width and keeps the venue line clear of the selected tick.
  */
 @Composable
 fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: String?, now: () -> Instant, modifier: Modifier = Modifier,
-    compact: Boolean = false, note: String? = null, selected: Boolean = false,
+    compact: Boolean = false, note: String? = null, selected: Boolean = false, fixedStubWidth: Dp? = null,
 ) {
     val t = LocalSeatCueTokens.current
     val at = startsAt.atZone(THEATRE_ZONE)
@@ -212,7 +217,7 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
     val description = listOfNotNull(
         TIME.format(at), DATE_SPOKEN.format(at), tag?.let(::spoken), venue.takeIf { it.isNotBlank() }, screenText.takeIf { it.isNotBlank() }, note?.takeIf { it.isNotBlank() }, formatText,
     ).joinToString(", ")
-    TicketFrame(description, "ticket", modifier, compact = compact, selected = selected, stub = {
+    TicketFrame(description, "ticket", modifier, compact = compact, selected = selected, fixedStubWidth = fixedStubWidth, stub = {
         Text(
             TIME.format(at), Modifier.testTag("ticket-time"), color = accent, fontFamily = t.titleFamily, fontSize = if (compact) 20.sp else 26.sp, fontWeight = FontWeight.ExtraBold,
             letterSpacing = (-0.4).sp, maxLines = 1, softWrap = false,
@@ -224,7 +229,7 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
             color = Contrast.ensure(t.warning, t.bg), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
         )
     }, right = {
-        if (venue.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (venue.isNotBlank()) Row(Modifier.padding(end = if (fixedStubWidth != null) 30.dp else 0.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             Icon(painterResource(R.drawable.ic_pin), null, Modifier.size(15.dp).testTag("ticket-pin"), tint = accent)
             Text(venue, Modifier.testTag("ticket-venue"), color = t.text, fontSize = 14.5.sp, lineHeight = 19.sp, overflow = TextOverflow.Ellipsis, maxLines = 2)
         }

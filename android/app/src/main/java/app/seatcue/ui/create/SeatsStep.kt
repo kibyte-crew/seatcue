@@ -104,10 +104,12 @@ fun SeatsStep(state: CreateState, vm: CreateViewModel) {
             state.layoutFailed -> Notice("Couldn't load the seat map. The controls below still work.", Modifier.padding(horizontal = SidePad))
         }
         Spacer(Modifier.height(12.dp))
-        ControlRow("Seats needed") {
-            Stepper(d.seatsNow, d.seatsNow > 1, d.seatsNow < d.maxSeatsNeeded, { vm.setSeatsNeeded(d.seatsNow - 1) }, { vm.setSeatsNeeded(d.seatsNow + 1) })
+        ControlCard("seats-card") {
+            ControlRow("Seats needed", pad = 15.dp) {
+                Stepper(d.seatsNow, d.seatsNow > 1, d.seatsNow < d.maxSeatsNeeded, { vm.setSeatsNeeded(d.seatsNow - 1) }, { vm.setSeatsNeeded(d.seatsNow + 1) })
+            }
         }
-        SwitchRow("Together", d.together, { vm.toggleTogether() }, "together")
+        ControlCard("together-card") { SwitchRow("Together", d.together, { vm.toggleTogether() }, "together", pad = 15.dp) }
         Presets(state, vm)
         if (d.fixedShow == null) FreeTextCategory(d, vm)
         SwitchRow("Include wheelchair-accessible seats", d.includeAccessible, vm::setIncludeAccessible, "accessible")
@@ -124,6 +126,13 @@ private fun NotifyCard(on: Boolean, vm: CreateViewModel) {
             leading = { Icon(SymbolIcons.Notifications, null, Modifier.padding(end = 12.dp).size(20.dp), tint = Contrast.ensure(t.text, t.bg)) },
         )
     }
+}
+
+/** A full-width glass card with a control row inside (mock 18: label left, control right), the same style as the notify-only card, 12 dp below it. */
+@Composable
+private fun ControlCard(tag: String, content: @Composable () -> Unit) {
+    val t = LocalSeatCueTokens.current
+    Box(Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 12.dp).testTag(tag).cardSurface(RoundedCornerShape(18.dp), edge = t.accent.copy(alpha = 0.10f))) { content() }
 }
 
 /** Dims [content] and makes it inert and invisible to screen readers while [off]; a drag still scrolls the page (only the touch-down is swallowed). */
