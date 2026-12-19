@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.ColumnScope
@@ -56,6 +57,8 @@ import androidx.compose.ui.unit.sp
 import app.seatcue.core.bms.City
 import app.seatcue.ui.kit.SearchField
 import app.seatcue.ui.kit.SecondaryCta
+import app.seatcue.ui.kit.icons.SymbolIcons
+import app.seatcue.ui.kit.icons.cityGlyph
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import java.text.Normalizer
@@ -169,7 +172,11 @@ private fun CityRow(city: City, selected: Boolean, onClick: () -> Unit) {
         Modifier.fillMaxWidth().clickable(role = Role.RadioButton, onClick = onClick).semantics { this.selected = selected }
             .then(if (selected) Modifier.testTag("city-current") else Modifier),
     ) {
-        Row(Modifier.height(52.dp).padding(horizontal = 21.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.height(52.dp).padding(horizontal = 21.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(
+                cityGlyph(city.name).takeIf { it !== SymbolIcons.LocationOn } ?: cityGlyph(city.slug), contentDescription = null,
+                tint = if (selected) t.text else Contrast.ensure(t.muted, t.bg), modifier = Modifier.size(22.dp).testTag("city-glyph-${city.slug}"),
+            )
             Text(
                 city.name, Modifier.weight(1f), color = if (selected) Contrast.ensure(t.accent, t.bg) else t.text, fontSize = 16.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import app.seatcue.core.bms.City
 import app.seatcue.data.Appearance
 import app.seatcue.testutil.SeatCueTestRunner
@@ -101,5 +102,15 @@ class CityPickerSheetTest {
         rule.mainClock.autoAdvance = true
         rule.mainClock.advanceTimeBy(500)
         assertEquals(1, dismissed)
+    }
+
+    @Test fun everyRowHasItsGlyph() {
+        val others = listOf("Mumbai", "Delhi-NCR", "Pune", "Kolkata", "Kochi", "Chandigarh").map { City(it, it.lowercase(), it.take(4).uppercase()) }
+        val cities = listOf(hyd, blr, chn) + others
+        show(CityListState.Ready(cities))
+        cities.forEach {   // filtering to one row at a time keeps it on screen (the list is lazy)
+            rule.onNode(hasSetTextAction()).performTextReplacement(it.name)
+            rule.onNodeWithTag("city-glyph-${it.slug}", useUnmergedTree = true).assertExists()
+        }
     }
 }
