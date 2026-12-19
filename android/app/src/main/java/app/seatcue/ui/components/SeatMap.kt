@@ -6,6 +6,10 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.padding
+import app.seatcue.ui.theme.Contrast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,7 +103,7 @@ internal fun mapItems(layout: SeatLayout): List<MapItem> {
 }
 
 /** What the map's pieces are measured in, as dp derived from the whole-pixel [MapMetrics]. */
-private class DpDims(val cellW: Dp, val cellH: Dp, val labelW: Dp, val sectionH: Dp, val width: Dp)
+private class DpDims(val cellW: Dp, val cellH: Dp, val labelW: Dp, val sectionH: Dp, val width: Dp, val labelSp: Float, val pills: Boolean)
 
 /**
  * The mock's seat map (screens 4 and 7): the screen arc, rows beneath it in reverse layout order (see [mapItems]), the row's own letter on
@@ -116,15 +120,20 @@ fun SeatMap(
     onSeatTap: ((Seat) -> Unit)? = null, onRowTap: ((Int) -> Unit)? = null, onPaint: ((Set<String>, Boolean) -> Unit)? = null,
     zoomable: Boolean = true, modifier: Modifier = Modifier,
     reveal: Boolean = true, rippleFrom: Set<String> = matched, legend: Boolean = true, onClear: (() -> Unit)? = null,
-    cleared: Int? = null, onUndo: (() -> Unit)? = null,
+    cleared: Int? = null, onUndo: (() -> Unit)? = null, readableLabels: Boolean = false, zoomControls: Boolean = false,
 ) {
     SideEffect { seatMapComposeProbe?.invoke("map") }
     val density = LocalDensity.current
-    val metrics = remember(density) { MapMetrics(density) }
     val items = remember(layout) { mapItems(layout) }
     val cols = remember(layout) { layout.rows.maxOfOrNull { it.seats.size } ?: 0 }
+    // Readable labels: the map is drawn fitted (scaled down) to the screen, so the label size and room are worked out in content units to come out >= 10 sp on screen.
+    val availDp = LocalConfiguration.current.screenWidthDp - 30f
+    val labelSp = remember(cols, availDp, readableLabels) { if (readableLabels) readableLabelSp(cols, availDp) else 10.7f }
+    val metrics = remember(density, labelSp, readableLabels) {
+        if (readableLabels) MapMetrics(density, maxOf(SeatDims.LabelW, (labelSp * 1.3f).dp), maxOf(SeatDims.SectionH, (labelSp * 1.2f + 10f).dp)) else MapMetrics(density)
+    }
     val geo = remember(items, cols, metrics) { MapGeometry(items, cols, metrics, layout.rows.size) }
-    val dims = remember(geo) { with(density) { DpDims(metrics.cellW.toDp(), metrics.cellH.toDp(), metrics.labelW.toDp(), metrics.sectionH.toDp(), geo.width.toDp()) } }
+    val dims = remember(geo) { with(density) { DpDims(metrics.cellW.toDp(), metrics.cellH.toDp(), metrics.labelW.toDp(), metrics.sectionH.toDp(), geo.width.toDp(), labelSp, readableLabels) } }
     val palette = rememberSeatPalette()
     val colourBlind = LocalAppearance.current.colourBlindSafe
     val glow = remember { Animatable(0.45f) }
@@ -153,6 +162,7 @@ fun SeatMap(
     val capPx = with(density) { (LocalConfiguration.current.screenHeightDp * 0.6f).dp.toPx() }
 
     Column(modifier.fillMaxWidth()) {
+        if (zoomControls && zoomable) ZoomBar(view)
         Layout(
             content = {
                 Box {
@@ -174,8 +184,19 @@ fun SeatMap(
                 }
             }
         }
-        if (legend) SeatLegend(palette, marked.size, onClear, cleared, onUndo)
+        if (legend) SeatLegend(palette, marked.size, onClear, cleared, onUndo, accessible = remember(layout) { layout.rows.any { r -> r.seats.any { it.accessible } } })
     }
+}
+
+/** Content-unit font size (sp) that is >= 10.5 sp once the fitted map is scaled to [availDp]; two passes because the label column grows with the font. */
+internal fun readableLabelSp(cols: Int, availDp: Float): Float {
+    var sp = 10.7f
+    repeat(2) {
+        val labelW = maxOf(SeatDims.LabelW.value, sp * 1.3f)
+        val fit = minOf(1f, availDp / (2 * labelW + cols * SeatDims.CellW.value))
+        sp = maxOf(10.7f, 10.5f / fit)
+    }
+    return sp
 }
 
 @Composable
@@ -194,7 +215,11 @@ private fun MapContent(
         items.forEach { item ->
             when (item) {
                 is MapItem.Section -> Box(Modifier.fillMaxWidth().height(dims.sectionH), contentAlignment = Alignment.Center) {
-                    Text(item.name, color = t.muted, fontSize = 10.7.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
+                    if (dims.pills) Text(
+                        item.name, Modifier.background(t.text.copy(alpha = 0.08f), RoundedCornerShape(50)).padding(horizontal = (dims.labelSp * 0.6f).dp, vertical = (dims.labelSp * 0.15f).dp),
+                        color = Contrast.ensure(t.muted, t.bg), fontSize = dims.labelSp.sp, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1,
+                    )
+                    else Text(item.name, color = t.muted, fontSize = 10.7.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
                 }
                 MapItem.Gap -> Spacer(Modifier.height(dims.cellH))
                 is MapItem.Row -> {
@@ -234,7 +259,7 @@ private fun SeatRowView(
             }
         },
         contentAlignment = Alignment.Center,
-    ) { if (label != null) Text(label, color = t.muted, fontSize = 10.7.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    ) { if (label != null) Text(label, color = t.muted, fontSize = dims.labelSp.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
     val rise = with(LocalDensity.current) { 28.dp.toPx() }
     // The whole row is one graphics layer: ~800 seats never animate individually.
     Row(

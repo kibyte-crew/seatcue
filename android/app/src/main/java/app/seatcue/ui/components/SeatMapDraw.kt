@@ -7,12 +7,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import app.seatcue.ui.kit.icons.SymbolIcons
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.stateDescription
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.material3.Icon
@@ -105,29 +109,37 @@ internal fun ScreenArc(accent: Color, muted: Color) {
  * and accent text, same place and size) until the undo times out or is used.
  */
 @Composable
-internal fun SeatLegend(p: SeatPalette, markedCount: Int = 0, onClear: (() -> Unit)? = null, cleared: Int? = null, onUndo: (() -> Unit)? = null) {
-    if (onClear != null) { ClearableLegend(p, markedCount, onClear, cleared, onUndo); return }
+internal fun SeatLegend(p: SeatPalette, markedCount: Int = 0, onClear: (() -> Unit)? = null, cleared: Int? = null, onUndo: (() -> Unit)? = null, accessible: Boolean = false) {
+    if (onClear != null) { ClearableLegend(p, markedCount, onClear, cleared, onUndo, accessible); return }
     Row(
         Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
-    ) { LegendItems(p) }
+    ) { LegendItems(p, accessible) }
 }
 
 @Composable
-private fun LegendItems(p: SeatPalette) {
+private fun LegendItems(p: SeatPalette, accessible: Boolean = false) {
     val t = LocalSeatCueTokens.current
     val freeEdge = if (p.highContrast) p.outline else t.accent
     val wantedFill = if (p.highContrast) p.wantedFill else t.accent.copy(alpha = 0.30f)
-    listOf("free", "booked", "wanted").forEach { label ->
+    (listOf("free", "booked", "wanted") + listOfNotNull("accessible".takeIf { accessible })).forEach { label ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(13.7.dp, 12.2.dp)) {
+            Box(Modifier.size(13.7.dp, 12.2.dp).testTag("legend-swatch-$label"), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
                 val r = CornerRadius(3.dp.toPx())
                 // The mock's legend swatches: free = a full-colour border (the seats' own is dimmer), wanted = a .30 fill (the seats' is .25).
                 when (label) {
                     "free" -> drawRoundRect(freeEdge, cornerRadius = r, style = Stroke(1.5.dp.toPx()))
                     "booked" -> drawRoundRect(p.bookedFill, cornerRadius = r)
+                    "accessible" -> drawRoundRect(freeEdge, cornerRadius = r, style = Stroke(1.5.dp.toPx()))
                     else -> { drawRoundRect(wantedFill, cornerRadius = r); drawRoundRect(p.wantedEdge, cornerRadius = r, style = Stroke(1.5.dp.toPx())) }
                 }
+            }
+            // the state's own cue inside the swatch, so it is not told by colour alone
+            when (label) {
+                "wanted" -> Icon(SymbolIcons.Check, null, Modifier.size(10.dp), tint = Contrast.ensure(t.accent, t.bg))
+                "accessible" -> Icon(SymbolIcons.Accessible, null, Modifier.size(11.dp), tint = Contrast.ensure(t.muted, t.bg))
+            }
             }
             Spacer(Modifier.width(4.6.dp))
             Text(label, color = t.muted, fontSize = 11.4.sp)
@@ -144,13 +156,13 @@ private enum class LegendPart { Legend, Button, Widest, WidestUndo }
  * not fit (large text, a narrow screen) it goes on a line of its own under the legend, still at the end, and that line is kept (empty) while nothing is marked.
  */
 @Composable
-private fun ClearableLegend(p: SeatPalette, markedCount: Int, onClear: () -> Unit, cleared: Int?, onUndo: (() -> Unit)?) {
+private fun ClearableLegend(p: SeatPalette, markedCount: Int, onClear: () -> Unit, cleared: Int?, onUndo: (() -> Unit)?, accessible: Boolean = false) {
     val widest = "9".repeat(maxOf(3, markedCount.toString().length))
     val widestCleared = "9".repeat(maxOf(3, cleared?.toString()?.length ?: 0))
     val context = LocalContext.current
     Layout(
         content = {
-            Row(Modifier.layoutId(LegendPart.Legend), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { LegendItems(p) }
+            Row(Modifier.layoutId(LegendPart.Legend), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { LegendItems(p, accessible) }
             // measured, never placed: only how wide the button can get
             Row(Modifier.layoutId(LegendPart.Widest).clearAndSetSemantics { }.padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 MarkedPrefix(widest); ClearWord()
@@ -292,5 +304,32 @@ internal fun Modifier.seatDrawing(seat: Seat, state: SeatState, p: SeatPalette, 
         }
         val r = ripple?.value ?: 1f
         if (r < 1f) drawCircle(p.glow.copy(alpha = 0.7f * (1f - r)), rippleR0 + (rippleR1 - rippleR0) * r, centre, style = rippleStroke)
+    }
+}
+
+/**
+ * "−  +  Fit" above the map (pinch still works): 48 dp touch targets with 18 dp icons. The zoom is reported to screen readers (and tests) as "Zoom 125%"
+ * (100% = fitted), read when the semantics are built, so a zoom never recomposes the bar.
+ */
+@Composable
+internal fun ZoomBar(view: MapView) {
+    val t = LocalSeatCueTokens.current
+    val ink = Contrast.ensure(t.text, t.bg)
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp).testTag("zoom-bar").semantics(mergeDescendants = false) { stateDescription = "Zoom ${view.zoomPercent()}%" },
+        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        @Composable fun button(tag: String, name: String, onClick: () -> Unit, content: @Composable () -> Unit) = Box(
+            Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).testTag(tag).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = name },
+            contentAlignment = Alignment.Center,
+        ) { content() }
+        button("zoom-out", "Zoom out", { view.zoomBy(1 / 1.25f) }) { Icon(SymbolIcons.Remove, null, Modifier.size(18.dp), tint = ink) }
+        button("zoom-in", "Zoom in", { view.zoomBy(1.25f) }) { Icon(SymbolIcons.Add, null, Modifier.size(18.dp), tint = ink) }
+        button("zoom-fit", "Fit the map to the screen", { view.fitToWidth() }) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(SymbolIcons.FitScreen, null, Modifier.size(18.dp), tint = ink)
+                Text("Fit", color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }

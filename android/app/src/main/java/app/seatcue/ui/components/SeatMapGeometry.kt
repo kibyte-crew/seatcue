@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.seatcue.core.model.Seat
 import app.seatcue.core.model.SeatLayout
@@ -11,6 +12,7 @@ import app.seatcue.core.model.SeatRow
 import app.seatcue.ui.create.SeatSelection
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /** Mock spec "Seat map" sizes. A cell is a seat plus its share of the gaps: 18.5 + 3 dp wide, 18.3 + 3.8 dp tall. */
 internal object SeatDims {
@@ -27,11 +29,11 @@ internal object SeatDims {
 }
 
 /** The sizes in whole pixels: layout and hit-testing both use these, so a touch lands on the seat that is drawn there. */
-internal class MapMetrics(d: Density) {
+internal class MapMetrics(d: Density, labelW0: Dp = SeatDims.LabelW, sectionH0: Dp = SeatDims.SectionH) {
     val cellW = with(d) { SeatDims.CellW.roundToPx() }
     val cellH = with(d) { SeatDims.CellH.roundToPx() }
-    val labelW = with(d) { SeatDims.LabelW.roundToPx() }
-    val sectionH = with(d) { SeatDims.SectionH.roundToPx() }
+    val labelW = with(d) { labelW0.roundToPx() }
+    val sectionH = with(d) { sectionH0.roundToPx() }
     val arcBlockH = with(d) { SeatDims.ArcH.roundToPx() + SeatDims.ScreenLabelH.roundToPx() }
 }
 
@@ -136,6 +138,23 @@ internal class MapView {
 
     private fun axis(v: Float, content: Float, view: Float, s: Float) =
         if (content * s <= view) (view - content * s) / 2f else v.coerceIn(view - content * s, 0f)
+
+    /** Zoom by [factor] about the middle of the view (the +/- buttons); the same maths as a pinch, with no pan. */
+    fun zoomBy(factor: Float) {
+        val s = scaleNow(true)
+        val next = (s * factor).coerceIn(fit, maxScale)
+        val k = next / s
+        val cx = viewW / 2f; val cy = viewH(s) / 2f
+        val x0 = clampX(ox, s); val y0 = clampY(oy, s)
+        scale = next
+        ox = clampX((x0 - cx) * k + cx, next); oy = clampY((y0 - cy) * k + cy, next)
+    }
+
+    /** Back to the fitted map. */
+    fun fitToWidth() { scale = 0f; ox = 0f; oy = 0f }
+
+    /** What the zoom buttons report: 100% is the fitted map. */
+    fun zoomPercent() = (scaleNow(true) / fit * 100f).roundToInt()
 
     fun clampX(v: Float, s: Float) = axis(v, contentW, viewW, s)
     fun clampY(v: Float, s: Float) = axis(v, contentH, viewH(s), s)

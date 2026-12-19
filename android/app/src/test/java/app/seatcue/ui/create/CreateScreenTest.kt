@@ -1342,16 +1342,18 @@ class CreateScreenTest {
     @Test @Config(sdk = [34], qualifiers = "w360dp-h800dp")
     fun legendRowDoesNotMoveOnClearUndoOrTimeout() {
         val vm = seatsScreen(fixedShow = true)
+        // relative to the map: both move with the page, so where the page happened to be scrolled does not matter
+        fun below() = top("seats-needed") - top("seat-map")
         for (scale in listOf(1.0f, 1.5f, 2.0f)) {
             fontScale = scale; compose.waitForIdle()
             for (n in listOf(1, 14, 150)) {
                 markExactly(vm, n)
-                val before = top("seats-needed")
+                val before = below()
                 tap("clear-marks"); compose.onNodeWithTag("legend-undo").assertExists()
-                assertEquals("during Undo, at ${scale}x with $n", before, top("seats-needed"), 0.5f)
+                assertEquals("during Undo, at ${scale}x with $n", before, below(), 0.5f)
                 vm.dismissUndo(); compose.waitForIdle()
                 compose.onAllNodesWithTag("legend-undo").assertCountEquals(0)
-                assertEquals("after the time is up, at ${scale}x with $n", before, top("seats-needed"), 0.5f)
+                assertEquals("after the time is up, at ${scale}x with $n", before, below(), 0.5f)
             }
         }
     }
@@ -1492,11 +1494,64 @@ class CreateScreenTest {
         assertTrue(vm.state.value.draft.together)
         tap("no-seat-watch")
         assertEquals(false, vm.state.value.draft.watchSeats)
+        // the map and the options stay in view, dimmed and out of the accessibility tree, with the reason beside the switch
+        compose.onNodeWithTag("seats-dimmed").assertExists()
+        compose.onNodeWithTag("seats-dim-reason").assertTextEquals("Seats aren't watched while this is on")
         compose.onAllNodesWithTag("seat-map").assertCountEquals(0)
         compose.onAllNodesWithTag("chip-centre").assertCountEquals(0)
         compose.onNodeWithTag("no-seat-watch").assertExists()
         tap("no-seat-watch")
+        compose.onAllNodesWithTag("seats-dimmed").assertCountEquals(0)
+        compose.onAllNodesWithTag("seats-dim-reason").assertCountEquals(0)
         compose.onNodeWithTag("seat-map").assertExists()
+    }
+
+    @Test fun notifyOnlyIsItsOwnCardAboveTheMap() {
+        seatsScreen(fixedShow = true)
+        val card = compose.onNodeWithTag("notify-card").getUnclippedBoundsInRoot()
+        val map = compose.onNodeWithTag("seat-map").getUnclippedBoundsInRoot()
+        assertTrue("card above the map: ${card.bottom} vs ${map.top}", card.bottom <= map.top)
+        compose.onNodeWithTag("notify-card").assertExists()
+        compose.onNodeWithTag("no-seat-watch").assertIsOff()
+        assertEquals("the card is a sibling of the seat options, not one of them", 0, compose.onAllNodesWithTag("seats-dimmed").fetchSemanticsNodes().size)
+    }
+
+    @Test fun zoomButtonsChangeTheZoomAndFitResets() {
+        seatsScreen(fixedShow = true)
+        fun zoom() = compose.onNodeWithTag("zoom-bar").performScrollTo().fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        compose.onNodeWithTag("zoom-out").assertExists(); compose.onNodeWithTag("zoom-fit").assertExists()
+        assertEquals("Zoom 100%", zoom())
+        tap("zoom-in")
+        assertEquals("Zoom 125%", zoom())
+        tap("zoom-in")
+        assertEquals("Zoom 156%", zoom())
+        tap("zoom-out")
+        assertEquals("Zoom 125%", zoom())
+        tap("zoom-fit")
+        assertEquals("Zoom 100%", zoom())
+        tap("zoom-out")
+        assertEquals("never below the fitted map", "Zoom 100%", zoom())
+    }
+
+    @Test fun mapLabelsAreAtLeast10spOnScreenAndCategoriesArePills() {
+        seatsScreen(fixedShow = true)
+        val screenDp = 360f   // the Robolectric default width
+        val sp = app.seatcue.ui.components.readableLabelSp(alucLayout().rows.maxOf { it.seats.size }, screenDp - 30f)
+        assertTrue("content label size $sp", sp >= 10.7f)
+        assertTrue("the GOLD section pill and its category chip", compose.onAllNodesWithText("GOLD").fetchSemanticsNodes().size >= 2)
+    }
+
+    @Test fun legendShowsFourStatesWhenTheHallHasAccessibleSeats() {
+        seatsScreen(fixedShow = true)
+        val hasAccessible = alucLayout().rows.any { r -> r.seats.any { it.accessible } }
+        for (state in listOf("free", "booked", "wanted")) compose.onNodeWithTag("legend-swatch-$state", useUnmergedTree = true).performScrollTo().assertExists()
+        if (hasAccessible) compose.onNodeWithText("accessible").assertExists() else compose.onAllNodesWithText("accessible").assertCountEquals(0)
+    }
+
+    @Test fun stepperButtonsCarryMinusAndPlusIcons() {
+        seatsScreen(fixedShow = false)
+        compose.onNodeWithTag("seats-minus-icon", useUnmergedTree = true).performScrollTo().assertExists()
+        compose.onNodeWithTag("seats-plus-icon", useUnmergedTree = true).assertExists()
     }
 
     @Test fun togetherSwitchEndsOnTheRowsMargin() {

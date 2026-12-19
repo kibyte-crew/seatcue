@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -46,7 +49,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import app.seatcue.ui.components.cardSurface
+import app.seatcue.ui.kit.icons.SymbolIcons
 import androidx.compose.ui.unit.sp
 import app.seatcue.ui.components.SeatMap
 import app.seatcue.ui.kit.MockChip
@@ -75,17 +86,24 @@ fun SeatsStep(state: CreateState, vm: CreateViewModel) {
         ?.calculateRecommendedTimeoutMillis(UNDO_MS, containsIcons = false, containsText = true, containsControls = true) ?: UNDO_MS
     LaunchedEffect(state.cleared) { if (state.cleared != null) { delay(timeout); vm.dismissUndo() } }
     val layout = state.layout
-    if (d.watchSeats && d.fixedShow != null) when {
-        state.layoutLoading -> SkeletonCard(Modifier.padding(horizontal = SidePad).testTag("skeleton"))
-        layout != null -> SeatMap(
-            layout, marked = d.pickedSeatIds, matched = emptySet(), onSeatTap = { vm.toggleSeat(it.id) }, onRowTap = vm::toggleRow, onPaint = vm::paint,
-            modifier = Modifier.padding(horizontal = MapPad).testTag("seat-map"), reveal = false, onClear = vm::clearMarks,
-            cleared = state.cleared?.marks?.size, onUndo = vm::undoClear,
-        )
-        state.layoutSoldOut -> Notice("BookMyShow marked this show as sold out, so the seat layout is unavailable right now.", Modifier.padding(horizontal = SidePad))
-        state.layoutFailed -> Notice("Couldn't load the seat map. The controls below still work.", Modifier.padding(horizontal = SidePad))
-    }
-    if (d.watchSeats) {
+    val off = !d.watchSeats   // notify-only: the map and the seat options stay in view, dimmed and inert
+    NotifyCard(off, vm)
+    if (off) Text(
+        "Seats aren't watched while this is on", Modifier.padding(start = SidePad, end = SidePad, bottom = 12.dp).testTag("seats-dim-reason"),
+        color = Contrast.ensure(LocalSeatCueTokens.current.muted, LocalSeatCueTokens.current.bg), fontSize = 13.sp,
+    )
+    Dimmed(off) {
+        if (d.fixedShow != null) when {
+            state.layoutLoading -> SkeletonCard(Modifier.padding(horizontal = SidePad).testTag("skeleton"))
+            layout != null -> SeatMap(
+                layout, marked = d.pickedSeatIds, matched = emptySet(), onSeatTap = if (off) null else { s -> vm.toggleSeat(s.id) }, onRowTap = if (off) null else vm::toggleRow,
+                onPaint = if (off) null else vm::paint, zoomable = !off, modifier = Modifier.padding(horizontal = MapPad).testTag("seat-map"), reveal = false,
+                onClear = if (off) null else vm::clearMarks, cleared = state.cleared?.marks?.size, onUndo = vm::undoClear, readableLabels = true, zoomControls = true,
+            )
+            state.layoutSoldOut -> Notice("BookMyShow marked this show as sold out, so the seat layout is unavailable right now.", Modifier.padding(horizontal = SidePad))
+            state.layoutFailed -> Notice("Couldn't load the seat map. The controls below still work.", Modifier.padding(horizontal = SidePad))
+        }
+        Spacer(Modifier.height(12.dp))
         ControlRow("Seats needed") {
             Stepper(d.seatsNow, d.seatsNow > 1, d.seatsNow < d.maxSeatsNeeded, { vm.setSeatsNeeded(d.seatsNow - 1) }, { vm.setSeatsNeeded(d.seatsNow + 1) })
         }
@@ -94,7 +112,29 @@ fun SeatsStep(state: CreateState, vm: CreateViewModel) {
         if (d.fixedShow == null) FreeTextCategory(d, vm)
         SwitchRow("Include wheelchair-accessible seats", d.includeAccessible, vm::setIncludeAccessible, "accessible")
     }
-    SwitchRow("Don't watch seats, just tell me when shows are listed", !d.watchSeats, { vm.setWatchSeats(!it) }, "no-seat-watch")
+}
+
+/** The notify-only choice as a card of its own above the map: a bell, the same words as before, and the switch. */
+@Composable
+private fun NotifyCard(on: Boolean, vm: CreateViewModel) {
+    val t = LocalSeatCueTokens.current
+    Box(Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 12.dp).testTag("notify-card").cardSurface(RoundedCornerShape(18.dp), edge = t.accent.copy(alpha = 0.10f))) {
+        SwitchRow(
+            "Don't watch seats, just tell me when shows are listed", on, { vm.setWatchSeats(!it) }, "no-seat-watch", pad = 15.dp,
+            leading = { Icon(SymbolIcons.Notifications, null, Modifier.padding(end = 12.dp).size(20.dp), tint = Contrast.ensure(t.text, t.bg)) },
+        )
+    }
+}
+
+/** Dims [content] and makes it inert and invisible to screen readers while [off]; a drag still scrolls the page (only the touch-down is swallowed). */
+@Composable
+private fun Dimmed(off: Boolean, content: @Composable () -> Unit) {
+    val mod = if (!off) Modifier else Modifier.alpha(0.4f).testTag("seats-dimmed").clearAndSetSemantics { }.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { if (it.changedToDown()) it.consume() }
+        }
+    }
+    Column(mod) { content() }
 }
 
 /** The three groups of presets (owner pick B): what each shows in the panel under the switch. */
@@ -205,9 +245,10 @@ private fun PresetPanel(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ControlRow(label: String, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+private fun ControlRow(label: String, modifier: Modifier = Modifier, pad: Dp = SidePad, leading: (@Composable () -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
     val t = LocalSeatCueTokens.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = SidePad).then(modifier).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = pad).then(modifier).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        leading?.invoke()
         Text(label, Modifier.weight(1f).padding(end = 12.dp), color = t.text, fontSize = 15.3.sp)
         content()
     }
@@ -222,9 +263,9 @@ private val SwitchShift = 52.dp * (1 - SWITCH_SCALE) / 2
  * one toggle ("Together, Off, switch"): the row carries the tag [tag] and the click, the drawn Switch (tag "[tag]-track") only shows the state.
  */
 @Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, tag: String) {
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, tag: String, pad: Dp = SidePad, leading: (@Composable () -> Unit)? = null) {
     val t = LocalSeatCueTokens.current
-    ControlRow(label, Modifier.testTag(tag).toggleable(checked, role = Role.Switch, onValueChange = onChange)) {
+    ControlRow(label, Modifier.testTag(tag).toggleable(checked, role = Role.Switch, onValueChange = onChange), pad, leading) {
         Switch(
             checked, null, Modifier.graphicsLayer { scaleX = SWITCH_SCALE; scaleY = SWITCH_SCALE; translationX = SwitchShift.toPx() }.testTag("$tag-track"),
             colors = SwitchDefaults.colors(
@@ -240,7 +281,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 private fun Stepper(value: Int, canDec: Boolean, canInc: Boolean, onDec: () -> Unit, onInc: () -> Unit) {
     val t = LocalSeatCueTokens.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        StepButton("−", "Fewer seats", canDec, onDec, "seats-minus")
+        StepButton(SymbolIcons.Remove, "Fewer seats", canDec, onDec, "seats-minus")
         // The value is read as "Seats needed, 2" and can be changed from TalkBack's actions menu, like the two buttons beside it.
         Text(
             value.toString(),
@@ -253,12 +294,12 @@ private fun Stepper(value: Int, canDec: Boolean, canInc: Boolean, onDec: () -> U
             },
             color = t.text, fontSize = 15.3.sp, fontWeight = FontWeight.Bold,
         )
-        StepButton("+", "More seats", canInc, onInc, "seats-plus")
+        StepButton(SymbolIcons.Add, "More seats", canInc, onInc, "seats-plus")
     }
 }
 
 @Composable
-private fun StepButton(glyph: String, name: String, enabled: Boolean, onClick: () -> Unit, tag: String) {
+private fun StepButton(icon: ImageVector, name: String, enabled: Boolean, onClick: () -> Unit, tag: String) {
     val t = LocalSeatCueTokens.current
     Box(
         Modifier.size(48.dp).alpha(if (enabled) 1f else 0.4f).testTag(tag)
@@ -266,7 +307,7 @@ private fun StepButton(glyph: String, name: String, enabled: Boolean, onClick: (
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.size(30.5.dp).border(1.5.dp, t.accent.copy(alpha = 0.3f), CircleShape), contentAlignment = Alignment.Center) {
-            Text(glyph, color = Contrast.ensure(t.accent, t.bg), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Icon(icon, null, Modifier.size(18.dp).testTag("$tag-icon"), tint = Contrast.ensure(t.accent, t.bg))
         }
     }
 }
