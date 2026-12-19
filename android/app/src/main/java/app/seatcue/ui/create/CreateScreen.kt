@@ -136,7 +136,7 @@ fun CreateContent(
                             Step.THEATRES -> TheatresStep(state, vm, today)
                             Step.SHOW -> ShowStep(state, vm)
                             Step.SEATS -> SeatsStep(state, vm)
-                            Step.REVIEW -> ReviewStep(state, intervals, ntfyTopic)
+                            Step.REVIEW -> ReviewStep(state, intervals, ntfyTopic, onEdit = vm::goToStep)
                         }
                     }
                 }

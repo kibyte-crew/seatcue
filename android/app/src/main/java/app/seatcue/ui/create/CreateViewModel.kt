@@ -864,6 +864,14 @@ class CreateViewModel(
         return true
     }
 
+    /** Review's "edit" chips: jumps back to an earlier [step], leaving the Review check as [back] does (Next re-runs it). */
+    fun goToStep(step: Step) {
+        val s = _state.value
+        if (step.ordinal >= s.step.ordinal) return
+        reviewJob?.cancel()
+        _state.update { it.copy(step = step, review = ReviewCheck.Idle, reviewOpen = null, cleared = null) }
+    }
+
     // ---- Review ----
 
     /**

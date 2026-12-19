@@ -1,6 +1,18 @@
 package app.seatcue.ui.create
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import app.seatcue.ui.components.cardSurface
+import app.seatcue.ui.kit.MockChip
+import app.seatcue.ui.kit.icons.SymbolIcons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,7 +70,8 @@ internal fun reviewWatchingValue(intervals: Intervals) = "${every(intervals.seat
 
 /** The sentence the alert will be saved as, the format-fit warnings, the Stage 1 "already open" result, and how and how often it will watch (mock "Review"). */
 @Composable
-fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
+@OptIn(ExperimentalLayoutApi::class)
+fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?, onEdit: (Step) -> Unit = {}) {
     val t = LocalSeatCueTokens.current
     val d = state.draft
     val spec = d.toSpec()
@@ -69,16 +82,38 @@ fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
             spec?.let { if (t.mono) ReviewSentence.annotated(it, d.theatreNames, t.text, plain = muted) else ReviewSentence.annotated(it, d.theatreNames, accent) } ?: androidx.compose.ui.text.AnnotatedString("Something is missing: go back and finish the earlier steps."),
             Modifier.padding(21.dp).testTag("review-sentence"), color = t.text, fontFamily = t.titleFamily, fontWeight = FontWeight.SemiBold, fontSize = 21.4.sp, lineHeight = 31.sp,
         )
+        // Jump-back chips: each returns to the step that sets that part of the sentence (dates are set with the theatres).
+        FlowRow(
+            Modifier.padding(start = 21.dp, end = 21.dp, bottom = 18.dp).testTag("review-chips"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf("Movie" to Step.MOVIE, "Theatres" to Step.THEATRES, "Dates" to Step.THEATRES, "Seats" to Step.SEATS).forEach { (label, step) ->
+                MockChip(
+                    label, selected = false, onClick = { onEdit(step) }, action = true, modifier = Modifier.testTag("review-chip-${label.lowercase()}"),
+                    accessibleName = "Edit $label",
+                    leading = { Icon(SymbolIcons.Edit, null, Modifier.size(16.dp).testTag("review-chip-${label.lowercase()}-icon"), tint = Contrast.ensure(t.muted, t.bg)) },
+                )
+            }
+        }
     }
     val format = d.format
     if (format != null && d.fixedShow == null) {
         val shown = FormatLogos.displayName(format)
         val missing = state.formatFit(format).notListing
         d.theatres.filter { it.code in missing }.forEach {
-            Text(
-                "${it.name} hasn't listed $shown, so it rings there only if $shown shows appear.",
-                Modifier.padding(start = SidePad, end = SidePad, top = 9.dp).testTag("format-fit-line"), color = muted, fontSize = 14.5.sp,
-            )
+            val warn = t.warning
+            Row(
+                Modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, top = 12.dp).testTag("format-fit-callout")
+                    .cardSurface(RoundedCornerShape(18.dp), edge = warn.copy(alpha = 0.45f)).background(warn.copy(alpha = 0.12f)).padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(SymbolIcons.Warning, null, Modifier.size(20.dp).testTag("format-fit-icon"), tint = warn)
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    "${it.name} hasn't listed $shown, so it rings there only if $shown shows appear.",
+                    Modifier.testTag("format-fit-line"), color = Contrast.ensure(t.text, t.bg), fontSize = 14.5.sp,
+                )
+            }
         }
     }
     val seats = spec?.seats
@@ -95,14 +130,14 @@ fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
             is ReviewCheck.Live -> KvRow(
                 "Right now",
                 reviewLiveValue(r.shows, state.reviewCoverage),
-                valueColor = t.accent, tag = "review-check",
+                valueColor = t.accent, tag = "review-check", icon = SymbolIcons.Schedule, iconTag = "review-icon-now",
             )
             ReviewCheck.None -> KvRow(
                 "Right now",
                 state.reviewCoverage?.let { "No shows yet in the ${it.checked} theatre-dates checked (of ${it.total}) — we'll keep checking" } ?: "No shows yet, we'll keep checking",
-                tag = "review-check",
+                tag = "review-check", icon = SymbolIcons.Schedule, iconTag = "review-icon-now",
             )
-            ReviewCheck.Failed -> KvRow("Right now", "Couldn't check, we'll keep trying", valueColor = t.warning, tag = "review-check")
+            ReviewCheck.Failed -> KvRow("Right now", "Couldn't check, we'll keep trying", valueColor = t.warning, tag = "review-check", icon = SymbolIcons.Schedule, iconTag = "review-icon-now")
         }
         state.reviewOpen?.let {
             Text(
@@ -114,13 +149,13 @@ fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
                 REVIEW_ALREADY_OPEN, Modifier.padding(start = SidePad, end = SidePad, top = 9.dp, bottom = 3.dp).testTag("review-already-open"), color = muted, fontSize = 14.5.sp,
             )
         }
-        KvRow("Waiting for shows", every(intervals.stage1Ms))
+        KvRow("Waiting for shows", every(intervals.stage1Ms), icon = SymbolIcons.HourglassEmpty, iconTag = "review-icon-waiting")
         if (d.watchSeats) {
-            KvRow("Then watching seats", reviewWatchingValue(intervals))
-            KvRow("Seat alert", "Alarm, rings until dismissed")
+            KvRow("Then watching seats", reviewWatchingValue(intervals), icon = SymbolIcons.EventSeat, iconTag = "review-icon-seats")
+            KvRow("Seat alert", "Alarm, rings until dismissed", icon = SymbolIcons.Alarm, iconTag = "review-icon-seat-alert")
         }
-        KvRow("Format alert", "Notification")
-        ntfyTopic?.let { KvRow("Also sent to", "ntfy topic $it") }
+        KvRow("Format alert", "Notification", icon = SymbolIcons.Notifications, iconTag = "review-icon-format-alert")
+        ntfyTopic?.let { KvRow("Also sent to", "ntfy topic $it", icon = SymbolIcons.Notifications, iconTag = "review-icon-ntfy") }
     }
     Text(
         "If BookMyShow is down, the alert is saved and keeps checking", Modifier.padding(start = SidePad, end = SidePad, top = 12.dp), color = muted, fontSize = 13.sp,
@@ -134,9 +169,20 @@ fun ReviewStep(state: CreateState, intervals: Intervals, ntfyTopic: String?) {
  * the key keeps at least 40% of the row (or what the value leaves it) and the value takes the rest, every line of it flush with the row's right edge.
  */
 @Composable
-internal fun KvRow(label: String, value: String, valueColor: androidx.compose.ui.graphics.Color? = null, tag: String? = null) {
+internal fun KvRow(
+    label: String, value: String, valueColor: androidx.compose.ui.graphics.Color? = null, tag: String? = null, icon: ImageVector? = null, iconTag: String? = null,
+) {
     val t = LocalSeatCueTokens.current
     val line = t.hairline
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = SidePad).drawBehind { drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
+            .padding(vertical = 7.6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+    if (icon != null) {
+        Icon(icon, null, Modifier.size(20.dp).then(if (iconTag != null) Modifier.testTag(iconTag) else Modifier), tint = Contrast.ensure(t.muted, t.bg))
+        Spacer(Modifier.width(14.dp))
+    }
     Layout(
         {
             Text(label, color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp)
@@ -145,8 +191,7 @@ internal fun KvRow(label: String, value: String, valueColor: androidx.compose.ui
                 color = Contrast.ensure(valueColor ?: t.text, t.bg), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
             )
         },
-        Modifier.fillMaxWidth().padding(horizontal = SidePad).drawBehind { drawLine(line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }
-            .padding(vertical = 7.6.dp),
+        Modifier.weight(1f),
     ) { ms, c ->
         val gap = 12.dp.roundToPx()
         val w = c.maxWidth
@@ -161,5 +206,6 @@ internal fun KvRow(label: String, value: String, valueColor: androidx.compose.ui
             key.placeRelative(0, (h - key.height) / 2)
             value.placeRelative(w - value.width, (h - value.height) / 2)
         }
+    }
     }
 }

@@ -691,6 +691,36 @@ class CreateScreenTest {
         compose.onAllNodes(hasText("ALLU Cinemas: Kokapet hasn't listed", substring = true)).assertCountEquals(0)
     }
 
+    @Test fun reviewFormatFitNoteIsAWarningCallout() {
+        toReviewWithFormat("DOLBY CINEMA")
+        compose.onNodeWithTag("format-fit-callout").assertExists()
+        compose.onNodeWithTag("format-fit-icon").assertExists()
+        compose.onNodeWithTag("format-fit-callout").assert(hasAnyDescendant(hasText("PVR Nexus Mall hasn't listed Dolby Cinema, so it rings there only if Dolby Cinema shows appear.")))
+    }
+
+    @Test fun reviewHasNoWarningCalloutWithoutAFormat() {
+        toReviewWithFormat(null)
+        compose.onAllNodesWithTag("format-fit-callout").assertCountEquals(0)
+        compose.onAllNodesWithTag("format-fit-icon").assertCountEquals(0)
+    }
+
+    @Test fun reviewRowsHaveLeadingIcons() {
+        toReviewWithFormat(null)
+        listOf("review-icon-now", "review-icon-waiting", "review-icon-format-alert").forEach { compose.onNodeWithTag(it).assertExists() }
+    }
+
+    private fun chipJumps(chip: String, title: String) {
+        toReviewWithFormat(null)
+        compose.onNodeWithTag("review-chip-$chip").assertExists()
+        compose.onNodeWithTag("review-chip-$chip-icon", useUnmergedTree = true).assertExists()
+        click("review-chip-$chip")
+        compose.onNodeWithTag("step-title").assertTextEquals(title)
+    }
+    @Test fun reviewMovieChipJumpsToMovie() = chipJumps("movie", "Pick a movie")
+    @Test fun reviewTheatresChipJumpsToTheatres() = chipJumps("theatres", "Theatres & dates")
+    @Test fun reviewDatesChipJumpsToTheatresAndDates() = chipJumps("dates", "Theatres & dates")
+    @Test fun reviewSeatsChipJumpsToSeats() = chipJumps("seats", "Seats")
+
     @Test fun reviewHasNoFormatLinesForAnyFormat() {
         toReviewWithFormat(null)
         compose.onAllNodes(hasText("hasn't listed", substring = true)).assertCountEquals(0)
