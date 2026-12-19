@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Frost page colour (Palettes.kt): the system splash fills with it so the opening bloom starts on the colour the app draws on. -->
+    <color name="splash_bg">#EDEFF2</color>
+</resources>

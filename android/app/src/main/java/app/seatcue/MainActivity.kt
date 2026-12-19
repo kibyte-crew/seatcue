@@ -53,9 +53,10 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val duration = openingDurationMs(this@MainActivity, appGraph.prefs.appearance.first().animations)
             handleSplashExit(duration, remove = { view.remove() }, startBloom = {
+                // A fresh launcher-icon drawable: the splash view's own icon bitmap is recycled when the view is removed, and drawing it then crashed.
                 val icon = view.iconView ?: run { view.remove(); return@handleSplashExit }
                 val centre = if (icon.width > 0) Offset(icon.x + icon.width / 2f, icon.y + icon.height / 2f) else null
-                opening = SplashHandoff(icon.background ?: (icon as? android.widget.ImageView)?.drawable, icon.width.toFloat().coerceAtLeast(1f), centre) { view.remove() }
+                opening = SplashHandoff(runCatching { packageManager.getApplicationIcon(applicationInfo) }.getOrNull(), icon.width.toFloat().coerceAtLeast(1f), centre) { view.remove() }
             })
         }
     }
