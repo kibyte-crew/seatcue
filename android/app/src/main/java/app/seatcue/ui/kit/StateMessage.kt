@@ -79,7 +79,7 @@ fun ErrorState(onRetry: () -> Unit, modifier: Modifier = Modifier) {
 /** A movie search with no results; [onUseAsTyped] keeps [query] as the typed name. */
 @Composable
 fun NotFoundState(query: String, onUseAsTyped: () -> Unit, modifier: Modifier = Modifier) {
-    StateMessage(SymbolIcons.MovieOff, "No movies match '$query'", "Check the spelling, or keep what you typed.", modifier) {
+    StateMessage(SymbolIcons.MovieOff, "No movies match '$query'", "Not listed yet? You can still set an alert with the title as typed.", modifier) {
         OutlinedKitButton("Use '$query' as typed", SymbolIcons.SearchOff, onUseAsTyped)
     }
 }
