@@ -2,6 +2,7 @@ package app.seatcue.ui.components
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -119,7 +120,7 @@ internal class MapGeometry(items: List<MapItem>, val cols: Int, val m: MapMetric
  */
 internal class MapView {
     var scale by mutableFloatStateOf(0f)
-    var ox by mutableFloatStateOf(0f)
+    var ox by mutableFloatStateOf(Float.NaN)
     var oy by mutableFloatStateOf(0f)
 
     var viewW = 0f
@@ -131,13 +132,36 @@ internal class MapView {
     val fit get() = if (contentW > 0f && viewW > 0f) minOf(1f, viewW / contentW) else 1f
     val maxScale get() = maxOf(fit, SeatDims.MaxScale)
 
-    fun scaleNow(zoomable: Boolean): Float = if (!zoomable || scale == 0f) fit else scale.coerceIn(fit, maxScale)
+    /** Wide-hall mode (Create step 4): the pitch in px the map opens at, the row pitch in px at scale 1, and the content x the opening view centres on (NaN = the middle). 0 = off. */
+    var openPitch = 0f
+    var cellH = 0f
+    var focusX = Float.NaN
+    /** Bumped when the measured sizes change, so the small composables that read them (zoom controls, pan pill) recompose once; a pan or pinch never bumps it. */
+    var sizeVersion by mutableIntStateOf(0)
+    private var versionCounter = 0
+    fun sizesChanged() { sizeVersion = ++versionCounter }
+
+    /** The view the map opens in: fitted, or in wide-hall mode the readable zoom when the fit would crowd the row labels. */
+    fun home(): Float = if (openPitch > 0f && cellH > 0f && contentW > 0f) openingScale(contentW, viewW, cellH, openPitch, maxScale).coerceIn(fit, maxScale) else fit
+
+    /** [scale] 0 = not touched yet (the [home] view), negative = Fit pressed, else the zoom. */
+    fun scaleNow(zoomable: Boolean): Float = when {
+        !zoomable -> fit
+        scale == 0f -> home()
+        scale < 0f -> fit
+        else -> scale.coerceIn(fit, maxScale)
+    }
+
+    val atFit get() = scaleNow(true) <= fit * 1.001f
 
     /** At least the fitted map, growing with the zoom up to [capH]; beyond that the content pans inside it. */
     fun viewH(s: Float) = maxOf(contentH * fit, minOf(contentH * s, capH))
 
     private fun axis(v: Float, content: Float, view: Float, s: Float) =
         if (content * s <= view) (view - content * s) / 2f else v.coerceIn(view - content * s, 0f)
+
+    /** The horizontal offset: until the user pans it is NaN and the view is centred on [focusX] (default the hall's middle). */
+    private fun axisX(v: Float, s: Float) = axis(if (v.isNaN()) viewW / 2f - (if (focusX.isNaN()) contentW / 2f else focusX) * s else v, contentW, viewW, s)
 
     /** Zoom by [factor] about the middle of the view (the +/- buttons); the same maths as a pinch, with no pan. */
     fun zoomBy(factor: Float) {
@@ -151,11 +175,50 @@ internal class MapView {
     }
 
     /** Back to the fitted map. */
-    fun fitToWidth() { scale = 0f; ox = 0f; oy = 0f }
+    fun fitToWidth() { scale = -1f; ox = 0f; oy = 0f }
 
     /** What the zoom buttons report: 100% is the fitted map. */
     fun zoomPercent() = (scaleNow(true) / fit * 100f).roundToInt()
 
-    fun clampX(v: Float, s: Float) = axis(v, contentW, viewW, s)
+    fun clampX(v: Float, s: Float) = axisX(v, s)
     fun clampY(v: Float, s: Float) = axis(v, contentH, viewH(s), s)
+}
+
+/** Wide halls (Create step 4): the row pitch the map opens at, and the label height that no two shown row labels may be closer than, both in dp. */
+internal object WideMap {
+    const val ReadablePitchDp = 12f
+    const val LabelHeightDp = 11f
+}
+
+/** The scale the map opens at: fitted when that already gives a row pitch of at least [minPitch], else the zoom that gives exactly [minPitch] (all in the same unit). */
+internal fun openingScale(contentW: Float, viewW: Float, cellH: Float, minPitch: Float, maxScale: Float): Float {
+    val fit = minOf(1f, viewW / contentW)
+    return if (fit * cellH >= minPitch) fit else minOf(maxScale, minPitch / cellH)
+}
+
+/** Which of the rows (their on-screen y, top to bottom) get a label: the first, then each that is at least [minGap] below the last shown one, and the last row always. */
+internal fun visibleLabelIndices(ys: List<Float>, minGap: Float): List<Int> {
+    if (ys.isEmpty()) return emptyList()
+    val out = arrayListOf(0)
+    for (i in 1 until ys.size) if (ys[i] - ys[out.last()] >= minGap) out += i
+    val last = ys.lastIndex
+    if (out.last() != last) { if (out.size > 1) out[out.lastIndex] = last else out += last.takeIf { ys[it] - ys[0] >= minGap } ?: return out }
+    return out
+}
+
+/** The thumb of the pan pill: [left] and [width] inside a track [trackW] wide, or null when the whole hall is visible. [ox] is the clamped (<= 0) pan offset. */
+internal class Pill(val left: Float, val width: Float)
+
+internal fun scrollPill(trackW: Float, viewW: Float, contentScaledW: Float, ox: Float, minW: Float): Pill? {
+    if (contentScaledW <= viewW + 0.5f) return null
+    val w = maxOf(minW, trackW * viewW / contentScaledW).coerceAtMost(trackW)
+    val range = contentScaledW - viewW
+    return Pill((-ox).coerceIn(0f, range) / range * (trackW - w), w)
+}
+
+/** Sideways scroll speed (px per frame, negative = left) when a block drag is within [edge] px of the viewport's left or right side; 0 elsewhere. */
+internal fun edgeScrollSpeed(x: Float, viewW: Float, edge: Float, maxSpeed: Float): Float = when {
+    x < edge -> -maxSpeed * ((edge - x) / edge).coerceIn(0f, 1f)
+    x > viewW - edge -> maxSpeed * ((x - (viewW - edge)) / edge).coerceIn(0f, 1f)
+    else -> 0f
 }

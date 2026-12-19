@@ -29,6 +29,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -1162,7 +1163,7 @@ class CreateScreenTest {
                 val layout = textLayout(word)
                 assertWhole(layout, "Clear $why")
                 assertTrue("Clear is on the screen $why: ${wb.left}..${wb.right}", wb.left >= 0.dp && wb.right <= root.right)
-                val touch = compose.onNodeWithTag("clear-marks").fetchSemanticsNode().touchBoundsInRoot
+                val touch = compose.onNodeWithTag("clear-marks").performScrollTo().fetchSemanticsNode().touchBoundsInRoot   // the taller wide-hall map card can push the legend below the fold
                 assertTrue("hit area $why: ${touch.width / d} x ${touch.height / d} dp", touch.width / d >= 47.9f && touch.height / d >= 47.9f)
                 // pinned to the end of the map, whichever line it is on
                 val map = compose.onNodeWithTag("seat-map").getUnclippedBoundsInRoot()
@@ -1506,7 +1507,7 @@ class CreateScreenTest {
         seatsScreen(fixedShow = true)
         compose.onNodeWithTag("seat-map").assertExists()
         compose.onNodeWithText("free").assertExists(); compose.onNodeWithText("booked").assertExists(); compose.onNodeWithText("wanted").assertExists()
-        compose.onAllNodesWithText("S").assertCountEquals(2)   // row S, a letter on each side; the layout's own names, not its row codes
+        compose.onAllNodesWithText("S").assertCountEquals(1)   // row S, one pinned letter on the left; the layout's own names, not its row codes
     }
 
     @Test fun seatsNeededFollowsTheMarksThenStaysWhereTheUserLeavesIt() {
@@ -1601,6 +1602,7 @@ class CreateScreenTest {
         seatsScreen(fixedShow = true)
         fun zoom() = compose.onNodeWithTag("zoom-bar").performScrollTo().fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         compose.onNodeWithTag("zoom-out").assertExists(); compose.onNodeWithTag("zoom-fit").assertExists()
+        tap("zoom-fit")   // a wide hall opens zoomed in; Fit is the whole hall
         assertEquals("Zoom 100%", zoom())
         tap("zoom-in")
         assertEquals("Zoom 125%", zoom())
@@ -1612,6 +1614,31 @@ class CreateScreenTest {
         assertEquals("Zoom 100%", zoom())
         tap("zoom-out")
         assertEquals("never below the fitted map", "Zoom 100%", zoom())
+    }
+
+    @Test fun aWideHallOpensZoomedInWithAPillAndFitDropsTheWholeHall() {
+        seatsScreen(fixedShow = true)
+        compose.onNodeWithTag("scroll-pill").performScrollTo().assertExists()
+        compose.onNodeWithTag("zoom-fit").assertIsEnabled()
+        tap("zoom-fit")
+        compose.onAllNodesWithTag("scroll-pill").assertCountEquals(0)
+        compose.onNodeWithTag("zoom-fit").assertIsNotEnabled()
+        tap("zoom-in")
+        compose.onNodeWithTag("scroll-pill").assertExists()
+        compose.onNodeWithTag("zoom-fit").assertIsEnabled()
+        compose.onNodeWithContentDescription("Zoom in").assertExists(); compose.onNodeWithContentDescription("Zoom out").assertExists(); compose.onNodeWithContentDescription("Fit").assertExists()
+    }
+
+    @Test fun theMapCardHoldsOnlyTheMapWithOneColumnOfRowLabelsOnTheLeft() {
+        seatsScreen(fixedShow = true)
+        val title = compose.onNodeWithTag("seat-map-title").performScrollTo().getUnclippedBoundsInRoot()
+        val card = compose.onNodeWithTag("seat-map-card").getUnclippedBoundsInRoot()
+        assertTrue("the name sits above the card: ${title.bottom} vs ${card.top}", title.bottom <= card.top)
+        val first = SeatSelection.rowLabel(alucLayout().rows.first())!!
+        compose.onAllNodesWithContentDescription("row $first").assertCountEquals(1)   // left only: no duplicate on the right
+        val left = compose.onNodeWithTag("row-label-$first", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("on the left of the card: ${left.left} vs ${card.left}", left.left - card.left < 30.dp)
+        compose.onAllNodesWithTag("zoom-in").assertCountEquals(1)
     }
 
     @Test fun mapLabelsAreAtLeast10spOnScreenAndCategoriesArePills() {

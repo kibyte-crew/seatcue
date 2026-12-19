@@ -103,7 +103,7 @@ internal fun mapItems(layout: SeatLayout): List<MapItem> {
 }
 
 /** What the map's pieces are measured in, as dp derived from the whole-pixel [MapMetrics]. */
-private class DpDims(val cellW: Dp, val cellH: Dp, val labelW: Dp, val sectionH: Dp, val width: Dp, val labelSp: Float, val pills: Boolean)
+private class DpDims(val cellW: Dp, val cellH: Dp, val labelW: Dp, val sectionH: Dp, val width: Dp, val labelSp: Float, val pills: Boolean, val pinned: Boolean = false)
 
 /**
  * The mock's seat map (screens 4 and 7): the screen arc, rows beneath it in reverse layout order (see [mapItems]), the row's own letter on
@@ -128,12 +128,24 @@ fun SeatMap(
     val cols = remember(layout) { layout.rows.maxOfOrNull { it.seats.size } ?: 0 }
     // Readable labels: the map is drawn fitted (scaled down) to the screen, so the label size and room are worked out in content units to come out >= 10 sp on screen.
     val availDp = LocalConfiguration.current.screenWidthDp - 30f
-    val labelSp = remember(cols, availDp, readableLabels) { if (readableLabels) readableLabelSp(cols, availDp) else 10.7f }
-    val metrics = remember(density, labelSp, readableLabels) {
-        if (readableLabels) MapMetrics(density, maxOf(SeatDims.LabelW, (labelSp * 1.3f).dp), maxOf(SeatDims.SectionH, (labelSp * 1.2f + 10f).dp)) else MapMetrics(density)
+    // Wide-hall mode (Create step 4): row letters are one pinned column outside the scaled map, the map opens at a readable zoom, zoom controls float over it.
+    val wide = readableLabels && zoomControls
+    val labelSp = remember(cols, availDp, readableLabels, wide) {
+        when {
+            wide -> maxOf(10.7f, 9f / openingScale(cols * SeatDims.CellW.value, availDp - WideCardPad.value * 2 - SeatDims.LabelW.value, SeatDims.CellH.value, WideMap.ReadablePitchDp, SeatDims.MaxScale))
+            readableLabels -> readableLabelSp(cols, availDp)
+            else -> 10.7f
+        }
+    }
+    val metrics = remember(density, labelSp, readableLabels, wide) {
+        when {
+            wide -> MapMetrics(density, 0.dp, (labelSp * 1.2f + 10f).dp)
+            readableLabels -> MapMetrics(density, maxOf(SeatDims.LabelW, (labelSp * 1.3f).dp), maxOf(SeatDims.SectionH, (labelSp * 1.2f + 10f).dp))
+            else -> MapMetrics(density)
+        }
     }
     val geo = remember(items, cols, metrics) { MapGeometry(items, cols, metrics, layout.rows.size) }
-    val dims = remember(geo) { with(density) { DpDims(metrics.cellW.toDp(), metrics.cellH.toDp(), metrics.labelW.toDp(), metrics.sectionH.toDp(), geo.width.toDp(), labelSp, readableLabels) } }
+    val dims = remember(geo) { with(density) { DpDims(metrics.cellW.toDp(), metrics.cellH.toDp(), metrics.labelW.toDp(), metrics.sectionH.toDp(), geo.width.toDp(), labelSp, readableLabels, wide) } }
     val palette = rememberSeatPalette()
     val colourBlind = LocalAppearance.current.colourBlindSafe
     val glow = remember { Animatable(0.45f) }
@@ -153,7 +165,16 @@ fun SeatMap(
     }
 
     // Zoom, pan and the drag rectangle are snapshot state read in layout / layer / draw only: a pinch or a drag never recomposes the map.
-    val view = remember(layout) { MapView() }
+    val view = remember(layout) {
+        MapView().also { v ->
+            if (!wide) return@also
+            v.openPitch = WideMap.ReadablePitchDp * density.density; v.cellH = geo.m.cellH.toFloat()
+            // Open centred on the seats already wanted, else on the middle of the hall.
+            var sum = 0f; var n = 0
+            for (box in geo.boxes) box.row.seats.forEachIndexed { col, seat -> if (!seat.isGap && seat.id in marked) { sum += geo.seatsLeft(box) + col * geo.m.cellW + geo.m.cellW / 2f; n++ } }
+            if (n > 0) v.focusX = sum / n
+        }
+    }
     val drag = remember { mutableStateOf<DragPreview?>(null) }
     val seatTap = rememberUpdatedState(onSeatTap); val rowTap = rememberUpdatedState(onRowTap)
     val paint = rememberUpdatedState(onPaint); val markedNow = rememberUpdatedState(marked)
@@ -161,8 +182,7 @@ fun SeatMap(
     val interactive = zoomable || onSeatTap != null || onRowTap != null || onPaint != null
     val capPx = with(density) { (LocalConfiguration.current.screenHeightDp * 0.6f).dp.toPx() }
 
-    Column(modifier.fillMaxWidth()) {
-        if (zoomControls && zoomable) ZoomBar(view)
+    val viewport: @Composable () -> Unit = {
         Layout(
             content = {
                 Box {
@@ -171,11 +191,14 @@ fun SeatMap(
                 }
             },
             modifier = Modifier.fillMaxWidth().clipToBounds()
-                .then(if (interactive) Modifier.pointerInput(geo, zoomable, layout) { seatMapGestures(view, geo, layout, callbacks, zoomable, drag) } else Modifier),
+                .then(if (interactive) Modifier.pointerInput(geo, zoomable, layout) { seatMapGestures(view, geo, layout, callbacks, zoomable, drag, edgeScroll = wide) } else Modifier),
         ) { measurables, c ->
             val p = measurables.single().measure(Constraints())
-            view.viewW = (if (c.hasBoundedWidth) c.maxWidth else p.width).toFloat()
+            val vw = (if (c.hasBoundedWidth) c.maxWidth else p.width).toFloat()
+            val sizeChanged = vw != view.viewW || p.width.toFloat() != view.contentW
+            view.viewW = vw
             view.contentW = p.width.toFloat(); view.contentH = p.height.toFloat(); view.capH = capPx
+            if (wide && sizeChanged) view.sizesChanged()
             val s = view.scaleNow(zoomable)
             layout(view.viewW.roundToInt(), view.viewH(s).roundToInt()) {
                 p.placeWithLayer(0, 0) {
@@ -184,7 +207,19 @@ fun SeatMap(
                 }
             }
         }
+    }
+    val legendLine: @Composable () -> Unit = {
         if (legend) SeatLegend(palette, marked.size, onClear, cleared, onUndo, accessible = remember(layout) { layout.rows.any { r -> r.seats.any { it.accessible } } })
+    }
+    Column(modifier.fillMaxWidth()) {
+        if (wide) {
+            WideMapCard(view, geo, zoomable, onRowTap, viewport)
+            legendLine()
+        } else {
+            if (zoomControls && zoomable) ZoomBar(view)
+            viewport()
+            legendLine()
+        }
     }
 }
 
@@ -269,7 +304,7 @@ private fun SeatRowView(
         },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        letter()
+        if (!dims.pinned) letter()
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
             row.seats.forEach { seat ->
                 if (seat.isGap) { Spacer(Modifier.size(dims.cellW, dims.cellH)); return@forEach }
@@ -285,7 +320,7 @@ private fun SeatRowView(
                 Box(Modifier.size(dims.cellW, dims.cellH).then(sem).seatDrawing(seat, state, palette, colourBlind, seatGlow(state, glow), if (seat.id in rippleFrom) ripple else null))
             }
         }
-        letter()
+        if (!dims.pinned) letter()
     }
 }
 

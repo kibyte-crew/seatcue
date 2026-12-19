@@ -18,6 +18,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -473,5 +474,12 @@ class SeatMapTest {
         rule.onNodeWithContentDescription("B1 wanted").assertExists()
         rule.onNodeWithContentDescription("B3 booked and wanted").assertExists()
         rule.onAllNodesWithContentDescription("B3 booked").assertCountEquals(0)
+    }
+
+    @Test fun theDefaultMapKeepsRowLettersOnBothSidesAndHasNoWideCard() {
+        show()
+        rule.onAllNodesWithContentDescription("row A").assertCountEquals(2)
+        rule.onAllNodesWithTag("seat-map-card").assertCountEquals(0)
+        rule.onAllNodesWithTag("zoom-bar").assertCountEquals(0)
     }
 }

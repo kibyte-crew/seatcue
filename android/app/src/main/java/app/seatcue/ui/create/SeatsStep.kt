@@ -95,11 +95,19 @@ fun SeatsStep(state: CreateState, vm: CreateViewModel) {
     Dimmed(off) {
         if (d.fixedShow != null) when {
             state.layoutLoading -> SkeletonCard(Modifier.padding(horizontal = SidePad).testTag("skeleton"))
-            layout != null -> SeatMap(
+            layout != null -> {
+                val show = d.fixedShow
+                Text(
+                    "${show.venueName} · ${show.startsAt.format(java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.ENGLISH))}",
+                    Modifier.fillMaxWidth().padding(start = MapPad + 4.dp, end = MapPad + 4.dp, bottom = 8.dp).testTag("seat-map-title"),
+                    color = Contrast.ensure(LocalSeatCueTokens.current.muted, LocalSeatCueTokens.current.bg), fontSize = 12.5.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                SeatMap(
                 layout, marked = d.pickedSeatIds, matched = emptySet(), onSeatTap = if (off) null else { s -> vm.toggleSeat(s.id) }, onRowTap = if (off) null else vm::toggleRow,
                 onPaint = if (off) null else vm::paint, zoomable = !off, modifier = Modifier.padding(horizontal = MapPad).testTag("seat-map"), reveal = false,
                 onClear = if (off) null else vm::clearMarks, cleared = state.cleared?.marks?.size, onUndo = vm::undoClear, readableLabels = true, zoomControls = true,
-            )
+                )
+            }
             state.layoutSoldOut -> Notice("BookMyShow marked this show as sold out, so the seat layout is unavailable right now.", Modifier.padding(horizontal = SidePad))
             state.layoutFailed -> Notice("Couldn't load the seat map. The controls below still work.", Modifier.padding(horizontal = SidePad))
         }
