@@ -39,6 +39,15 @@ class SeatMapWideTest {
         assertEquals("denser when zoomed in", true, visibleLabelIndices(List(14) { it * 12f }, gap).size > visibleLabelIndices(List(14) { it * 7.7f }, gap).size)
     }
 
+    @Test fun aRowLetterTapGoesToTheNearestLetterWithin48dp() {
+        val ys = listOf(0f, 11f, 22f, 200f)
+        assertEquals(0, nearestLabel(ys, -5f, 48f))
+        assertEquals("between two: the nearer", 1, nearestLabel(ys, 15f, 48f))
+        assertEquals("24 dp from the only letter nearby", 3, nearestLabel(ys, 224f, 48f))
+        assertNull("further than half the target from every letter", nearestLabel(ys, 100f, 48f))
+        assertNull(nearestLabel(emptyList(), 0f, 48f))
+    }
+
     @Test fun thePillSizeFollowsTheVisibleFractionAndItsPlaceFollowsThePan() {
         assertNull("whole hall visible: no pill", scrollPill(300f, 330f, 330f, 0f, 20f))
         val start = scrollPill(300f, 300f, 600f, 0f, 20f)!!

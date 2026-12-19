@@ -188,6 +188,8 @@ internal class MapView {
 internal object WideMap {
     const val ReadablePitchDp = 12f
     const val LabelHeightDp = 11f
+    /** The height of a row letter's tap area, shared with its neighbours (the nearest letter wins). */
+    const val LabelTouchDp = 48f
 }
 
 /** The scale the map opens at: fitted when that already gives a row pitch of at least [minPitch], else the zoom that gives exactly [minPitch] (all in the same unit). */
@@ -222,3 +224,7 @@ internal fun edgeScrollSpeed(x: Float, viewW: Float, edge: Float, maxSpeed: Floa
     x > viewW - edge -> maxSpeed * ((x - (viewW - edge)) / edge).coerceIn(0f, 1f)
     else -> 0f
 }
+
+/** The letter a tap at [y] belongs to: the one whose centre ([ys], top to bottom) is nearest, if within half of [touch] of it; null otherwise. */
+internal fun nearestLabel(ys: List<Float>, y: Float, touch: Float): Int? =
+    ys.indices.minByOrNull { kotlin.math.abs(ys[it] - y) }?.takeIf { kotlin.math.abs(ys[it] - y) <= touch / 2f }

@@ -65,6 +65,12 @@ object AppIcons {
             else -> false
         }
 
+    /** The alias that is enabled now (the icon the launcher shows), or null when none reports enabled. */
+    fun enabledAlias(context: Context): String? {
+        val pm = context.packageManager
+        return ALIASES.firstOrNull { isEnabled(pm, context, it) }
+    }
+
     /**
      * Makes the launcher match [a], whatever state it is in now: reads which aliases are actually enabled and only if that differs
      * from the wanted one does it enable it and disable the rest. Safe to call any number of times (e.g. after every save, and

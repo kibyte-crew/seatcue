@@ -28,6 +28,8 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertTextContains
@@ -1659,6 +1661,18 @@ class CreateScreenTest {
         assertEquals("Zoom 100%", zoom())
         tap("zoom-out")
         assertEquals("never below the fitted map", "Zoom 100%", zoom())
+    }
+
+    @Test fun wideMapControlsHave48dpTargetsThatDoNotOverlapAndThePillCanBePannedByAccessibilityActions() {
+        seatsScreen(fixedShow = true)
+        val tags = listOf("zoom-fit", "zoom-in", "zoom-out")
+        tags.forEach { compose.onNodeWithTag(it).performScrollTo().assertTouchHeightIsEqualTo(48.dp).assertTouchWidthIsEqualTo(48.dp) }
+        val bounds = tags.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+        bounds.zipWithNext().forEach { (a, b) -> assertTrue("hit areas overlap: ${a.bottom} vs ${b.top}", a.bottom <= b.top + 0.5f) }
+        val pill = compose.onNodeWithTag("scroll-pill").performScrollTo()
+        pill.assertContentDescriptionEquals("Pan the seat map")
+        val labels = pill.fetchSemanticsNode().config[SemanticsActions.CustomActions].map { it.label }
+        assertEquals(listOf("Pan left", "Pan right"), labels)
     }
 
     @Test fun aWideHallOpensZoomedInWithAPillAndFitDropsTheWholeHall() {

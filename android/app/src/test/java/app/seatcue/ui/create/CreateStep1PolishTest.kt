@@ -17,6 +17,8 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.unit.dp
 import app.seatcue.core.bms.Movie
 import app.seatcue.data.Appearance
@@ -82,6 +84,13 @@ class CreateStep1PolishTest {
         setScreen(FakeBackend())
         compose.onNodeWithTag("poster-ET00100").performClick(); compose.waitForIdle()
         compose.onAllNodesWithTag("selected-card").assertCountEquals(0)
+    }
+
+    @Test fun theSelectedCardClearButtonHasA48dpTarget() {
+        setScreen(FakeBackend().apply { found = listOf(searched) })
+        search("moon")
+        compose.onAllNodesWithTag("movie-row")[0].performClick(); compose.waitForIdle()
+        compose.onNodeWithTag("selected-clear").assertTouchHeightIsEqualTo(48.dp).assertTouchWidthIsEqualTo(48.dp)
     }
 
     @Test fun clearingTheSelectedCardDropsTheMovie() {

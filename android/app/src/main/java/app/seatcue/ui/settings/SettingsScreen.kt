@@ -32,6 +32,7 @@ import android.widget.Toast
 import android.os.Build
 import android.content.ClipboardManager
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -133,7 +134,12 @@ fun AboutScreen(
     val context = LocalContext.current
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
     val appIcon = remember {
-        runCatching { context.packageManager.getApplicationIcon(context.applicationInfo).toBitmap(144, 144).asImageBitmap() }.getOrNull()
+        runCatching {
+            val pm = context.packageManager
+            // The icon the user chose is the enabled launcher alias; the application icon is the manifest's default (Teal).
+            val chosen = runCatching { AppIcons.enabledAlias(context)?.let { pm.getActivityIcon(ComponentName(context, it)) } }.getOrNull()
+            (chosen ?: pm.getApplicationIcon(context.applicationInfo)).toBitmap(144, 144).asImageBitmap()
+        }.getOrNull()
     }
     val licenceText = remember { reflowLicence(context.resources.openRawResource(R.raw.lucide_extended_licence).bufferedReader().use { it.readText().trim() }) }
     SettingsScaffold("About & licences", onBack) {

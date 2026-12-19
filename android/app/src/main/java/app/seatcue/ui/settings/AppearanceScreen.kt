@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -148,7 +149,7 @@ fun AppearanceContent(appearance: Appearance, onChange: (Appearance) -> Unit, on
             row {
                 ChoiceRow("Titles", null, listOf(TitleFont.SANS to "Sans", TitleFont.SERIF to "Serif"), appearance.titleFont,
                     { onChange(appearance.copy(titleFont = it)) }, "titles",
-                    fontFor = { if (it == TitleFont.SERIF) Fonts.InstrumentSerif else Fonts.Manrope })
+                    fontFor = { if (it == TitleFont.SERIF) Fonts.InstrumentSerif else FontFamily.SansSerif })
             }
             row {
                 ChoiceRow("Corners", null, listOf(Corners.ROUND to "Round", Corners.SOFT to "Soft", Corners.SQUARE to "Square"), appearance.corners,

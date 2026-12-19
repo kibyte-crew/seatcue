@@ -364,7 +364,7 @@ private fun SelectedMovieCard(m: Movie, state: CreateState, onClear: () -> Unit)
             Icon(SymbolIcons.Check, contentDescription = null, tint = Color(0xFF0A0F0E), modifier = Modifier.size(16.dp))
         }
         Box(
-            Modifier.size(40.dp).clip(CircleShape).testTag("selected-clear").clickable(role = Role.Button, onClick = onClear).semantics { contentDescription = "Clear selected movie" },
+            Modifier.size(48.dp).clip(CircleShape).testTag("selected-clear").clickable(role = Role.Button, onClick = onClear).semantics { contentDescription = "Clear selected movie" },
             contentAlignment = Alignment.Center,
         ) { Icon(SymbolIcons.Close, contentDescription = null, tint = muted, modifier = Modifier.size(20.dp)) }
     }
