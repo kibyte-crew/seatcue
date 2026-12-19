@@ -2,6 +2,7 @@ package app.seatcue
 
 import android.content.Intent
 import android.os.Build
+import androidx.core.view.drawToBitmap
 import android.os.Bundle
 import android.window.SplashScreenView
 import androidx.compose.runtime.mutableStateOf
@@ -56,10 +57,15 @@ class MainActivity : ComponentActivity() {
                 // A fresh launcher-icon drawable: the splash view's own icon bitmap is recycled when the view is removed, and drawing it then crashed.
                 val icon = view.iconView ?: run { view.remove(); return@handleSplashExit }
                 val centre = if (icon.width > 0) Offset(icon.x + icon.width / 2f, icon.y + icon.height / 2f) else null
-                opening = SplashHandoff(runCatching { packageManager.getApplicationIcon(applicationInfo) }.getOrNull(), icon.width.toFloat().coerceAtLeast(1f), centre) { view.remove() }
+                opening = SplashHandoff(splashIconCopy(icon), icon.width.toFloat().coerceAtLeast(1f), centre) { view.remove() }
             })
         }
     }
+
+    /** The splash icon the system actually drew (the launcher alias in use, not always the default one), copied into our own bitmap so removing the splash view can't recycle it. */
+    private fun splashIconCopy(icon: android.view.View): android.graphics.drawable.Drawable? =
+        runCatching { android.graphics.drawable.BitmapDrawable(resources, icon.drawToBitmap()) }.getOrNull()
+            ?: runCatching { packageManager.getApplicationIcon(applicationInfo) }.getOrNull()
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
