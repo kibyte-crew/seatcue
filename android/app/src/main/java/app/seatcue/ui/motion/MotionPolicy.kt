@@ -42,7 +42,7 @@ internal fun motionAllowed(motion: Motion, animatorScale: Float) = when (motion)
  * The one switch that parks all motion (mock-parity design 6): while true, [LocalMotion] and [LocalMotionRunning] are always false
  * and the aurora is never composed (a static glow is drawn instead). The code and the stored Appearance prefs stay intact.
  */
-const val MOTION_PARKED = true
+const val MOTION_PARKED = false
 
 /** [MOTION_PARKED] at runtime; only motion tests flip it, to exercise the parked code. */
 internal var motionParked = MOTION_PARKED

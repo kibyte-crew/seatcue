@@ -46,12 +46,11 @@ class AppearanceScreenTest {
         rule.setContent { SeatCueTheme(appearance) { AppearanceContent(appearance, onChange = { appearance = it }, onBack = {}) } }
     }
 
-    @Test fun motionControlsHidden() {
+    @Test fun motionControlsShown() {
         show(Appearance())
-        rule.onNodeWithTag("animations").assertDoesNotExist()
-        rule.onNodeWithTag("moving-background").assertDoesNotExist()
-        rule.onNodeWithText("Animations").assertDoesNotExist()
-        rule.onNodeWithText("Moving background").assertDoesNotExist()
+        rule.onNodeWithTag("moving-background").performScrollTo().assertExists()
+        rule.onNodeWithText("Animations").performScrollTo().assertExists()
+        rule.onNodeWithText("Moving background").performScrollTo().assertExists()
     }
 
     @Test fun appearancePreviewCompact() {

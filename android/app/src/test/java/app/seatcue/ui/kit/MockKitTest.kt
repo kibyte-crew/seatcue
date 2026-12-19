@@ -174,22 +174,28 @@ class MockKitTest {
     }
 
     @Test fun motionParkedDisablesMotion() {
-        var motion = true; var running = true
-        rule.setContent {
-            SeatCueTheme(Appearance(animations = Motion.FULL)) { motion = LocalMotion.current; running = LocalMotionRunning.current }
-        }
-        assertFalse(motion); assertFalse(running)
+        app.seatcue.ui.motion.motionParked = true
+        try {
+            var motion = true; var running = true
+            rule.setContent {
+                SeatCueTheme(Appearance(animations = Motion.FULL)) { motion = LocalMotion.current; running = LocalMotionRunning.current }
+            }
+            assertFalse(motion); assertFalse(running)
+        } finally { app.seatcue.ui.motion.motionParked = app.seatcue.ui.motion.MOTION_PARKED }
     }
 
     @Test fun parkedMotionNeverComposesTheAurora() {
-        rule.setContent {
-            SeatCueTheme(Appearance(animations = Motion.FULL)) {
-                app.seatcue.ui.motion.AuroraBackground(emptyList(), emptyList(), app.seatcue.data.Ambience.VIVID, true)
+        app.seatcue.ui.motion.motionParked = true
+        try {
+            rule.setContent {
+                SeatCueTheme(Appearance(animations = Motion.FULL)) {
+                    app.seatcue.ui.motion.AuroraBackground(emptyList(), emptyList(), app.seatcue.data.Ambience.VIVID, true)
+                }
             }
-        }
-        rule.onAllNodesWithTag(MOCK_GLOW_TAG).assertCountEquals(1)
-        rule.onAllNodesWithTag(app.seatcue.ui.motion.AuroraTags.SHADER).assertCountEquals(0)
-        rule.onAllNodesWithTag(app.seatcue.ui.motion.AuroraTags.FALLBACK).assertCountEquals(0)
+            rule.onAllNodesWithTag(MOCK_GLOW_TAG).assertCountEquals(1)
+            rule.onAllNodesWithTag(app.seatcue.ui.motion.AuroraTags.SHADER).assertCountEquals(0)
+            rule.onAllNodesWithTag(app.seatcue.ui.motion.AuroraTags.FALLBACK).assertCountEquals(0)
+        } finally { app.seatcue.ui.motion.motionParked = app.seatcue.ui.motion.MOTION_PARKED }
     }
 
     @Test fun monoSelectedChipShowsTick() {
