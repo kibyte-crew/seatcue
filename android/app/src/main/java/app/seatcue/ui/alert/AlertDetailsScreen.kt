@@ -181,7 +181,8 @@ private fun Body(a: AlertView, kind: DetailsKind, state: AlertDetailsState, now:
         DetailsKind.STOPPED -> {}
         DetailsKind.PAUSED -> PausedBanner(onResume)
         DetailsKind.ENDED -> StatusCard {
-            StatusRow(SymbolIcons.HourglassEmpty, endedLine(a), null, "state-line")
+            StatusRow(SymbolIcons.EventBusy, endedLine(a), null, "state-line")
+            StatusRow(SymbolIcons.FactCheck, "Checked", everListedLine(a), "row-Checked")
             ws?.lastCheckedAt?.let { StatusRow(SymbolIcons.Schedule, "Last check", endedDate(it), "row-Last check") }
         }
     }

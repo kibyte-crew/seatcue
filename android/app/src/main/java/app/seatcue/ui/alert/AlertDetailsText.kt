@@ -96,11 +96,20 @@ fun checkingText(a: AlertView, names: Map<String, String>, now: Long): String {
     return listOf(theatres, dates).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
+/** How many different shows the alert ever saw listed or watched (the same set [endedLine] counts). */
+fun everListedCount(a: AlertView): Int {
+    val s = a.state
+    return (s?.watchedShows?.map { "${it.show.venueCode}:${it.show.sessionId}" }.orEmpty().toSet() + s?.listedSessionIds.orEmpty() + s?.alarmedShowKeys.orEmpty()).size
+}
+
+/** The ended Status card's "Checked" detail: "N shows were ever listed". */
+fun everListedLine(a: AlertView): String = everListedCount(a).let { "$it ${if (it == 1) "show was" else "shows were"} ever listed" }
+
 /** Ended alerts' line: "Watched N shows" (and whether seats ever opened) once it watched any, else that the show's dates passed. */
 fun endedLine(a: AlertView): String {
     val s = a.state
-    val keys = s?.watchedShows?.map { "${it.show.venueCode}:${it.show.sessionId}" }.orEmpty().toSet() + s?.listedSessionIds.orEmpty() + s?.alarmedShowKeys.orEmpty()
-    if (keys.isEmpty()) return if (a.spec.fixedShow != null) "Ended · the show's date passed" else "Ended · the dates passed"
+    val count = everListedCount(a)
+    if (count == 0) return if (a.spec.fixedShow != null) "Ended · the show's date passed" else "Ended · the dates passed"
     val opened = s?.alarmedShowKeys?.isNotEmpty() == true
-    return "Watched ${keys.size} ${if (keys.size == 1) "show" else "shows"} · " + if (opened) "seats opened" else "no seats opened"
+    return "Watched $count ${if (count == 1) "show" else "shows"} · " + if (opened) "seats opened" else "no seats opened"
 }

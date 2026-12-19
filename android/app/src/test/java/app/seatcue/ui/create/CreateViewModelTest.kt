@@ -106,7 +106,9 @@ internal class FakeBackend : CreateBackend {
     var layout = SeatLayout(emptyMap(), emptyList())
     var failLayout = false
     var soldOutLayout = false
-    override suspend fun seatLayout(venueCode: String, sessionId: String): SeatLayout { if (soldOutLayout) throw SoldOutBmsException("sold out"); if (failLayout) throw TransientBmsException("down"); return layout }
+    /** When set, seatLayout() waits for it (a Review look at a fixed show's seats stays in flight). */
+    var layoutGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    override suspend fun seatLayout(venueCode: String, sessionId: String): SeatLayout { layoutGate?.await(); if (soldOutLayout) throw SoldOutBmsException("sold out"); if (failLayout) throw TransientBmsException("down"); return layout }
     /** When set, create() waits for it, so the screen stays in Saving. */
     var createGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     override suspend fun create(spec: AlertSpec): Long { createGate?.await(); created += spec; return created.size.toLong() }
@@ -1039,6 +1041,50 @@ class CreateViewModelTest {
         assertTrue(vm.next())
         assertEquals(Step.REVIEW, vm.state.value.step)
         return vm
+    }
+
+    // ---- goToStep: Review's edit chips ----
+
+    @Test fun goToStepJumpsBackFromReviewToEachEarlierStepAndKeepsTheDraft() = runTest(UnconfinedTestDispatcher()) {
+        for (target in listOf(Step.MOVIE, Step.THEATRES, Step.SHOW, Step.SEATS)) {
+            val vm = atReview(FakeBackend().apply { layout = rowG(setOf("G10", "G11", "G12")) }, "G10", "G11")
+            assertNotNull(vm.state.value.reviewOpen)
+            val draft = vm.state.value.draft
+            vm.goToStep(target)
+            val s = vm.state.value
+            assertEquals(target, s.step)
+            assertEquals(ReviewCheck.Idle, s.review); assertNull(s.reviewOpen); assertNull(s.cleared)
+            assertEquals(draft, s.draft)
+        }
+    }
+
+    @Test fun goToStepForwardOrToTheSameStepDoesNothing() = runTest(UnconfinedTestDispatcher()) {
+        val vm = atReview(FakeBackend().apply { layout = rowG(setOf("G10", "G11")) }, "G10")
+        val atReview = vm.state.value
+        vm.goToStep(Step.REVIEW)
+        assertEquals(atReview, vm.state.value)
+        vm.goToStep(Step.SEATS)
+        val atSeats = vm.state.value
+        vm.goToStep(Step.SEATS); vm.goToStep(Step.REVIEW)
+        assertEquals(atSeats, vm.state.value)
+    }
+
+    @Test fun goToStepCancelsTheReviewCheckInFlight() = runTest(UnconfinedTestDispatcher()) {
+        val b = FakeBackend().apply { layout = rowG(setOf("G10", "G11")) }
+        val vm = vm(b)
+        vm.selectMovie(MOVIE); vm.toggleTheatre("A"); vm.toggleDate(SAT)
+        vm.chooseShow(show("A", "20251213", "S1"))
+        vm.next(); vm.next(); vm.next()
+        vm.toggleSeat("G10")
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>().also { b.layoutGate = it }
+        assertTrue(vm.next())
+        assertEquals(Step.REVIEW, vm.state.value.step)
+        assertEquals(ReviewCheck.Live(1), vm.state.value.review)   // the look at the seats is still waiting on the gate
+        vm.goToStep(Step.SEATS)
+        gate.complete(Unit)
+        assertEquals(Step.SEATS, vm.state.value.step)
+        assertEquals(ReviewCheck.Idle, vm.state.value.review)
+        assertNull("the cancelled look never lands", vm.state.value.reviewOpen)
     }
 
     @Test fun reviewShowsOpenRightNow() = runTest(UnconfinedTestDispatcher()) {

@@ -32,15 +32,15 @@ import app.seatcue.ui.kit.icons.SymbolIcons
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 
-/** Outlined pill with a leading [icon] (18 dp, 8 dp gap) in the text colour. [compact] = 36 dp tall, for inline rows; otherwise 48 dp. */
+/** Outlined pill with a leading [icon] (18 dp, 8 dp gap) in the text colour. [compact] = 36 dp tall, for inline rows; otherwise 48 dp. A disabled button ignores clicks and reports itself disabled; the caller dims it. */
 @Composable
-fun OutlinedKitButton(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
+fun OutlinedKitButton(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, enabled: Boolean = true) {
     val t = LocalSeatCueTokens.current
     val ink = Contrast.ensure(t.text, t.bg)
     Row(
         modifier.heightIn(min = if (compact) 36.dp else 48.dp).clip(CircleShape)
             .border(BorderStroke(1.5.dp, t.accent.copy(alpha = 0.3f)), CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = if (compact) 14.dp else 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

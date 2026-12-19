@@ -51,6 +51,7 @@ import app.seatcue.core.model.RowRange
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import app.seatcue.core.bms.Movie
@@ -1536,6 +1537,22 @@ class CreateScreenTest {
         compose.onNodeWithTag("seat-map").assertExists()
     }
 
+    @Test fun tappingTheDimmedMapChangesNothingAndTheSwitchStaysOperable() {
+        val vm = seatsScreen(fixedShow = true)
+        tap("no-seat-watch")
+        assertEquals(false, vm.state.value.draft.watchSeats)
+        val before = vm.state.value.draft.pickedSeatIds
+        val dimmed = compose.onNodeWithTag("seats-dimmed")
+        for (frac in listOf(0.2f, 0.5f, 0.8f)) {
+            dimmed.performTouchInput { click(androidx.compose.ui.geometry.Offset(width * frac, height * 0.1f)) }
+            compose.waitForIdle()
+        }
+        assertEquals("a tap on the dimmed map selects nothing", before, vm.state.value.draft.pickedSeatIds)
+        compose.onNodeWithTag("no-seat-watch").assertIsEnabled()
+        tap("no-seat-watch")
+        assertEquals(true, vm.state.value.draft.watchSeats)
+    }
+
     @Test fun notifyOnlyIsItsOwnCardAboveTheMap() {
         seatsScreen(fixedShow = true)
         val card = compose.onNodeWithTag("notify-card").getUnclippedBoundsInRoot()
@@ -1650,9 +1667,10 @@ class CreateScreenTest {
         setScreen(b)
         click("poster-ET00100")
         compose.onNodeWithText("Couldn't load languages").performScrollTo().assertExists()
+        compose.onAllNodesWithTag("inline-error-row").assertCountEquals(1)
         b.failEditions = false
         compose.onNodeWithText("Retry").performScrollTo().performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle()   // the pinned Next may cover it
-        compose.onAllNodesWithTag("languages-failed").assertCountEquals(0)
+        compose.onAllNodesWithTag("inline-error-row").assertCountEquals(0)
         compose.onNodeWithText("Telugu").performScrollTo().assertExists()
     }
 

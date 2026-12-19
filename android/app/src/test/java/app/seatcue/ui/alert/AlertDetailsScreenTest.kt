@@ -217,6 +217,7 @@ class AlertDetailsScreenTest {
         show(alert(endedAt = NOW - 1, watched = emptyList()))
         assertTrue(!has("pause")); assertEquals("Watch again", text("watch-again-label"))
         assertEquals("Ended · the dates passed", text("state-line"))
+        assertEquals("Checked", text("row-Checked")); assertEquals("0 shows were ever listed", text("row-Checked-detail"))
         compose.onNodeWithTag("watch-again").performClick(); assertEquals(listOf("again 7"), events)
     }
 
@@ -229,6 +230,7 @@ class AlertDetailsScreenTest {
 
     @Test fun endedLineCountsTheWatchedShows() {
         show(alert(endedAt = NOW - 1, watched = three)); assertEquals("Watched 3 shows · no seats opened", text("state-line"))
+        assertEquals("3 shows were ever listed", text("row-Checked-detail"))
     }
 
     @Test fun ticketsReadAsOneDescription() {

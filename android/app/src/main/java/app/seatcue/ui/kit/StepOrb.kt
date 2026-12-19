@@ -79,8 +79,8 @@ internal fun orbEnabledFill(t: SeatCueTokens): OrbFill {
 }
 
 /**
- * The Create step button (owner pick C): a 56 dp round arrow with the theme's primary fill and a static glow, ringed by step [progress]
- * (0..1). The ring fill animates over the slide's duration with the step slide, or snaps when slide motion is off. Disabled = a dark disc, no glow.
+ * The Create step button (owner pick C): a 56 dp round arrow with the theme's primary fill and a soft halo that breathes (1.25 s each way, reaching 18 dp past the disc; a static 0.5 alpha when motion is off), ringed by step [progress]
+ * (0..1). The ring fill animates over the slide's duration with the step slide, or snaps when slide motion is off. Disabled = a dark disc, no halo.
  * [busy] swaps the icon for a spinner. [label] is the accessible name; the caller adds the test tag through [modifier].
  */
 @Composable

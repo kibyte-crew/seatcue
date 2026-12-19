@@ -541,7 +541,7 @@ A live preview card at the top (the mock's size, not full-screen; its "Watching"
 | Seat alarm screen | Style (Theme / High contrast) |
 | App icon | Icon variants (match theme, Borealis, Frost, Material You, mono) and "Match theme automatically" (off by default: a fresh install keeps the Borealis icon; installs that saved it on keep it) |
 
-Controls that do not apply are greyed with the reason in place of the helper text ("Frost theme only", "Dark mode only").
+Controls that do not apply are greyed with the reason in place of the helper text ("Frost only", "Dark mode only").
 
 ### 6.5 Motion
 

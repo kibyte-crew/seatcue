@@ -1,6 +1,8 @@
 package app.seatcue.ui.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -56,6 +58,17 @@ class NtfyScreenTest {
         rule.waitForIdle()
         assertEquals(listOf(NtfyConfig("https://ntfy.sh", "seatcue-7f3a")), tests)
         rule.onNodeWithText("Sent. Check your ntfy app.").assertExists()
+    }
+
+    @Test fun sendATestIsDisabledWithoutATopicAndEnabledOnceOneIsTyped() {
+        show(null)
+        rule.onNodeWithTag("ntfy-enabled").performClick()
+        rule.onNodeWithTag("ntfy-test").assertIsNotEnabled()
+        rule.onNodeWithTag("ntfy-test").performClick(); rule.waitForIdle()
+        assertEquals(emptyList<NtfyConfig>(), tests)
+        rule.onNodeWithTag("ntfy-topic").performTextInput("my-topic")
+        rule.waitForIdle()
+        rule.onNodeWithTag("ntfy-test").assertIsEnabled()
     }
 
     @Test fun togglingOnAndTypingATopicStillSaves() {

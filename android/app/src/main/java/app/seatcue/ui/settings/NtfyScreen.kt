@@ -129,7 +129,7 @@ fun NtfyContent(saved: NtfyConfig?, onSave: (NtfyConfig?) -> Unit, onBack: () ->
                     OutlinedKitButton(
                         if (testing) "Sending…" else "Send a test", SymbolIcons.Send,
                         { val c = config; if (c != null && !testing) { testing = true; scope.launch { testResult = onTest(c); testing = false } } },
-                        Modifier.fillMaxWidth().alpha(if (canSend) 1f else 0.45f).testTag("ntfy-test"),
+                        Modifier.fillMaxWidth().alpha(if (canSend) 1f else 0.45f).testTag("ntfy-test"), enabled = canSend,
                     )
                     Text(testResult ?: "A test alert is posted to the topic so you can check that ntfy shows it.", color = t.muted, fontSize = 12.sp, modifier = Modifier.testTag("ntfy-result"))
                 }
