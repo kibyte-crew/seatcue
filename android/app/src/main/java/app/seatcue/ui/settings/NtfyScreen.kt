@@ -111,9 +111,9 @@ fun NtfyContent(saved: NtfyConfig?, onSave: (NtfyConfig?) -> Unit, onBack: () ->
                 row { Step(1, "Install ntfy", "Free on Google Play and F-Droid") }
                 row { Step(2, "Subscribe to your topic", "Enter the topic name you set here") }
             }
-            val uri = LocalUriHandler.current
+            val uri = LocalUriHandler.current   // runCatching below: no browser installed must not crash the tap
             Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp).testTag("ntfy-link").clickable(role = Role.Button) { uri.openUri(DEFAULT_SERVER) }.padding(vertical = 12.dp),
+                Modifier.fillMaxWidth().padding(top = 8.dp).testTag("ntfy-link").clickable(role = Role.Button) { runCatching { uri.openUri(DEFAULT_SERVER) } }.padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("What is ntfy?", color = t.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
