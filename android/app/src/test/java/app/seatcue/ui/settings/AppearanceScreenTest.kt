@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -67,7 +68,7 @@ class AppearanceScreenTest {
     @Test fun glassIntensityDisabledOutsideFrost() {
         show(Appearance(theme = ThemeId.BOREALIS))
         rule.onNodeWithTag("glass-intensity").assertIsNotEnabled()
-        rule.onNodeWithText("Frost theme only").assertExists()
+        rule.onNodeWithText("Frost only").assertExists()
     }
 
     @Test fun glassIntensityEnabledInFrost() {
@@ -143,5 +144,40 @@ class AppearanceScreenTest {
         show(Appearance())
         for (n in listOf("Teal", "Light", "Dark", "Mono")) rule.onNodeWithTag("icon-$n").performScrollTo().assertExists()
         rule.onNodeWithTag("icon-Teal").assertIsSelected()
+    }
+
+    @Test fun posterAmbienceControlIsStackedUnderItsHelper() {
+        show(Appearance())
+        val helper = rule.onNodeWithText("Background glow from the spotlight poster").performScrollTo().getUnclippedBoundsInRoot()
+        val control = rule.onNodeWithTag("ambience-Off").getUnclippedBoundsInRoot()
+        assertTrue("control top ${control.top} must be at or below helper bottom ${helper.bottom}", control.top >= helper.bottom)
+        // the single-line rows with short controls stay beside their label
+        val mode = rule.onNodeWithText("Mode").performScrollTo().getUnclippedBoundsInRoot()
+        assertTrue(rule.onNodeWithTag("mode-System").getUnclippedBoundsInRoot().left > mode.right)
+    }
+
+    @Test fun seatPreviewIsAFullWidthCardWithTheRealLegend() {
+        show(Appearance())
+        val card = rule.onNodeWithTag("seat-preview").performScrollTo().getUnclippedBoundsInRoot()
+        val root = rule.onRoot().getUnclippedBoundsInRoot()
+        assertEquals("full width minus the shared side margin", (root.right - root.left - GroupSide * 2).value, (card.right - card.left).value, 1.5f)
+        for (l in listOf("free", "booked", "wanted", "accessible")) rule.onNodeWithTag("legend-swatch-$l", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("accessible", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun iconChoicesHaveCaptions() {
+        show(Appearance())
+        for (n in listOf("Teal", "Light", "Dark", "Mono")) rule.onNodeWithTag("icon-caption-$n").performScrollTo().assertExists()
+        rule.onNodeWithText("Teal").assertExists()
+    }
+
+    @Test fun glassSliderOffFrostIsDisabledAndInert() {
+        show(Appearance(theme = ThemeId.BOREALIS))
+        val before = appearance.glassIntensity
+        rule.onNodeWithTag("glass-intensity").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithText("Frost only").assertExists()
+        rule.onNodeWithText("How frosted the cards look").assertDoesNotExist()
+        rule.onNodeWithTag("glass-intensity").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(width * 0.1f, centerY), androidx.compose.ui.geometry.Offset(width * 0.9f, centerY)) }
+        assertEquals(before, appearance.glassIntensity)
     }
 }

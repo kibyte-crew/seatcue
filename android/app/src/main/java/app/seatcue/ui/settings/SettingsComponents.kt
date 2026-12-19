@@ -128,7 +128,7 @@ fun SettingRow(
     }
 }
 
-/** Title with its helper line; a disabled control shows [reason] in place of the helper ("Frost theme only"). */
+/** Title with its helper line; a disabled control shows [reason] in place of the helper ("Frost only"). */
 @Composable
 fun RowLabel(title: String, subtitle: String?, reason: String?, modifier: Modifier = Modifier) {
     val t = LocalSeatCueTokens.current
@@ -167,18 +167,19 @@ fun ToggleRow(
 @Composable
 fun <T> Segmented(
     options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, tag: String, enabled: Boolean = true, fontFor: (T) -> FontFamily? = { null },
+    fill: Boolean = false,
 ) {
     val t = LocalSeatCueTokens.current
     val view = LocalView.current
     val muted = Contrast.ensure(t.muted, t.bg)
     // Frost: the chosen segment is the solid ink fill like every other selected control, not the page colour.
     val ink = t.mono && t.isGlass
-    Row(Modifier.background(Color(0x1F7F7F7F), RoundedCornerShape(14.4.dp)).padding(2.9.dp)) {
+    Row(Modifier.then(if (fill) Modifier.fillMaxWidth() else Modifier).background(Color(0x1F7F7F7F), RoundedCornerShape(14.4.dp)).padding(2.9.dp)) {
         options.forEach { (value, label) ->
             val on = value == selected
             Text(
                 label,
-                Modifier.testTag("$tag-$label").clip(RoundedCornerShape(11.5.dp)).then(if (on) Modifier.background(if (ink) t.primaryStops.first() else t.bg) else Modifier)
+                Modifier.then(if (fill) Modifier.weight(1f) else Modifier).testTag("$tag-$label").clip(RoundedCornerShape(11.5.dp)).then(if (on) Modifier.background(if (ink) t.primaryStops.first() else t.bg) else Modifier)
                     .selectable(on, enabled, Role.RadioButton) { Haptics.tick(view); onSelect(value) }
                     .padding(horizontal = 11.5.dp, vertical = 7.2.dp),
                 color = if (on) (if (ink) t.onPrimary else t.text) else muted, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
@@ -188,13 +189,23 @@ fun <T> Segmented(
     }
 }
 
-/** Row = title + helper on the left, a [Segmented] on the right. */
+/**
+ * Row = title on the left, a [Segmented] on the right. A row with helper text (or a [reason]) is stacked instead: title + helper, then the
+ * control full width on its own line below, so a wrapping helper never squeezes the control.
+ */
 @Composable
 fun <T> ChoiceRow(
     title: String, subtitle: String?, options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, tag: String, reason: String? = null,
     fontFor: (T) -> FontFamily? = { null },
 ) {
-    SettingRow(title, subtitle, reason = reason) { Segmented(options, selected, onSelect, tag, reason == null, fontFor) }
+    if (subtitle == null && reason == null) {
+        SettingRow(title, null) { Segmented(options, selected, onSelect, tag, true, fontFor) }
+        return
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 15.8.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.fillMaxWidth().alpha(if (reason == null) 1f else 0.4f)) { RowLabel(title, subtitle, reason) }
+        Box(Modifier.alpha(if (reason == null) 1f else 0.4f)) { Segmented(options, selected, onSelect, tag, reason == null, fontFor, fill = true) }
+    }
 }
 
 /** The theme's primary action: its gradient, its on-primary text. Dimmed and inert when [enabled] is false. */

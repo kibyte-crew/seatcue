@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
@@ -81,6 +80,7 @@ import app.seatcue.ui.motion.MOTION_PARKED
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.Palettes
 import app.seatcue.ui.theme.wallpaperScheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /** Stateful wrapper: reads and writes [app.seatcue.data.Prefs.appearance], and keeps the launcher icon in step with the theme. */
@@ -165,8 +165,8 @@ fun AppearanceContent(appearance: Appearance, onChange: (Appearance) -> Unit, on
                 ToggleRow("Colour-blind safe", "Adds shapes and patterns to every seat state", appearance.colourBlindSafe,
                     { onChange(appearance.copy(colourBlindSafe = it)) }, "colour-blind")
             }
-            row { SeatPreview(appearance) }
         }
+        SeatPreview(appearance)
         SectionLabel("Seat alarm screen")
         GroupCard {
             row {
@@ -261,23 +261,32 @@ private fun ThemeTiles(a: Appearance, onChange: (Appearance) -> Unit) {
     }
 }
 
+/** Title and value on one line, the helper under them, then the slider full width. Off Frost the value and slider are dimmed and inert and the helper reads "Frost only". */
 @Composable
 private fun GlassIntensity(a: Appearance, onChange: (Appearance) -> Unit) {
+    val t = LocalSeatCueTokens.current
+    val muted = Contrast.ensure(t.muted, t.bg)
     val reason = glassDisabledReason(a)
     var value by remember(a.glassIntensity) { mutableFloatStateOf(a.glassIntensity) }
-    SettingRow("Glass intensity", "How frosted the cards look", reason = reason) {
-        Slider(value, { value = it }, Modifier.width(138.dp).testTag("glass-intensity"), enabled = reason == null,
+    Column(Modifier.fillMaxWidth().padding(horizontal = 15.8.dp, vertical = 13.dp)) {
+        Row(Modifier.fillMaxWidth().alpha(if (reason == null) 1f else 0.4f), verticalAlignment = Alignment.Bottom) {
+            Text("Glass intensity", Modifier.weight(1f), color = t.text, fontSize = 15.1.sp)
+            Text("${(value * 100).roundToInt()} %", Modifier.testTag("glass-intensity-value"), color = muted, fontSize = 12.2.sp)
+        }
+        Text(reason ?: "How frosted the cards look", Modifier.padding(top = 1.dp), color = muted, fontSize = 12.2.sp)
+        Slider(value, { value = it }, Modifier.fillMaxWidth().alpha(if (reason == null) 1f else 0.4f).testTag("glass-intensity"), enabled = reason == null,
             onValueChangeFinished = { onChange(a.copy(glassIntensity = value)) }, colors = SliderDefaults.colors())
     }
 }
 
 /**
- * The colours around palette [index]'s round swatch: the palette's own colours (Frost: its three backdrop pastels). Material You's first
+ * The colours around palette [index]'s round swatch: the palette's own colours (Frost: the four mesh colours of its backdrop, drawn opaque,
+ * as the mock's conic swatches show them, not faded into the page like the backdrop). Material You's first
  * palette is the [wallpaper]'s colours, when there are any.
  */
 internal fun paletteSwatchStops(theme: ThemeId, dark: Boolean, index: Int, wallpaper: ColorScheme?): List<Color> {
     val tokens = Palettes.tokens(theme, dark, index, null, wallpaper)
-    return if (theme == ThemeId.FROST) tokens.glow.take(3).map { it.color.compositeOver(tokens.bg) } else tokens.primaryStops
+    return if (theme == ThemeId.FROST) tokens.glow.map { it.color.copy(alpha = 1f) } else tokens.primaryStops
 }
 
 /** Five curated palettes of the current theme plus a custom colour: the picked colour is the seed, the app derives the rest. */
@@ -352,18 +361,23 @@ private fun IconPicker(a: Appearance, onChange: (Appearance) -> Unit) {
     val t = LocalSeatCueTokens.current
     val matching = a.appIcon == AppIcon.MATCH_THEME
     val current = AppIcons.aliasFor(a, isSystemInDarkTheme())
+    val muted = Contrast.ensure(t.muted, t.bg)
     GroupCard {
         row {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 15.8.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 15.8.dp, vertical = 13.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ICONS.forEach { tile ->
                     val on = tile.alias == current
                     val shape = RoundedCornerShape(17.3.dp)
-                    Box(
-                        Modifier.size(57.6.dp).testTag("icon-${tile.name}").clip(shape).background(tile.bg)
-                            .border(if (on) 2.9.dp else 1.dp, if (on) t.accent else t.hairline, shape)
-                            .selectable(on, role = Role.RadioButton) { onChange(a.copy(appIcon = tile.icon)) }.semantics { contentDescription = "${tile.name} icon" },
-                        contentAlignment = Alignment.Center,
-                    ) { Image(painterResource(tile.mark), contentDescription = null, Modifier.fillMaxSize()) }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Box(
+                            Modifier.size(57.6.dp).testTag("icon-${tile.name}").clip(shape).background(tile.bg)
+                                .border(if (on) 2.9.dp else 1.dp, if (on) t.accent else t.hairline, shape)
+                                .selectable(on, role = Role.RadioButton) { onChange(a.copy(appIcon = tile.icon)) }.semantics { contentDescription = "${tile.name} icon" },
+                            contentAlignment = Alignment.Center,
+                        ) { Image(painterResource(tile.mark), contentDescription = null, Modifier.fillMaxSize()) }
+                        Text(tile.name, Modifier.testTag("icon-caption-${tile.name}"), color = if (on) t.text else muted, fontSize = 12.sp,
+                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
+                    }
                 }
             }
         }
@@ -388,24 +402,30 @@ private val ICONS = listOf(
     IconTile(AppIcons.MONO, AppIcon.MONO, Color(0xFF101010), R.drawable.ic_fg_mono),
 )
 
+private fun previewSeat(row: String, n: Int, status: Char) = Seat(row, n, n, "c", status)
+
+/** Two rows of ten: free, booked, wanted ("A3"), matched ("A4") and, on the second row, accessible seats, so the legend shows every real state. */
 private val PREVIEW_LAYOUT = SeatLayout(
     mapOf("c" to "Preview"),
-    listOf(SeatRow("A", "A", "c", listOf(Seat("A", 1, 1, "c", '1'), Seat("A", 2, 2, "c", '2'), Seat("A", 3, 3, "c", '1'), Seat("A", 4, 4, "c", '1')))),
+    listOf(
+        SeatRow("A", "A", "c", listOf('1', '2', '1', '1', '1', '1', '2', '2', '1', '1').mapIndexed { i, st -> previewSeat("A", i + 1, st) }),
+        SeatRow("B", "B", "c", listOf('7', '7', '1', '1', '1', '1', '1', '1', '7', '7').mapIndexed { i, st -> previewSeat("B", i + 1, st) }),
+    ),
 )
 
-/** "Preview" + the four seat states (free, booked, wanted, match) drawn by the real seat map + their names; the container's state description names the active options. */
+/**
+ * The seat map as a full-width card: the real seat map (screen arc, free / booked / wanted / matched / accessible seats) with its own legend under it;
+ * the card's state description names the active options.
+ */
 @Composable
 private fun SeatPreview(a: Appearance) {
-    val t = LocalSeatCueTokens.current
-    val muted = Contrast.ensure(t.muted, t.bg)
     val description = (if (a.seatColours == SeatColours.HIGH_CONTRAST) "High contrast" else "Theme colours") +
         if (a.colourBlindSafe) ", colour-blind shapes" else ""
-    Row(
-        Modifier.fillMaxWidth().testTag("seat-preview").semantics { stateDescription = description }.padding(horizontal = 15.8.dp, vertical = 11.5.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text("Preview", color = muted, fontSize = 11.5.sp)
-        Box(Modifier.width(96.dp)) { SeatMap(PREVIEW_LAYOUT, marked = setOf("A3"), matched = setOf("A4"), zoomable = false, reveal = false, rippleFrom = emptySet(), legend = false) }
-        Text("free · booked · wanted · match", Modifier.weight(1f), color = muted, fontSize = 11.5.sp)
+    GroupCard(Modifier.padding(top = 8.dp)) {
+        row {
+            Box(Modifier.fillMaxWidth().testTag("seat-preview").semantics { stateDescription = description }.padding(start = 14.dp, end = 14.dp, top = 14.dp)) {
+                SeatMap(PREVIEW_LAYOUT, marked = setOf("A3"), matched = setOf("A4"), zoomable = false, reveal = false, rippleFrom = emptySet())
+            }
+        }
     }
 }
