@@ -2,6 +2,33 @@
 
 All notable changes to SeatCue are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-12-19
+
+A polish and fix release: a new Frost look, a clearer alarm, and many layout fixes found on a real phone.
+
+### Changed
+
+- Alarm screen: slide to book opens BookMyShow straight away (after unlock on a locked phone); "See seats first" opens the match and "Dismiss" stops the ring. The glow ring no longer overlaps the title, and the slider is a padded pill.
+- Frost theme: a soft aurora mesh backdrop with film grain replaces the flat circles, Glass intensity now visibly frosts every card, and selected chips, main buttons and finished steps are solid ink with a tick instead of faint grey glass.
+- Alert details ticket: real cut-out notches, month and year under the dates, "Any time", labelled Format and Seats lines, the date line kept on one line, and the card sized to its content.
+- Format chips and badges: logos sit on the same line as their words; the Barco tile keeps its size.
+- Home: says when nothing is being watched instead of featuring an ended alert; seat chips wrap inside the card; a themed "Alert deleted · Undo" bar.
+- Seat map: Undo sits next to Clear in the map's legend row.
+- Create: leaving a half-made alert asks before discarding it.
+- Scrolling content fades under pinned headers and floating buttons instead of being cut off.
+- Material You with a grey wallpaper keeps obvious selected states, and its first palette swatch shows the wallpaper's colours.
+- The app icon no longer follows the theme by default (choose it in Appearance; an earlier choice is kept).
+- Borealis draws its film grain when Film grain is on.
+
+### Fixed
+
+- The alarm screen stops keeping the screen on once slide-to-book has stopped the ring and the unlock is cancelled.
+- Large text: alarm links wrap, the discard dialog wraps, and the legend row no longer jumps when Clear changes.
+
+### Upgrading
+
+Install the new APK over 0.1.0; alerts and settings are kept.
+
 ## [0.1.0] - 2026-12-17
 
 First release of the SeatCue Android app (`app.seatcue`, Android 11+).
@@ -31,4 +58,5 @@ First release of the SeatCue Android app (`app.seatcue`, Android 11+).
 - Alerts at AMB, Cinepolis Lulu and other theatres with the zone seat-map format that show Stopped were stopped by a layout the earlier build could not read. Delete them and create them again.
 - Alerts with marked seats at single screens that repeat row letters per class (the same letters again in each class) were saved with seat ids that did not tell the classes apart. Delete them and create them again.
 
+[0.2.0]: https://github.com/kibyte-crew/seatcue/releases/tag/v0.2.0
 [0.1.0]: https://github.com/kibyte-crew/seatcue/releases/tag/v0.1.0
