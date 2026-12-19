@@ -1,7 +1,23 @@
 package app.seatcue.ui.settings
 
 import android.util.Log
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import app.seatcue.ui.kit.OutlinedKitButton
+import app.seatcue.ui.kit.icons.SymbolIcons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
@@ -22,6 +38,7 @@ import app.seatcue.TAG
 import app.seatcue.alert.NtfyForwarder
 import app.seatcue.appGraph
 import app.seatcue.data.NtfyConfig
+import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -56,6 +73,7 @@ private suspend fun sendTest(config: NtfyConfig): String {
 @Composable
 fun NtfyContent(saved: NtfyConfig?, onSave: (NtfyConfig?) -> Unit, onBack: () -> Unit, onTest: suspend (NtfyConfig) -> String) {
     val t = LocalSeatCueTokens.current
+    val ink = Contrast.ensure(t.text, t.bg)
     var enabled by remember { mutableStateOf(saved != null) }
     var server by remember { mutableStateOf(saved?.server ?: DEFAULT_SERVER) }
     var topic by remember { mutableStateOf(saved?.topic.orEmpty()) }
@@ -71,21 +89,66 @@ fun NtfyContent(saved: NtfyConfig?, onSave: (NtfyConfig?) -> Unit, onBack: () ->
     }
 
     SettingsScaffold("ntfy forwarding", onBack) {
-        SettingsCard {
-            ToggleRow("Forward alerts to ntfy", "Alerts are also posted to an ntfy topic, so a friend can get them", enabled, { enabled = it }, "ntfy-enabled")
-            if (enabled) {
+        GroupCard {
+            row { ToggleRow("Forward alerts to ntfy", "Alerts are also posted to an ntfy topic, so a friend can get them", enabled, { enabled = it }, "ntfy-enabled") }
+        }
+        if (!enabled) {
+            GroupCard(Modifier.testTag("ntfy-explainer")) {
+                row {
+                    Row(Modifier.fillMaxWidth().padding(15.8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(34.dp).background(Color(0x1F7F7F7F), CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(SymbolIcons.Notifications, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+                        }
+                        Text(
+                            "ntfy is a free app that shows notifications from a topic. Turn this on and SeatCue also posts each alert there, so a friend who subscribes gets it too.",
+                            color = t.text, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            SectionLabel("How a friend subscribes")
+            GroupCard {
+                row { Step(1, "Install ntfy", "Free on Google Play and F-Droid") }
+                row { Step(2, "Subscribe to your topic", "Enter the topic name you set here") }
+            }
+            val uri = LocalUriHandler.current
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp).testTag("ntfy-link").clickable(role = Role.Button) { uri.openUri(DEFAULT_SERVER) }.padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("What is ntfy?", color = t.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Icon(SymbolIcons.OpenInNew, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp))
+            }
+        } else {
+            SettingsCard {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(server, { server = it }, Modifier.fillMaxWidth().testTag("ntfy-server"), label = { Text("Server") }, singleLine = true)
                     OutlinedTextField(topic, { topic = it }, Modifier.fillMaxWidth().testTag("ntfy-topic"), label = { Text("Topic") }, singleLine = true,
-                        supportingText = { Text("Anyone who knows the topic name can read it: pick something hard to guess") })
-                    PrimaryButton(if (testing) "Sending…" else "Send test", enabled = config != null && !testing, modifier = Modifier.testTag("ntfy-test")) {
-                        val c = config ?: return@PrimaryButton
-                        testing = true
-                        scope.launch { testResult = onTest(c); testing = false }
-                    }
-                    testResult?.let { Text(it, color = t.muted, fontSize = 12.sp, modifier = Modifier.testTag("ntfy-result")) }
+                        supportingText = { Text("Anyone who knows this name can read your alerts. Share it only with friends.") })
+                    val canSend = config != null && !testing
+                    OutlinedKitButton(
+                        if (testing) "Sending…" else "Send a test", SymbolIcons.Send,
+                        { val c = config; if (c != null && !testing) { testing = true; scope.launch { testResult = onTest(c); testing = false } } },
+                        Modifier.fillMaxWidth().alpha(if (canSend) 1f else 0.45f).testTag("ntfy-test"),
+                    )
+                    Text(testResult ?: "A test alert is posted to the topic so you can check that ntfy shows it.", color = t.muted, fontSize = 12.sp, modifier = Modifier.testTag("ntfy-result"))
                 }
             }
+        }
+    }
+}
+
+/** One numbered step: a filled badge, the step in bold and a muted line under it. */
+@Composable
+private fun Step(n: Int, title: String, detail: String) {
+    val t = LocalSeatCueTokens.current
+    Row(Modifier.fillMaxWidth().padding(15.8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(22.dp).background(t.text, CircleShape), contentAlignment = Alignment.Center) {
+            Text("$n", color = t.bg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Column {
+            Text(title, color = t.text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(detail, color = Contrast.ensure(t.muted, t.bg), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
