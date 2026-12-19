@@ -1,5 +1,7 @@
 package app.seatcue.ui.settings
 
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -10,6 +12,7 @@ import app.seatcue.data.Appearance
 import app.seatcue.data.Motion
 import app.seatcue.testutil.SeatCueTestRunner
 import app.seatcue.ui.city.CityListState
+import app.seatcue.ui.kit.icons.SymbolIcons
 import app.seatcue.ui.theme.SeatCueTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -30,9 +33,10 @@ class SettingsScreenTest {
     private var loads = 0
     private val picked = mutableListOf<City>()
     private val sections = listOf(
-        SettingsSection("Appearance", "Theme", 1) { opened += "Appearance" },
-        SettingsSection("Check intervals", "How often", 1) { opened += "Check intervals" },
-        SettingsSection("Setup checklist", "Battery", 2) { opened += "Setup checklist" },
+        SettingsSection("Appearance", "Theme", 1, SymbolIcons.Palette) { opened += "Appearance" },
+        SettingsSection("Check intervals", "How often", 1, SymbolIcons.Timer) { opened += "Check intervals" },
+        SettingsSection("Setup checklist", "Battery", 2, SymbolIcons.VerifiedUser) { opened += "Setup checklist" },
+        SettingsSection("Plain", "No icon", 2) { opened += "Plain" },
     )
 
     private fun show(city: City) = rule.setContent {
@@ -63,6 +67,16 @@ class SettingsScreenTest {
         rule.onNodeWithTag("settings-Appearance").performClick()
         rule.onNodeWithTag("settings-Setup checklist").performClick()
         assertEquals(listOf("Appearance", "Setup checklist"), opened)
+    }
+
+    @Test fun rowsShowTheirIconsAndCityAChevron() {
+        show(hyd)
+        listOf("Appearance", "Check intervals", "Setup checklist").forEach { rule.onNodeWithTag("settings-icon-$it", useUnmergedTree = true).assertExists() }
+        rule.onNodeWithTag("settings-icon-Plain", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNode(hasTestTag("row-icon") and hasAnyAncestor(hasTestTag("settings-City")), useUnmergedTree = true).assertExists()
+        rule.onNode(hasTestTag("row-chevron") and hasAnyAncestor(hasTestTag("settings-City")), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Plain").performClick()
+        assertEquals(listOf("Plain"), opened)
     }
 
     @Test fun aboutKeepsFormatCredits() {

@@ -20,6 +20,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -110,13 +112,18 @@ fun SettingsCard(modifier: Modifier = Modifier, content: @Composable ColumnScope
 /** One row: title with its helper line on the left, [trailing] (never shrunk) on the right. A disabled row shows [reason] in place of the helper, dimmed to 40 %. */
 @Composable
 fun SettingRow(
-    title: String, subtitle: String?, modifier: Modifier = Modifier, reason: String? = null, trailing: (@Composable () -> Unit)? = null,
+    title: String, subtitle: String?, modifier: Modifier = Modifier, reason: String? = null,
+    leadingIcon: ImageVector? = null, iconTag: String? = null, trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier.fillMaxWidth().alpha(if (reason == null) 1f else 0.4f).padding(horizontal = 15.8.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.5.dp),
     ) {
-        RowLabel(title, subtitle, reason, Modifier.weight(1f))
+        if (leadingIcon == null) RowLabel(title, subtitle, reason, Modifier.weight(1f))
+        else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(leadingIcon, contentDescription = null, tint = LocalSeatCueTokens.current.text, modifier = Modifier.size(20.dp).then(if (iconTag != null) Modifier.testTag(iconTag) else Modifier))
+            RowLabel(title, subtitle, reason, Modifier.weight(1f))
+        }
         trailing?.invoke()
     }
 }

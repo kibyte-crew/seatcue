@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.R
@@ -25,11 +26,12 @@ import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
 import app.seatcue.ui.kit.HairlineCard
 import app.seatcue.ui.kit.ValueRow
+import app.seatcue.ui.kit.icons.SymbolIcons
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 
 /** One row of the Settings list; rows with the same [group] share a card. */
-data class SettingsSection(val title: String, val subtitle: String, val group: Int = 0, val onClick: () -> Unit)
+data class SettingsSection(val title: String, val subtitle: String, val group: Int = 0, val icon: ImageVector? = null, val onClick: () -> Unit)
 
 /**
  * Settings: the city row (current city, opens the city sheet) in its own card, then the sections in hairline cards.
@@ -42,12 +44,15 @@ fun SettingsScreen(
     var picking by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         SettingsScaffold("Settings", onBack, backLabel = "‹ My Alerts") {
-            ValueRow("City", city.name, onClick = { onLoadCities(); picking = true }, modifier = Modifier.testTag("settings-City"))
+            ValueRow(
+                "City", city.name, onClick = { onLoadCities(); picking = true }, modifier = Modifier.testTag("settings-City"),
+                leadingIcon = SymbolIcons.LocationOn, chevron = true,
+            )
             sections.groupBy { it.group }.toSortedMap().values.forEach { group ->
                 HairlineCard {
                     group.forEachIndexed { i, s ->
                         if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
-                        SettingRow(s.title, s.subtitle, Modifier.testTag("settings-${s.title}").clickable(role = Role.Button, onClick = s.onClick)) {
+                        SettingRow(s.title, s.subtitle, Modifier.testTag("settings-${s.title}").clickable(role = Role.Button, onClick = s.onClick), leadingIcon = s.icon, iconTag = "settings-icon-${s.title}") {
                             Text("\u203A", color = Contrast.ensure(t.muted, t.bg), fontSize = 22.sp)
                         }
                     }

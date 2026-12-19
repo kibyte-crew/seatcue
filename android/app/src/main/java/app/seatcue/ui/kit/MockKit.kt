@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.ui.components.cardSurface
+import app.seatcue.ui.kit.icons.SymbolIcons
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.SeatCueTokens
@@ -264,6 +265,7 @@ fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -
 fun ValueRow(
     label: String, value: String, valueColor: Color? = null, onClick: (() -> Unit)?, modifier: Modifier = Modifier,
     onValueClick: (() -> Unit)? = null, valueAction: String? = null, bodyAction: String? = null, tag: String? = null,
+    leadingIcon: ImageVector? = null, chevron: Boolean = false,
 ) {
     val t = LocalSeatCueTokens.current
     val split = onValueClick != null
@@ -275,17 +277,25 @@ fun ValueRow(
                     .then(if (split && onClick != null) Modifier.clickable(onClickLabel = bodyAction, role = Role.Button, onClick = onClick) else Modifier)
                     .padding(vertical = if (split) 8.dp else 0.dp),
                 contentAlignment = Alignment.CenterStart,
-            ) { Text(label, color = t.text, fontSize = 15.3.sp) }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (leadingIcon != null) Icon(leadingIcon, contentDescription = null, tint = t.text, modifier = Modifier.size(20.dp).testTag("row-icon"))
+                    Text(label, color = t.text, fontSize = 15.3.sp)
+                }
+            }
             Box(
                 Modifier.heightIn(min = if (split) 48.dp else 0.dp).widthIn(min = if (split) 48.dp else 0.dp)
                     .then(if (split && tag != null) Modifier.testTag("$tag-fix") else Modifier)
                     .then(if (split) Modifier.clickable(onClickLabel = valueAction, role = Role.Button, onClick = onValueClick!!).padding(start = 15.3.dp) else Modifier),
                 contentAlignment = Alignment.CenterEnd,
             ) {
-                Text(
-                    value, if (tag != null) Modifier.testTag("$tag-value") else Modifier,
-                    color = Contrast.ensure(valueColor ?: t.accent, t.card.compositeOver(t.bg)), fontSize = 15.3.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        value, (if (tag != null) Modifier.testTag("$tag-value") else Modifier).weight(1f, fill = false),
+                        color = Contrast.ensure(valueColor ?: t.accent, t.card.compositeOver(t.bg)), fontSize = 15.3.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End,
+                    )
+                    if (chevron) Icon(SymbolIcons.ChevronRight, contentDescription = null, tint = Contrast.ensure(t.muted, t.bg), modifier = Modifier.size(18.dp).testTag("row-chevron"))
+                }
             }
         },
         modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 10.7.dp)

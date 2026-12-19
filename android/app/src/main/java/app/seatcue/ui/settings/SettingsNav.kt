@@ -9,6 +9,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import app.seatcue.AppGraph
 import app.seatcue.data.Prefs
+import app.seatcue.ui.kit.icons.SymbolIcons
 import app.seatcue.ui.city.CityListHolder
 import app.seatcue.ui.city.rememberCityList
 import androidx.compose.runtime.Composable
@@ -41,11 +42,11 @@ fun NavGraphBuilder.settingsScreen(nav: NavController, graph: AppGraph) {
 private fun backUnlessLeaving(nav: NavController): () -> Unit = dropUnlessStarted { nav.popBackStack() }
 
 internal fun settingsSections(nav: NavController) = listOf(
-    SettingsSection("Appearance", if (MOTION_PARKED) "Theme, colours, app icon" else "Theme, colours, motion, app icon", group = 1) { nav.navigate(SettingsRoutes.APPEARANCE) },
-    SettingsSection("Check intervals", "How often seats and shows are checked", group = 1) { nav.navigate(SettingsRoutes.INTERVALS) },
-    SettingsSection("ntfy forwarding", "Also send alerts to an ntfy topic", group = 1) { nav.navigate(SettingsRoutes.NTFY) },
-    SettingsSection("Setup checklist", "Battery, notifications and other things that keep alerts reliable", group = 2) { nav.navigate(Routes.SETUP) },
-    SettingsSection("About & licences", "Version and open-source libraries", group = 2) { nav.navigate(SettingsRoutes.ABOUT) },
+    SettingsSection("Appearance", if (MOTION_PARKED) "Theme, colours, app icon" else "Theme, colours, motion, app icon", group = 1, icon = SymbolIcons.Palette) { nav.navigate(SettingsRoutes.APPEARANCE) },
+    SettingsSection("Check intervals", "How often seats and shows are checked", group = 1, icon = SymbolIcons.Timer) { nav.navigate(SettingsRoutes.INTERVALS) },
+    SettingsSection("ntfy forwarding", "Also send alerts to an ntfy topic", group = 1, icon = SymbolIcons.Notifications) { nav.navigate(SettingsRoutes.NTFY) },
+    SettingsSection("Setup checklist", "Battery, notifications and other things that keep alerts reliable", group = 2, icon = SymbolIcons.VerifiedUser) { nav.navigate(Routes.SETUP) },
+    SettingsSection("About & licences", "Version and open-source libraries", group = 2, icon = SymbolIcons.Info) { nav.navigate(SettingsRoutes.ABOUT) },
 )
 
 /** Settings wired to the app: the stored city (Hyderabad until one is picked, as on Home), the shared city list, and writing the pick to prefs. */
