@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.seatcue.appGraph
 import app.seatcue.core.bms.City
+import app.seatcue.core.bms.Movie
 import app.seatcue.core.bms.PosterArt
 import app.seatcue.core.model.AlertSpec
 import app.seatcue.core.model.AlertStatus
@@ -130,6 +131,8 @@ class HomeViewModel(
     /** Every BookMyShow city; throws [TransientBmsException] / [FatalBmsException] when the list cannot be loaded. */
     private val loadCities: suspend () -> List<City> = { emptyList() },
     private val setDefaultCity: suspend (City) -> Unit = {},
+    /** The city's now-showing movies, for the first-run collage; may throw (network): that means no collage posters. */
+    private val fetchNowShowing: suspend (City) -> List<Movie> = { emptyList() },
     /** The process-wide city list (the app passes the graph's); a ViewModel built without one keeps its own, filled by [loadCities]. */
     cityHolder: CityListHolder? = null,
     /** Outlives this ViewModel: commits a pending delete if the screen goes away inside the undo window. */
@@ -147,6 +150,25 @@ class HomeViewModel(
 
     /** Poster URL by event code; a null value means "looked, none"; failed lookups are absent and retried (the tile draws its title card). Never blocks the state. */
     val posters = MutableStateFlow<Map<String, PosterArt?>>(emptyMap())
+
+    /** Now-showing movies for the empty state's collage; stays empty until loaded (or if loading fails). */
+    val nowShowing = MutableStateFlow<List<Movie>>(emptyList())
+    private var nowShowingCity: City? = null
+
+    /** Loads the collage movies once per city; a failed load is retried on the next call. */
+    fun loadNowShowing(city: City) {
+        if (nowShowingCity == city) return
+        nowShowingCity = city
+        viewModelScope.launch {
+            try {
+                nowShowing.value = fetchNowShowing(city)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                nowShowingCity = null
+            }
+        }
+    }
 
     val state: StateFlow<HomeState> =
         combine(alerts.onEach { lastAlerts = it; requestPosters(it) }, atRisk, pendingDeletes) { list, risk, hidden ->
@@ -251,6 +273,7 @@ class HomeViewModel(
                     deleteAlert = { id -> graph.repository.delete(id); ServiceController.syncFromStore(app) },
                     loadCities = { graph.lookupApi.cities() },
                     setDefaultCity = { graph.prefs.setDefaultCity(it) },
+                    fetchNowShowing = { graph.lookupApi.listings(it)?.nowShowing.orEmpty() },
                     cityHolder = graph.cityList,
                     appScope = graph.appScope,
                 )

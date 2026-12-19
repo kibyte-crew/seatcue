@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import app.seatcue.core.bms.City
+import app.seatcue.core.bms.Movie
 import app.seatcue.core.bms.PosterArt
 import app.seatcue.core.model.AlertStatus
 import app.seatcue.ui.city.CityListState
@@ -407,12 +408,58 @@ class HomeScreenTest {
         rule.onAllNodesWithTag("city-sheet").assertCountEquals(0)
     }
 
-    @Test fun emptyHomeShowsCreatePill() {
+    // Replaces emptyHomeShowsCreatePill: the empty state has its own Create button, so the pill is not shown there.
+    @Test fun emptyHomeShowsCreateButtonInsteadOfPill() {
         show(loaded())
-        rule.onNodeWithText("Create your first alert").assertExists()
-        rule.onNode(hasText("+ Create alert") and hasClickAction()).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-        rule.onNodeWithText("+ Create alert").performClick()
+        rule.onAllNodesWithTag("create-pill").assertCountEquals(0)
+        rule.onNode(hasText("Create your first alert") and hasClickAction()).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        rule.onNodeWithTag("empty-create").performClick()
         assertEquals(1, createTaps)
+    }
+
+    @Test fun emptyStateShowsPitchCollageAndThreeSteps() {
+        show(loaded())
+        rule.onNodeWithText("Never miss the seats you want").assertExists()
+        rule.onNodeWithText("SeatCue watches BookMyShow and rings when seats open.").assertExists()
+        rule.onAllNodesWithTag("collage-tile").assertCountEquals(3)
+        rule.onAllNodesWithTag("how-step").assertCountEquals(3)
+        for (s in listOf("Pick a movie", "Choose seats", "We ring you")) rule.onNodeWithText(s).assertExists()
+    }
+
+    @Test fun emptyStateCollageClearsTheHeader() {
+        show(loaded())
+        val scroll = rule.onNodeWithTag("home-scroll").getUnclippedBoundsInRoot()
+        val collageTop = rule.onNodeWithTag("poster-collage").getUnclippedBoundsInRoot().top
+        val title = rule.onNodeWithText("My Alerts").getUnclippedBoundsInRoot().bottom
+        assertTrue("collage ${collageTop - title} below the title", collageTop - title >= 24.dp)
+        assertTrue(scroll.top <= title)
+    }
+
+    @Test fun emptyStateWithoutPostersDrawsMonogramTiles() {
+        show(loaded())
+        rule.onAllNodesWithTag("collage-poster", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag("monogram-initials", useUnmergedTree = true).assertCountEquals(3)
+    }
+
+    @Test fun emptyStateCollageUsesNowShowingMovies() {
+        rule.setContent {
+            SeatCueTheme(Appearance()) {
+                HomeContent(
+                    loaded(), posters = emptyMap(), now = NOW, city = HYD, cities = { cityList }, onOpen = {}, onCreate = {}, onSetPaused = { _, _ -> },
+                    onDelete = {}, onUndoDelete = {}, onOpenSetup = {}, onOpenSettings = {}, onLoadCities = {}, onPickCity = {}, onOpenDetails = {},
+                    nowShowing = listOf(Movie("A", null, "Dune Part Three", "https://x/a.jpg"), Movie("B", null, "King", null)),
+                )
+            }
+        }
+        rule.onAllNodesWithTag("collage-tile").assertCountEquals(3)
+        // The poster-less movie shows its own monogram; the third tile is a neutral stand-in.
+        rule.onAllNodesWithText("KI", useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test fun emptyStateGoneWhenAlertsExist() {
+        show(loaded(alertView(1)))
+        rule.onAllNodesWithTag("empty-state").assertCountEquals(0)
+        rule.onAllNodesWithTag("how-step").assertCountEquals(0)
     }
 
     @Test fun createPillShownWithAlertsToo() {

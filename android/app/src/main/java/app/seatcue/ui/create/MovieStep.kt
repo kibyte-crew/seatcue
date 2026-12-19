@@ -148,7 +148,7 @@ internal fun monogramPaletteIndex(title: String): Int = Math.floorMod(title.trim
 
 /** A movie without a poster: two initials on a gradient picked from the title, with a small film icon in the corner. */
 @Composable
-private fun MonogramTile(title: String, modifier: Modifier = Modifier, textSize: Int = 14) {
+internal fun MonogramTile(title: String, modifier: Modifier = Modifier, textSize: Int = 14) {
     Box(modifier.background(CssAngleGradient(165f, Placeholders[monogramPaletteIndex(title)]))) {
         Text(monogramInitials(title), Modifier.align(Alignment.Center).testTag("monogram-initials"), color = Color(0xFFF4F1EC), fontWeight = FontWeight.Bold, fontSize = textSize.sp, maxLines = 1)
         Icon(SymbolIcons.Movie, contentDescription = null, tint = Color(0xB3F4F1EC), modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).size(12.dp))

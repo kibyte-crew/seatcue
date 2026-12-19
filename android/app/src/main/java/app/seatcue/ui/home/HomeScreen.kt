@@ -91,7 +91,14 @@ import app.seatcue.appGraph
 import app.seatcue.ui.kit.BottomFadeBox
 import coil3.compose.AsyncImage
 import app.seatcue.core.bms.City
+import app.seatcue.core.bms.Movie
 import app.seatcue.core.bms.PosterArt
+import app.seatcue.ui.kit.icons.SymbolIcons
+import app.seatcue.ui.create.MonogramTile
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.seatcue.core.model.AlertStatus
 import app.seatcue.data.AlertView
 import app.seatcue.data.Prefs
@@ -126,6 +133,7 @@ fun HomeScreen(
     val vm: HomeViewModel = viewModel(factory = HomeViewModel.factory(context))
     val state by vm.state.collectAsState()
     val posters by vm.posters.collectAsState()
+    val nowShowing by vm.nowShowing.collectAsState()
     val cities by vm.cityList.collectAsState()
     val city by context.appGraph.prefs.defaultCity.collectAsState(Prefs.FALLBACK_CITY)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -136,9 +144,12 @@ fun HomeScreen(
         onDispose { lifecycle.removeObserver(observer) }
     }
     val now by rememberNow()
+    val noAlerts = !state.loading && state.total == 0
+    LaunchedEffect(noAlerts, city) { if (noAlerts && city != null) vm.loadNowShowing(city!!) }
     HomeContent(
         state, posters, now, city, { cities }, onOpenAlert, onCreate, vm::setPaused, vm::delete, vm::undoDelete, onOpenSetup, onOpenSettings,
         onLoadCities = vm::loadCities, onPickCity = vm::pickCity, onOpenDetails = onOpenDetails, deleteRequest = deleteRequest, onDeleteRequestHandled = onDeleteRequestHandled,
+        nowShowing = nowShowing,
     )
 }
 
@@ -163,6 +174,8 @@ fun HomeContent(
     /** Where an alert without a current match opens ([onOpen] is the match screen). */
     onOpenDetails: (Long) -> Unit,
     deleteRequest: Long? = null, onDeleteRequestHandled: () -> Unit = {},
+    /** Now-showing movies for the first-run collage; empty (not loaded, offline) draws monogram tiles. */
+    nowShowing: List<Movie> = emptyList(),
 ) {
     val t = LocalSeatCueTokens.current
     val appearance = LocalAppearance.current
@@ -183,7 +196,8 @@ fun HomeContent(
         if ((listOfNotNull(state.spotlight) + state.others).firstOrNull { it.id == id }?.effectiveStatus() == AlertStatus.MATCH_FOUND) onOpen(id) else onOpenDetails(id)
     }
     val empty = !state.loading && state.total == 0
-    val pillShown = !state.loading && state.calm == null
+    // The empty state has its own Create button, so the pill stays away there.
+    val pillShown = !state.loading && state.calm == null && !empty
     // Alerts present when the first data arrived are simply there; only ones created afterwards fall in.
     val baseline = remember(state.loading) { (listOfNotNull(state.spotlight) + state.others).map { it.id }.toSet() }
     fun isNew(a: AlertView) = !state.loading && a.id !in baseline
@@ -201,7 +215,7 @@ fun HomeContent(
                     state.loading -> Column(Modifier.padding(horizontal = CardMargin), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         SkeletonCard(Modifier.testTag("skeleton")); SkeletonCard(Modifier.testTag("skeleton"))
                     }
-                    empty -> EmptyState()
+                    empty -> EmptyState(nowShowing, onCreate)
                     else -> {
                         state.spotlight?.let { Hero(it, posters, now, isNew(it), open, onSetPaused, deleteWithUndo) }
                         state.calm?.let { CalmCard(it.body, onCreate) }
@@ -413,15 +427,88 @@ private fun SectionLabel(text: String) {
     )
 }
 
+/** First run: a fanned collage of now-showing posters, the pitch, a Create button and a three-step strip. */
 @Composable
-private fun EmptyState() {
+private fun EmptyState(nowShowing: List<Movie>, onCreate: () -> Unit) {
     val t = LocalSeatCueTokens.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = SidePad).padding(top = 64.dp)) {
-        Text("Create your first alert", color = t.text, fontFamily = t.titleFamily, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
+    val muted = t.cardMuted()
+    Column(Modifier.fillMaxWidth().testTag("empty-state"), horizontalAlignment = Alignment.CenterHorizontally) {
+        PosterCollage(nowShowing, Modifier.padding(top = 20.dp))
         Text(
-            "Pick a movie and your seats. We watch BookMyShow and ring when they open.", Modifier.padding(top = 8.dp),
-            color = Contrast.ensure(t.muted, t.bg), fontSize = 16.sp,
+            "Never miss the seats you want", Modifier.padding(top = 24.dp, start = SidePad, end = SidePad).semantics { heading() },
+            color = t.text, fontFamily = t.titleFamily, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp, textAlign = TextAlign.Center,
         )
+        Text(
+            "SeatCue watches BookMyShow and rings when seats open.", Modifier.padding(top = 8.dp, start = 32.dp, end = 32.dp),
+            color = Contrast.ensure(t.muted, t.bg), fontSize = 14.sp, textAlign = TextAlign.Center,
+        )
+        Row(
+            Modifier.padding(top = 24.dp).testTag("empty-create").heightIn(min = 48.dp).clip(CircleShape).background(t.primaryBrush)
+                .clickable(role = Role.Button, onClick = onCreate).padding(horizontal = 24.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(SymbolIcons.Add, null, Modifier.size(20.dp), tint = chipTextColor(t, true))
+            Text("Create your first alert", color = chipTextColor(t, true), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Column(
+            Modifier.padding(top = 28.dp, start = CardMargin, end = CardMargin).fillMaxWidth().testTag("how-it-works")
+                .cardSurface(RoundedCornerShape(24.dp), opaque = true).padding(horizontal = 12.dp, vertical = 14.dp),
+        ) {
+            Text("HOW IT WORKS", Modifier.padding(start = 6.dp, bottom = 12.dp), color = muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
+            Row(verticalAlignment = Alignment.Top) {
+                HowStep(SymbolIcons.Search, "Pick a movie", Modifier.weight(1f))
+                HowArrow(muted)
+                HowStep(SymbolIcons.EventSeat, "Choose seats", Modifier.weight(1f))
+                HowArrow(muted)
+                HowStep(SymbolIcons.Alarm, "We ring you", Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HowStep(icon: ImageVector, label: String, modifier: Modifier) {
+    val t = LocalSeatCueTokens.current
+    Column(modifier.testTag("how-step"), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(t.text.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(22.dp), tint = t.text)
+        }
+        Text(label, Modifier.padding(top = 6.dp), color = t.text, fontSize = 12.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun HowArrow(color: Color) {
+    Text("\u203A", Modifier.padding(top = 6.dp).clearAndSetSemantics { }, color = color, fontSize = 22.sp)
+}
+
+private val CollageTitles = listOf("Now Showing", "Coming Soon", "Opening Day")
+
+/**
+ * Three fanned 2:3 tiles: the first now-showing movie in front, two more tilted behind. Movies with a poster come first; a tile without
+ * a poster (or whose poster fails) is the monogram tile from Create, and with no movies at all the three are neutral monograms.
+ */
+@Composable
+private fun PosterCollage(nowShowing: List<Movie>, modifier: Modifier) {
+    val picks = (nowShowing.sortedByDescending { it.posterUrl != null }.take(3).map { it.title to it.posterUrl } + CollageTitles.map { it to null }).take(3)
+    // Back-left, back-right, front: the front tile is the first pick.
+    val slots = listOf(Triple(picks[1], -12f, (-82).dp), Triple(picks[2], 12f, 82.dp), Triple(picks[0], 0f, 0.dp))
+    Box(modifier.fillMaxWidth().height(176.dp).testTag("poster-collage"), contentAlignment = Alignment.Center) {
+        slots.forEachIndexed { i, (pick, angle, dx) ->
+            val front = i == 2
+            val w = if (front) 104.dp else 88.dp
+            Box(
+                Modifier.offset(x = dx, y = if (front) 0.dp else 8.dp).size(w, w * 1.5f).graphicsLayer { rotationZ = angle }
+                    .shadow(8.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).testTag("collage-tile"),
+            ) {
+                var failed by remember(pick.second) { mutableStateOf(false) }
+                MonogramTile(pick.first, Modifier.fillMaxSize(), textSize = if (front) 22 else 18)
+                if (pick.second != null && !failed) AsyncImage(
+                    pick.second, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().testTag("collage-poster"),
+                    onError = { failed = true },
+                )
+            }
+        }
     }
 }
 
