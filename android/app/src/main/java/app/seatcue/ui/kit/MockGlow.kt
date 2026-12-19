@@ -55,6 +55,6 @@ fun MockGlow(modifier: Modifier = Modifier) {
                 drawCircle(Brush.radialGradient(0f to s.color, 0.6f to if (s.soft) s.color.copy(alpha = 0f) else Color.Transparent, center = c, radius = r), radius = r, center = c)
             }
         }
-        if (t.isGlass) drawBackdropGrain(t.grainAlpha, t.isDark)
+        drawBackdropGrain(t.grainAlpha, t.isDark)
     }
 }

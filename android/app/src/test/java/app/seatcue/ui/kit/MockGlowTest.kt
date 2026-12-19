@@ -90,10 +90,10 @@ class MockGlowTest {
         assertTrue(glow.all { it.radiusY > 0f })
     }
 
-    /** How rough a 40 px square of Frost's backdrop is: the mean change in colour between neighbouring pixels. A smooth gradient has almost none. */
-    private fun roughness(grain: Boolean): Float {
+    /** How rough a 40 px square of a theme's backdrop is: the mean change in colour between neighbouring pixels. A smooth gradient has almost none. */
+    private fun roughness(grain: Boolean, theme: ThemeId = ThemeId.FROST): Float {
         rule.setContent {
-            SeatCueTheme(Appearance(theme = ThemeId.FROST, mode = Mode.DARK, grain = grain)) { Box(Modifier.size(300.dp, 600.dp).testTag("glow")) { MockGlow() } }
+            SeatCueTheme(Appearance(theme = theme, mode = Mode.DARK, grain = grain)) { Box(Modifier.size(300.dp, 600.dp).testTag("glow")) { MockGlow() } }
         }
         val px = rule.onNodeWithTag("glow").captureToImage().toPixelMap()
         var sum = 0f
@@ -109,5 +109,20 @@ class MockGlowTest {
     @Test fun frostBackdropIsSmoothWhenFilmGrainIsOff() {
         val r = roughness(false)
         assertTrue("no grain: $r", r < 0.002f)
+    }
+
+    @Test fun borealisGrainIsPaintedIntoTheBackdropWhenFilmGrainIsOn() {
+        val r = roughness(true, ThemeId.BOREALIS)
+        assertTrue("grain adds texture: $r", r > 0.003f)
+    }
+
+    @Test fun borealisBackdropIsSmoothWhenFilmGrainIsOff() {
+        val r = roughness(false, ThemeId.BOREALIS)
+        assertTrue("no grain: $r", r < 0.002f)
+    }
+
+    @Test fun materialYouBackdropStaysSmoothBecauseItsGrainTokenIsZero() {
+        val r = roughness(true, ThemeId.MATERIAL_YOU)
+        assertTrue("no grain token: $r", r < 0.002f)
     }
 }

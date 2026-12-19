@@ -61,7 +61,6 @@ internal fun DriftBackground(glow: List<GlowBlob>, posterColors: List<Color>, am
     val blobs = remember(glow, posterColors, ambience) { tintGlow(glow, posterColors, ambience) }
     val tokens = LocalSeatCueTokens.current
     val bg = tokens.bg
-    val glass = tokens.isGlass
     val grain = tokens.grainAlpha
     val dark = tokens.isDark
     val drift: State<Float> = if (movingEnabled && rememberMotionRunning()) {
@@ -83,7 +82,7 @@ internal fun DriftBackground(glow: List<GlowBlob>, posterColors: List<Color>, am
                 scale(1f, b.radiusY * size.height / r, pivot = c) { drawCircle(fade, radius = r, center = c) }
             } else drawCircle(Brush.radialGradient(listOf(b.color, Color.Transparent), center = c, radius = r), radius = r, center = c)
         }
-        if (glass) drawBackdropGrain(grain, dark)
+        drawBackdropGrain(grain, dark)
     }
 }
 

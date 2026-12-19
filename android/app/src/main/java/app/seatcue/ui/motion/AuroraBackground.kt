@@ -111,7 +111,7 @@ private fun AuroraShader(glow: List<GlowBlob>, posterColors: List<Color>, ambien
                     shader.setFloatUniform("uTime", time.value)
                     drawRect(brush)
                 } else drawRect(bg)
-                if (mesh) drawBackdropGrain(grain, dark)
+                drawBackdropGrain(grain, dark)
             }
         }
     }

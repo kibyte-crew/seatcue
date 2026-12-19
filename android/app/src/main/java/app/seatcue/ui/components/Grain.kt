@@ -1,10 +1,6 @@
 package app.seatcue.ui.components
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
@@ -23,15 +19,8 @@ private val noiseBrush: ShaderBrush by lazy {
     ShaderBrush(ImageShader(bmp.asImageBitmap(), TileMode.Repeated, TileMode.Repeated))
 }
 
-/** Film grain: the tiled noise bitmap at [alpha] over the whole box. No per-frame work; draws nothing at alpha 0. */
-@Composable
-fun Grain(alpha: Float, modifier: Modifier = Modifier) {
-    if (alpha <= 0f) return
-    Canvas(modifier.fillMaxSize()) { drawRect(noiseBrush, alpha = alpha) }
-}
-
 /**
- * Frost's film grain, drawn inside the backdrop it grains (so glass blurs it away): the same noise tile blended in as the aurora mesh
+ * Film grain (every theme whose grainAlpha is above 0), drawn inside the backdrop it grains (so Frost's glass blurs it away): the same noise tile blended in as the aurora mesh
  * mock does, overlay on the dark page and soft light on the light one. No per-frame work; draws nothing at alpha 0.
  */
 fun DrawScope.drawBackdropGrain(alpha: Float, dark: Boolean) {

@@ -35,7 +35,6 @@ class AtmosphereTest {
                     Box {
                         AmbientBackground(LocalSeatCueTokens.current.glow, listOf(Color.Red), movingEnabled = true)
                         Box(Modifier.cardSurface(RoundedCornerShape(20.dp))) { Text("glass") }
-                        Grain(0.1f)
                         LightSweep(1)
                     }
                 }
