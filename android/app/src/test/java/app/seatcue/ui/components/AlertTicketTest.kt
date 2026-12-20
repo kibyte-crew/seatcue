@@ -164,9 +164,53 @@ class AlertTicketTest {
         return layout[0]
     }
 
-    @Test fun dateRangeStaysOnOneLineOnAPhone() {
+    @Test fun stubIsThirtyPercentOfTheAlertTicket() {
+        compose.setContent {
+            SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                AlertTicket(ticketSpec(), mapOf("V1" to "ALLU Cinemas: Kokapet", "V2" to "PVR Nexus Mall"), Modifier.width(318.dp), today = LocalDate.of(2026, 12, 18))
+            }
+        }
+        val ticket = compose.onNodeWithTag("alert-ticket", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
+        val stub = compose.onNodeWithTag("ticket-stub", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
+        assertEquals(0.30f, stub / ticket, 0.01f)
+    }
+
+    @Test fun stubTextIsNeverClippedAtLargeFontScales() {
+        // On a 318 dp ticket the stub is about 95 dp, 71 dp of it content: the widest stub contents must stay inside it.
+        var scale by mutableStateOf(1f)
+        var window by mutableStateOf<List<TimeWindow>>(emptyList())
+        compose.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = scale)) {
+                    SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                        AlertTicket(ticketSpec(windows = window, venues = listOf("V1", "V2", "V3")), mapOf("V1" to "ALLU Cinemas: Kokapet", "V2" to "PVR Nexus Mall", "V3" to "X"), Modifier.width(318.dp), today = LocalDate.of(2026, 12, 18))
+                    }
+                }
+            }
+        for (w in listOf(emptyList(), listOf(TimeChips.EVENING), listOf(TimeChips.MORNING))) {
+            for (s in listOf(1f, 1.3f, 1.5f)) {
+                compose.runOnIdle { scale = s; window = w }
+                compose.waitForIdle()
+                val stub = compose.onNodeWithTag("ticket-stub", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                for (tag in listOf("ticket-dates", "ticket-month", "ticket-window")) {
+                    val node = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()
+                    val b = node.boundsInRoot
+                    assertTrue("$tag x$s outside the stub: $b in $stub", b.left >= stub.left - 0.5f && b.right <= stub.right + 0.5f && b.top >= stub.top - 0.5f && b.bottom <= stub.bottom + 0.5f)
+                    val r = mutableListOf<TextLayoutResult>()
+                    node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(r)
+                    r.firstOrNull()?.let { assertTrue("$tag x$s text ${it.size} wider than the stub $stub", it.size.width <= stub.width + 0.5f) }
+                }
+                assertEquals("Sat 19–Sun 20", textOf("ticket-dates"))
+                assertEquals(if (w.isEmpty()) "Any time" else if (w == listOf(TimeChips.EVENING)) "Evening" else "Morning", textOf("ticket-window"))
+                compose.onNodeWithTag("ticket-more", useUnmergedTree = true).assertExists()
+                assertEquals("+2 more", textOf("ticket-more"))
+            }
+        }
+    }
+
+    @Test fun dateRangeIsOneLineOrBreaksAfterTheDashOnAPhone() {
         val l = datesLayout(1f)
-        assertEquals(1, l.lineCount)
+        if (l.lineCount != 1) assertEquals("–", l.layoutInput.text.text.substring(l.getLineStart(0), l.getLineEnd(0)).trimEnd().takeLast(1))
+        assertTrue(l.lineCount <= 2)
         assertTrue("not clipped", !l.didOverflowWidth && !l.didOverflowHeight)
     }
 
@@ -186,8 +230,8 @@ class AlertTicketTest {
         compose.mainClock.advanceTimeBy(1000); compose.waitForIdle()
         val later = layout()
         assertEquals(later.layoutInput.style.fontSize, first.layoutInput.style.fontSize)
-        assertEquals(1, first.lineCount)
-        assertTrue(first.layoutInput.style.fontSize.value in 15f..22f)
+        assertEquals(later.lineCount, first.lineCount)
+        assertTrue(first.layoutInput.style.fontSize.value in 12f..22f)
     }
 
     @Test fun dateStaysTheRealSlotSizeWhenTheRightColumnRemeasures() {

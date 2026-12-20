@@ -116,14 +116,14 @@ class AlertDetailsScreenTest {
         assertEquals(1, count("ticket")); assertTrue("no list repeating the one show", !has("watching-list"))
     }
 
-    @Test fun everyShowTicketStubIsAQuarterOfItsTicket() {
+    @Test fun everyShowTicketStubIsThirtyPercentOfItsTicket() {
         show(alert(watched = three))
         assertEquals(3, count("ticket"))
         (0 until 3).forEach { i ->
             compose.onAllNodesWithTag("ticket", useUnmergedTree = true)[i].performScrollTo()
             val ticket = compose.onAllNodesWithTag("ticket", useUnmergedTree = true)[i].fetchSemanticsNode().boundsInRoot.width
             val stub = compose.onAllNodes(hasTestTag("ticket-stub") and hasAnyAncestor(hasTestTag("ticket")), useUnmergedTree = true)[i].fetchSemanticsNode().boundsInRoot.width
-            assertEquals("ticket $i", 0.25f, stub / ticket, 0.01f)
+            assertEquals("ticket $i", 0.30f, stub / ticket, 0.01f)
         }
     }
 

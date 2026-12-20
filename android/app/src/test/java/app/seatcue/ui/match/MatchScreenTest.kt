@@ -164,7 +164,7 @@ class MatchScreenTest {
         show()
         val ticket = compose.onNodeWithTag("ticket").fetchSemanticsNode().boundsInRoot.width
         val stub = compose.onNodeWithTag("ticket-stub", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
-        assertEquals(0.25f, stub / ticket, 0.01f)
+        assertEquals(0.30f, stub / ticket, 0.01f)
     }
 
     @Test fun matchAndAlarmUseSameFormat() {

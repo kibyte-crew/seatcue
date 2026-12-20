@@ -161,11 +161,23 @@ class ShowTicketTest {
         text("ticket-time").assertTextEquals("7:30 PM")
     }
 
-    @Test fun stubIsAQuarterOfTheTicket() {
+    @Test fun stubIsThirtyPercentOfTheTicket() {
         show(width = 318)
         val ticket = text("ticket").fetchSemanticsNode().boundsInRoot.width
         val stub = text("ticket-stub").fetchSemanticsNode().boundsInRoot.width
-        assertEquals(0.25f, stub / ticket, 0.01f)
+        assertEquals(0.30f, stub / ticket, 0.01f)
+    }
+
+    @Test fun perforationDotsStayBetweenTheNotchesEvenlySpaced() {
+        for (h in listOf(60f, 75f, 88.5f, 100f, 123f, 160f, 190.3f, 220f)) {
+            val ys = perforationDots(h, 7f, 2.5f, 5f, 4f)
+            assertTrue("$h: count ${ys.size}", ys.size >= 2)
+            assertTrue("$h: first dot ${ys.first() - 1.25f} above the span", ys.first() - 1.25f >= 11f - 0.001f)
+            assertTrue("$h: last dot ${ys.last() + 1.25f} below the span", ys.last() + 1.25f <= h - 11f + 0.001f)
+            val pitch = ys.zipWithNext { a, b -> b - a }
+            assertTrue("$h: uneven $pitch", pitch.max() - pitch.min() <= 0.5f)
+            assertEquals("$h: full dot at each end", h - 11f - 1.25f, ys.last(), 0.001f)
+        }
     }
 
     @Test fun stubTextIsNeverClippedAtLargeFontScales() {

@@ -161,7 +161,7 @@ fun AlertTicket(
     val description = listOf(
         datesSpoken(dates) + yearSpoken(dates, today), if (window == "Any time") "any time" else window.replace("–", " to "), venuesSpoken, formatText.orEmpty(), seats,
     ).filter { it.isNotBlank() }.joinToString(", ")
-    TicketFrame(description, "alert-ticket", modifier.alpha(if (muted) 0.55f else 1f), stubMaxShare = 0.5f, stub = {
+    TicketFrame(description, "alert-ticket", modifier.alpha(if (muted) 0.55f else 1f), stub = {
         FittedDateLine(dateLine, accent, t.titleFamily)
         if (monthLine.isNotEmpty()) Text(monthLine, Modifier.testTag("ticket-month"), color = Contrast.ensure(t.text, t.bg), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Text(window, Modifier.padding(top = 4.dp).testTag("ticket-window"), color = Contrast.ensure(t.muted, t.bg), fontSize = 12.sp)
@@ -194,8 +194,8 @@ private fun LabelledLine(label: String, muted: Color, value: @Composable () -> U
 }
 
 /**
- * The stub's date line on one line, sized in a single measure pass: the largest size from 22 down to 15 sp (1 sp steps) whose line fits the
- * stub width. Only if even 15 sp does not fit (huge font scale) does a range break, and only right after the dash.
+ * The stub's date line on one line, sized in a single measure pass: the largest size from 22 down to 12 sp (1 sp steps) whose line fits the
+ * stub width. Only if even 12 sp does not fit (huge font scale) does a range break, and only right after the dash.
  */
 @Composable
 private fun FittedDateLine(text: String, color: Color, family: FontFamily) {
@@ -210,8 +210,8 @@ private fun FittedDateLine(text: String, color: Color, family: FontFamily) {
             .semantics { this.text = AnnotatedString(text); getTextLayoutResult { r -> laidOut[0]?.let { r.add(it) } != null } }
             .drawBehind { laidOut[0]?.let { drawText(it, color) } },
     ) { _, c ->
-        val fitted = (22 downTo 15).firstNotNullOfOrNull { sz -> measure(text, sz, c.maxWidth, 1).takeIf { !it.didOverflowWidth } }
-        val r = fitted ?: if ("–" in text) measure(text.replace("–", "–\n"), 15, c.maxWidth, 2) else measure(text, 15, c.maxWidth, 1)
+        val fitted = (22 downTo 12).firstNotNullOfOrNull { sz -> measure(text, sz, c.maxWidth, 1).takeIf { !it.didOverflowWidth } }
+        val r = fitted ?: if ("–" in text) measure(text.replace("–", "–\n"), 12, c.maxWidth, 2) else measure(text, 12, c.maxWidth, 1)
         // Assigned on placement only: intrinsic queries run this block too, with other widths, and must not leave their layout behind.
         layout(r.size.width, r.size.height) { laidOut[0] = r }
     }

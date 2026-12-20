@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -30,15 +29,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
@@ -86,6 +84,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.roundToInt
+import kotlin.math.floor
 import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 
@@ -140,6 +139,21 @@ internal fun msUntilNextMinute(nowMs: Long): Long = 60_000L - nowMs.mod(60_000L)
 private val NOTCH_RADIUS = 7.dp
 private val NOTCH_FILLET = 3.5.dp
 
+/** Clear space between a notch and the nearest perforation dot. */
+private val PERFORATION_MARGIN = 4.dp
+
+/**
+ * The y of each perforation dot's centre (px): dots of diameter [dot], nominally [gap] apart, confined to the span between the two notches
+ * (from [margin] below the top notch's bottom to [margin] above the bottom one's top), a full dot at each end and the slack spread evenly.
+ */
+internal fun perforationDots(height: Float, notchRadius: Float, dot: Float, gap: Float, margin: Float): List<Float> {
+    val start = effectiveNotchRadius(notchRadius, height) + margin
+    val span = height - 2f * start
+    val n = maxOf(2, floor((span - dot) / (dot + gap)).toInt() + 1)
+    val pitch = (span - dot) / (n - 1)
+    return List(n) { start + dot / 2f + it * pitch }
+}
+
 /** The notch radius actually cut: [notchRadius], but never more than a quarter of the ticket's [height]. */
 internal fun effectiveNotchRadius(notchRadius: Float, height: Float): Float = minOf(notchRadius, height / 4f)
 
@@ -190,20 +204,17 @@ internal class TicketShape(val dividerX: () -> Float, val notchRadius: Float, va
 }
 
 /**
- * The stub, the 1.5 dp divider and the right side in a row as tall as the taller of the two sides. The stub takes its natural width, at most
- * [stubMaxShare] of the row, so its text wraps instead of taking the row from the right side; the right side takes the rest.
- * Measured directly rather than through `IntrinsicSize.Min`: a Row asks the stub's natural width without knowing the cap, so it sized the
- * right side's height at a width it never gets (and the stub at half of its own natural width) and left the ticket far taller than its content.
+ * The stub, the zero-width divider and the right side in a row as tall as the taller of the two sides. The stub is exactly [STUB_SHARE] of the
+ * row's width (the one width rule of every ticket), so its text wraps or shrinks instead of taking the row from the right side, which takes the rest.
  */
 @Composable
-private fun TicketRow(stubMaxShare: Float, stubShare: Float?, modifier: Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { measurables, constraints ->
+private fun TicketRow(modifier: Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { measurables, constraints ->
     val (stub, divider, right) = measurables
     val dividerWidth = divider.maxIntrinsicWidth(0)
-    val stubCap = if (stubMaxShare >= 1f || !constraints.hasBoundedWidth) constraints.maxWidth else (constraints.maxWidth * stubMaxShare).roundToInt()
-    val stubPlaceable = if (stubShare != null && constraints.hasBoundedWidth) {
-        val w = (constraints.maxWidth * stubShare).roundToInt()
+    val stubPlaceable = if (constraints.hasBoundedWidth) {
+        val w = (constraints.maxWidth * STUB_SHARE).roundToInt()
         stub.measure(Constraints(minWidth = w, maxWidth = w))
-    } else stub.measure(Constraints(maxWidth = stubCap))
+    } else stub.measure(Constraints())
     val rightWidth = (constraints.maxWidth - stubPlaceable.width - dividerWidth).coerceAtLeast(0)
     val rightPlaceable = right.measure(Constraints(minWidth = rightWidth, maxWidth = rightWidth))
     val height = maxOf(stubPlaceable.height, rightPlaceable.height).coerceIn(constraints.minHeight, constraints.maxHeight)
@@ -222,7 +233,7 @@ private fun TicketRow(stubMaxShare: Float, stubShare: Float?, modifier: Modifier
 @Composable
 internal fun TicketFrame(
     description: String, tag: String, modifier: Modifier, stub: @Composable ColumnScope.() -> Unit, right: @Composable ColumnScope.() -> Unit,
-    compact: Boolean = false, stubMaxShare: Float = 1f, selected: Boolean = false, stubShare: Float? = null,
+    compact: Boolean = false, selected: Boolean = false,
 ) {
     val t = LocalSeatCueTokens.current
     val density = LocalDensity.current
@@ -230,31 +241,27 @@ internal fun TicketFrame(
     // The divider sits right after the stub; its middle is the notch centre.
     // Read when the outline is drawn, after the layout that measured the stub: right in the first frame, no recomposition.
     val notchR = with(density) { NOTCH_RADIUS.toPx() }
-    val shape = TicketShape({ stubWidth + with(density) { 0.75.dp.toPx() } }, notchR, with(density) { 12.dp.toPx() }, with(density) { NOTCH_FILLET.toPx() }, stubShare)
+    val shape = TicketShape({ stubWidth + with(density) { 0.75.dp.toPx() } }, notchR, with(density) { 12.dp.toPx() }, with(density) { NOTCH_FILLET.toPx() }, STUB_SHARE)
     val second = t.primaryStops.lastOrNull() ?: t.accent
     val line = t.accent.copy(alpha = 0.22f)
     val dots = if (t.isDark) Color.White.copy(alpha = 0.4f) else t.text.copy(alpha = 0.3f)
     val pad = if (compact) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else PaddingValues(horizontal = 15.dp, vertical = 12.dp)
-    val stubPad = if (stubShare != null) PaddingValues(horizontal = 12.dp, vertical = pad.calculateTopPadding()) else pad
+    val stubPad = PaddingValues(horizontal = 12.dp, vertical = pad.calculateTopPadding())
     TicketRow(
-        stubMaxShare, stubShare,
         modifier.fillMaxWidth().testTag(tag).clearAndSetSemantics { contentDescription = description }
             .background(Brush.linearGradient(listOf(t.accent.copy(alpha = 0.12f), second.copy(alpha = 0.10f))), shape).border(if (selected) 2.dp else 1.dp, if (selected) Contrast.ensure(t.text, t.bg) else line, shape),
     ) {
         Column(
-            Modifier.testTag("ticket-stub").onSizeChanged { stubWidth = it.width }
-                .then(if (stubShare != null) Modifier else Modifier.widthIn(min = if (compact) 84.dp else 100.dp)).padding(stubPad),
+            Modifier.testTag("ticket-stub").onSizeChanged { stubWidth = it.width }.padding(stubPad),
             content = stub,
         )
-        // A share-sized stub needs no divider width: the dots sit on the stub's right edge, the notch centre.
-        Box(Modifier.width(if (stubShare != null) 0.dp else 1.5.dp).drawBehind {
+        // The divider has no width: the dots sit on the stub's right edge, the notch centre.
+        Box(Modifier.width(0.dp).drawBehind {
             val x = size.width / 2f
-            val r = effectiveNotchRadius(notchR, size.height)
-            // Round dots, 2.5 dp across and 5 dp apart, stopping short of the notches at both ends.
-            drawLine(
-                dots, Offset(x, r), Offset(x, size.height - r), strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.01f, 7.5.dp.toPx())),
-            )
+            val dot = 2.5.dp.toPx()
+            val ys = perforationDots(size.height, notchR, dot, 5.dp.toPx(), PERFORATION_MARGIN.toPx())
+            // Round dots between the two notches; the clip is a safety net, nothing is ever drawn above or below the ticket.
+            clipRect(left = -dot, top = 0f, right = dot, bottom = size.height) { ys.forEach { drawCircle(dots, dot / 2f, Offset(x, it)) } }
         })
         Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(4.dp), content = right)
     }
@@ -264,7 +271,7 @@ internal fun TicketFrame(
  * The show as a cinema ticket (mock `show-info-options.html` option B plus the owner's pin and "in N" tag): time, date and the
  * amber tag on the stub; a perforated divider; pin + venue, screen and the format on the right. One TalkBack description.
  * [compact] is the small row of alert details: a smaller time, no "in N" tag and no format badge, and [note] ("checked 40 s ago")
- * after the screen. The stub is always a quarter of the ticket; [stubScale] sizes its text (the match screen's big ticket). [clearOfTick] (step 3 only)
+ * after the screen. The stub is always [STUB_SHARE] of the ticket; [stubScale] sizes its text (the match screen's big ticket). [clearOfTick] (step 3 only)
  * keeps the venue line clear of the selected tick.
  */
 @Composable
@@ -282,12 +289,12 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
     val description = listOfNotNull(
         TIME.format(at), DATE_SPOKEN.format(at), tag?.let(::spoken), venue.takeIf { it.isNotBlank() }, screenText.takeIf { it.isNotBlank() }, note?.takeIf { it.isNotBlank() }, formatText,
     ).joinToString(", ")
-    TicketFrame(description, "ticket", modifier, compact = compact, selected = selected, stubShare = STUB_SHARE, stub = {
+    TicketFrame(description, "ticket", modifier, compact = compact, selected = selected, stub = {
         val time = TIME.format(at)
         val clock = time.substringBeforeLast(' ')
         FitStubText(
             { k -> buildAnnotatedString { append(clock); withStyle(SpanStyle(fontSize = 11.sp * stubScale * k, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)) { append(time.removePrefix(clock)) } } },
-            Modifier.testTag("ticket-time"), baseSize = 19.sp * stubScale, color = accent, fontFamily = t.titleFamily, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp,
+            Modifier.testTag("ticket-time"), baseSize = 20.sp * stubScale, color = accent, fontFamily = t.titleFamily, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp, oneLine = true,
         )
         // One line ("Mon 21 Dec"), shrunk a little to fit the quarter-width stub rather than wrapped into two lines with a gap between them.
         FitStubText(
@@ -310,10 +317,10 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
 }
 
 /** The ticket's stub is exactly this share of its width; the right part has the rest. */
-internal const val STUB_SHARE = 0.25f
+internal const val STUB_SHARE = 0.30f
 
 /**
- * Stub text in the narrow quarter: wraps at spaces and, when a single word (or a one-line [oneLine] tag) is still wider than the stub, shrinks in 6 % steps
+ * Stub text in the narrow stub: wraps at spaces and, when a single word (or a one-line [oneLine] tag) is still wider than the stub, shrinks in 6 % steps
  * (down to 60 %) instead of clipping. [build] makes the text for the current shrink factor, so spans scale with it.
  */
 @Composable

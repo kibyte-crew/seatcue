@@ -612,7 +612,7 @@ class CreateScreenTest {
         assertTrue("stub widths differ: $widths", widths.all { Math.abs(it - widths[0]) < 1f })
         (0..2).forEach { i ->
             val ticket = compose.onAllNodesWithTag("ticket", useUnmergedTree = true)[i].fetchSemanticsNode().boundsInRoot.width
-            assertEquals("stub is a quarter of ticket $i", 0.25f, widths[i] / ticket, 0.01f)
+            assertEquals("stub is 30 % of ticket $i", 0.30f, widths[i] / ticket, 0.01f)
         }
         compose.onAllNodesWithTag("show-option")[1].performScrollTo().performClick()
         val ticket = compose.onAllNodesWithTag("show-option")[1].fetchSemanticsNode().boundsInRoot
