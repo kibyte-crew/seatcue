@@ -371,6 +371,10 @@ class LookupApi(
         return parsed.details
     }
 
+    /** Just the poster URL: one already known from any movie page (a page lists other movies' posters too), whatever its age, else the movie's own page. */
+    suspend fun posterUrl(city: City, eventCode: String): String? =
+        load(eventCode.uppercase())?.posterUrl ?: movieDetails(city, eventCode).posterUrl
+
     // ---- Listings ----
 
     private fun parseItemList(html: String): List<Pair<String, String>> {

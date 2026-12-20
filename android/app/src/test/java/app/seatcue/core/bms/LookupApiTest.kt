@@ -264,6 +264,17 @@ class LookupApiTest {
         assertEquals(2, hits.count { it.startsWith("/movies/hyderabad/x/") })
     }
 
+    @Test fun posterUrlIsAnsweredFromAPageThatListedItAndFetchesOnlyWhenUnknown() = runBlocking {
+        serveFixtures()
+        val a = api()
+        a.movieDetails(hyd, "ET00526528")
+        val before = hits.count { it.startsWith("/movies/hyderabad/x/") }
+        assertTrue(a.posterUrl(hyd, "et00526583")!!.contains("oo-torture-prema-et00526583"))
+        assertEquals("a poster the first page listed needs no page of its own", before, hits.count { it.startsWith("/movies/hyderabad/x/") })
+        a.posterUrl(hyd, "ET00526528")
+        assertEquals(before, hits.count { it.startsWith("/movies/hyderabad/x/") })
+    }
+
     @Test fun movieDetailsDiskCacheSurvivesNewInstance() = runBlocking {
         serveFixtures()
         val dir = tmp.newFolder()

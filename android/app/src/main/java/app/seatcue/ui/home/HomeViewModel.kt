@@ -167,10 +167,12 @@ class HomeViewModel(
                 // A slow answer for a city the user has since left must not replace the current city's list.
                 if (nowShowingCity == city) nowShowing.value = movies
                 // A cold cache lists movies with no poster URL; the collage shows three, so fill those in (a failed lookup leaves the monogram).
-                movies.take(COLLAGE_TILES).filter { it.posterUrl == null }.forEach { m ->
-                    launch {
-                        val url = try { fetchPoster(city, m) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } ?: return@launch
-                        if (nowShowingCity == city) nowShowing.value = nowShowing.value.map { if (it.eventCode == m.eventCode) it.copy(posterUrl = url) else it }
+                // One after another: a movie page also lists other movies' posters, so the later lookups are often answered from the cache the first one filled.
+                launch {
+                    for (m in movies.take(COLLAGE_TILES).filter { it.posterUrl == null }) {
+                        val url = try { fetchPoster(city, m) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } ?: continue
+                        if (nowShowingCity != city) return@launch
+                        nowShowing.value = nowShowing.value.map { if (it.eventCode == m.eventCode) it.copy(posterUrl = url) else it }
                     }
                 }
             } catch (e: CancellationException) {
@@ -286,7 +288,7 @@ class HomeViewModel(
                     loadCities = { graph.lookupApi.cities() },
                     setDefaultCity = { graph.prefs.setDefaultCity(it) },
                     fetchNowShowing = { graph.lookupApi.listings(it)?.nowShowing.orEmpty() },
-                    fetchPoster = { city, movie -> graph.lookupApi.movieDetails(city, movie.eventCode).posterUrl },
+                    fetchPoster = { city, movie -> graph.lookupApi.posterUrl(city, movie.eventCode) },
                     cityHolder = graph.cityList,
                     appScope = graph.appScope,
                 )
