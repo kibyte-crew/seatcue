@@ -136,16 +136,17 @@ private val MAX_HANG = 14.dp
  * The format's logo sized so its letters are [capHeight] tall (mono logos tinted with [tint]); the generic icon for unknown formats, 1.15 x [capHeight].
  * A tile mark (Barco) keeps [tileHeight] instead. [minHeight] and [maxHeight] bound the height (the cap wins over the floor).
  * In a Row it sits on the baseline of `Text(Modifier.alignByBaseline())` words, unless the mark hangs more than [MAX_HANG] below its baseline (the stacked
- * Dolby marks' caption at large text): then it is centred, because aligned it would outgrow a chip.
+ * Dolby marks' caption at large text), or when [centered] is set: then it is centred, because aligned it would outgrow a chip.
  */
 @Composable
 fun RowScope.FormatMark(
     format: String, tint: Color, capHeight: Dp, modifier: Modifier = Modifier, tileHeight: Dp = 16.dp, minHeight: Dp = 0.dp, maxHeight: Dp = Dp.Infinity,
+    centered: Boolean = false,
 ) {
     val baseline = FormatLogos.baselineOf(format)
     val ideal = if (FormatLogos.forFormat(format)?.tile == true) tileHeight else maxOf(minHeight, capHeight / (baseline - FormatLogos.capTopOf(format)))
     val height = minOf(ideal, maxHeight)
-    val aligned = if (height * (1 - baseline) > MAX_HANG) modifier else modifier.alignBy { (it.measuredHeight * baseline).roundToInt() }
+    val aligned = if (centered || height * (1 - baseline) > MAX_HANG) modifier else modifier.alignBy { (it.measuredHeight * baseline).roundToInt() }
     FormatMarkAtHeight(format, tint, height, aligned)
 }
 

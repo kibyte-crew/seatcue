@@ -309,7 +309,7 @@ class FormatLogosTest {
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun badgeMarkAndWordsShareABaseline() {
+    fun badgeMarkAndWordsShareACentreLine() {
         val formats = listOf("DOLBY ATMOS LASER 4K", "IMAX LASER", "HDR BY BARCO", "SCREENX LASER", "DTS:X LASER")
         rule.setContent {
             SeatCueTheme(Appearance()) {
@@ -323,7 +323,7 @@ class FormatLogosTest {
             val results = mutableListOf<TextLayoutResult>()
             words.config[SemanticsActions.GetTextLayoutResult].action!!(results)
             assertEquals("$f: one line", 1, results[0].lineCount)
-            assertEquals(f, dp(words.boundsInRoot.top + results[0].getLineBaseline(0)), dp(m.boundsInRoot.top + FormatLogos.baselineOf(f) * m.size.height), 0.5f)
+            assertEquals(f, dp(words.boundsInRoot.center.y), dp(m.boundsInRoot.center.y), 0.5f)
         }
     }
 
