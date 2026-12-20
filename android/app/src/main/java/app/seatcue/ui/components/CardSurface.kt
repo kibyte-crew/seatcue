@@ -31,7 +31,7 @@ val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
 /**
  * The card paint every card shares. A theme without glass ([SeatCueTokens.isGlass] false: Material You) gets today's flat `card` fill and
  * [edge] (default the hairline); [opaque] composites the fill over the page first. Frost is glass at Appearance.glassIntensity: a dark (light mode: white)
- * tint, white edge and a top highlight, and, on API 31+ with a [LocalHazeState] backdrop, a Haze blur of the backdrop under them.
+ * tint, and a white edge of the same strength on all four sides, and, on API 31+ with a [LocalHazeState] backdrop, a Haze blur of the backdrop under them.
  * Without the blur (API 30, or no backdrop in scope) the tint and edge still follow the slider. Also clips the content to [shape].
  */
 @Composable
@@ -46,6 +46,5 @@ fun Modifier.cardSurface(shape: Shape, opaque: Boolean = false, edge: Color? = n
         clip(shape).hazeBlur(HazeInput.Sources(haze), HazeBlurStyle { blurRadius(g.blur); noiseFactor(0f) })
     } else clip(shape)
     return frosted.background(g.tintColor.copy(alpha = g.tintAlpha))
-        .drawBehind { if (g.highlightAlpha > 0f) drawRect(Color.White.copy(alpha = g.highlightAlpha), size = Size(size.width, 1.dp.toPx())) }
         .border(1.dp, edge ?: Color.White.copy(alpha = g.hairlineAlpha), shape)
 }

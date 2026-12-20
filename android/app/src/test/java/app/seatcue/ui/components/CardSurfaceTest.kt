@@ -48,7 +48,6 @@ class CardSurfaceTest {
         assertEquals(0.dp, g.blur)
         assertEquals(0.16f, g.tintAlpha, 0.001f)
         assertEquals(0.10f, g.hairlineAlpha, 0.001f)
-        assertEquals(0f, g.highlightAlpha, 0f)
     }
 
     @Test fun glassFullIsHeavy() {
@@ -56,7 +55,6 @@ class CardSurfaceTest {
         assertEquals(28.dp, g.blur)
         assertEquals(0.56f, g.tintAlpha, 0.001f)
         assertEquals(0.20f, g.hairlineAlpha, 0.001f)
-        assertEquals(0.10f, g.highlightAlpha, 0.001f)
     }
 
     @Test fun glassMidIsFrosted() {
@@ -64,7 +62,6 @@ class CardSurfaceTest {
         assertEquals(14.dp, g.blur)
         assertEquals(0.36f, g.tintAlpha, 0.001f)
         assertEquals(0.15f, g.hairlineAlpha, 0.001f)
-        assertEquals(0f, g.highlightAlpha, 0.001f)
     }
 
     @Test fun darkGlassTintsWithTheMocksCardColourAndLandsAtFortyPercentByDefault() {
