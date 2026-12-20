@@ -2,6 +2,8 @@ package app.seatcue.ui.components
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertTextEquals
@@ -237,14 +239,40 @@ class ShowTicketTest {
         assertTrue("without the fillet the join is sharp", sharpestTurn(TicketShape(dividerX = 90f, notchRadius = 7f, corner = 12f, fillet = 0f)) > 45.0)
     }
 
-    @Test fun twoPartFormatBadgeCentresBothPartsVerticallyInTheBadge() {
-        compose.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { Box(Modifier.width(360.dp)) { FormatBadge("Dolby Atmos Barco Flagship", "DOLBY ATMOS BARCO FLAGSHIP") } } }
-        val badge = text("ticket-format").getUnclippedBoundsInRoot()
-        for (tag in listOf("ticket-format-mark", "ticket-format-text")) {
-            val part = text(tag).getUnclippedBoundsInRoot()
-            val above = part.top - badge.top
-            val below = badge.bottom - part.bottom
-            assertTrue("$tag gaps: above $above, below $below", kotlin.math.abs((above - below).value) <= 1f)
-        }
+    /** Badge top to the first row's visible top, and the last row's baseline to the badge bottom, in dp. */
+    private fun badgeInkGaps(width: Int, raw: String): Triple<Float, Float, Int> {
+        compose.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { Box(Modifier.width(width.dp)) { FormatBadge(FormatLogos.displayName(raw), raw) } } }
+        val d = compose.density.density
+        val badge = text("ticket-format").fetchSemanticsNode()
+        val badgeTop = badge.positionInRoot.y
+        val mark = text("ticket-format-mark").fetchSemanticsNode()
+        val markInkTop = mark.positionInRoot.y + FormatLogos.capTopOf(raw) * mark.size.height
+        val words = text("ticket-format-text").fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        words.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        val layout = results.single()
+        val wordsCapTop = words.positionInRoot.y + layout.getLineBaseline(0) - 11.5f * 0.727f * compose.density.fontScale * d
+        val wordsBaseline = words.positionInRoot.y + layout.getLineBaseline(layout.lineCount - 1)
+        val top = (minOf(markInkTop, wordsCapTop) - badgeTop) / d
+        val bottom = (badgeTop + badge.size.height - wordsBaseline) / d
+        return Triple(top, bottom, layout.lineCount)
+    }
+
+    @Test fun twoRowFormatBadgeHasEqualInkGapsAboveAndBelow() {
+        val (top, bottom, lines) = badgeInkGaps(110, "DOLBY ATMOS BARCO FLAGSHIP")
+        val mark = text("ticket-format-mark").fetchSemanticsNode().positionInRoot.y
+        val words = text("ticket-format-text").fetchSemanticsNode().positionInRoot.y
+        assertTrue("logo row above the words row (mark $mark, words $words)", words > mark)
+        assertEquals("top gap $top vs bottom gap $bottom ($lines lines)", top, bottom, 0.75f)
+        assertEquals(7f, top, 0.75f)
+    }
+
+    @Test fun oneRowFormatBadgeHasEqualInkGapsAboveAndBelow() {
+        val (top, bottom, _) = badgeInkGaps(360, "DOLBY ATMOS BARCO FLAGSHIP")
+        val mark = text("ticket-format-mark").fetchSemanticsNode().positionInRoot.y
+        val words = text("ticket-format-text").fetchSemanticsNode()
+        assertTrue("one row: the words start beside the logo", words.positionInRoot.y < mark + text("ticket-format-mark").fetchSemanticsNode().size.height)
+        assertEquals("top gap $top vs bottom gap $bottom", top, bottom, 0.75f)
+        assertEquals(7f, top, 0.75f)
     }
 }

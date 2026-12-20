@@ -6,13 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -38,6 +37,8 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -51,6 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -279,12 +282,15 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
     })
 }
 
+/** The gap from the badge's top to the top of its first row's visible glyphs, and from its last row's baseline to its bottom: equal. */
+private val FORMAT_BADGE_INK_GAP = 7.dp
+
 /**
  * The format as a small pill: its logo followed by what the name adds to it ("HDR BY BARCO" -> Barco logo, "HDR"), else its display name. The words wrap
- * wrap under the logo (up to two lines) when the pill is narrower than both; on one line logo and words share one centre line, with equal padding
- * above and below, so the pill is the same height whatever the parts.
+ * under the logo (up to two lines) when the pill is narrower than both; on one line logo and words share one centre line. What the eye measures is
+ * ink, not boxes: the gap from the pill's top to the first row's visible top (the logo's cap line, or the words' cap line) equals the gap from the
+ * last row's baseline to the pill's bottom ([FORMAT_BADGE_INK_GAP] each; descenders may hang into the lower one).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FormatBadge(text: String, raw: String) {
     val t = LocalSeatCueTokens.current
@@ -292,21 +298,64 @@ internal fun FormatBadge(text: String, raw: String) {
     val pill = Modifier.clip(RoundedCornerShape(6.dp)).background(t.text.copy(alpha = 0.12f))
     val name = FormatLogos.chipText(raw)
     val stacked = FormatLogos.forFormat(raw)?.stacked == true
-    if (FormatLogos.forFormat(raw) != null) FlowRow(
-        pill.clearAndSetSemantics { contentDescription = text; testTag = "ticket-format" }.padding(horizontal = 7.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        // Both parts sit on the row's centre line (no baseline alignment: the logo's caption hangs below its baseline and pushed the words off-centre).
-        if (name.isEmpty()) FormatMarkAtHeight(raw, ink, if (stacked) 18.dp else 13.dp, Modifier.testTag("ticket-format-mark"))
-        else FormatMark(raw, ink, capHeightOf(11.5.sp), Modifier.testTag("ticket-format-mark"), tileHeight = 13.dp, minHeight = if (stacked) 18.dp else 0.dp, centered = true)
-        if (name.isNotEmpty()) Text(
-            name, Modifier.testTag("ticket-format-text"), color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
-            lineHeight = 14.sp, style = TextStyle(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)),
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
+    val capHeight = capHeightOf(11.5.sp)
+    if (FormatLogos.forFormat(raw) != null) {
+        val markHeight = if (name.isEmpty()) (if (stacked) 18.dp else 13.dp) else formatMarkHeight(raw, capHeight, 13.dp, if (stacked) 18.dp else 0.dp, Dp.Infinity)
+        val capTop = FormatLogos.capTopOf(raw)
+        val markBaseline = FormatLogos.baselineOf(raw)
+        Layout(
+            content = {
+                FormatMarkAtHeight(raw, ink, markHeight, Modifier.testTag("ticket-format-mark"))
+                if (name.isNotEmpty()) Text(
+                    name, Modifier.testTag("ticket-format-text"), color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
+                    lineHeight = 14.sp, style = TextStyle(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            },
+            modifier = pill.clearAndSetSemantics { contentDescription = text; testTag = "ticket-format" }.padding(horizontal = 7.dp),
+        ) { measurables, constraints ->
+            val gap = 5.dp.roundToPx()
+            val rowGap = 2.dp.roundToPx()
+            val edge = FORMAT_BADGE_INK_GAP.roundToPx()
+            val loose = Constraints(maxWidth = constraints.maxWidth)
+            val mark = measurables[0].measure(loose)
+            val words = measurables.getOrNull(1)?.measure(loose)
+            val markInkTop = (mark.height * capTop).roundToInt()
+            val markBase = (mark.height * markBaseline).roundToInt()
+            var markY = 0
+            var wordsY = 0
+            val inkTop: Int
+            val lastBase: Int
+            var bottomMin = 0   // a lone logo's caption may hang below its baseline; the pill never clips it
+            var width = mark.width
+            var wordsX = 0
+            if (words == null) {
+                inkTop = markInkTop; lastBase = markBase; bottomMin = mark.height
+            } else {
+                val wordsCapTop = words[FirstBaseline] - capHeight.roundToPx()
+                if (mark.width + gap + words.width <= constraints.maxWidth) {
+                    val rowH = maxOf(mark.height, words.height)
+                    markY = (rowH - mark.height) / 2; wordsY = (rowH - words.height) / 2
+                    inkTop = minOf(markY + markInkTop, wordsY + wordsCapTop)
+                    width = mark.width + gap + words.width
+                    wordsX = mark.width + gap
+                } else {
+                    wordsY = mark.height + rowGap
+                    inkTop = markInkTop
+                    width = maxOf(mark.width, words.width)
+                }
+                lastBase = wordsY + words[LastBaseline]
+            }
+            val top = edge - inkTop
+            val height = maxOf(top + lastBase + edge, top + bottomMin)
+            layout(constraints.constrainWidth(width), constraints.constrainHeight(height)) {
+                mark.placeRelative(0, top + markY)
+                words?.placeRelative(wordsX, top + wordsY)
+            }
+        }
     }
     else Text(
-        text, pill.testTag("ticket-format").padding(horizontal = 7.dp, vertical = 4.dp), color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold,
-        letterSpacing = 0.4.sp,
+        text, pill.testTag("ticket-format").padding(horizontal = 7.dp).paddingFromBaseline(top = FORMAT_BADGE_INK_GAP + capHeight, bottom = FORMAT_BADGE_INK_GAP), color = ink, fontSize = 11.5.sp,
+        fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
     )
 }

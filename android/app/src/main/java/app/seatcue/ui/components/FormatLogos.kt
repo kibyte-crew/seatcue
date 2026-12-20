@@ -144,10 +144,15 @@ fun RowScope.FormatMark(
     centered: Boolean = false,
 ) {
     val baseline = FormatLogos.baselineOf(format)
-    val ideal = if (FormatLogos.forFormat(format)?.tile == true) tileHeight else maxOf(minHeight, capHeight / (baseline - FormatLogos.capTopOf(format)))
-    val height = minOf(ideal, maxHeight)
+    val height = formatMarkHeight(format, capHeight, tileHeight, minHeight, maxHeight)
     val aligned = if (centered || height * (1 - baseline) > MAX_HANG) modifier else modifier.alignBy { (it.measuredHeight * baseline).roundToInt() }
     FormatMarkAtHeight(format, tint, height, aligned)
+}
+
+/** The height [FormatMark] gives [format]'s logo: its letters [capHeight] tall (a tile mark keeps [tileHeight]), within [minHeight] and [maxHeight]. */
+internal fun formatMarkHeight(format: String, capHeight: Dp, tileHeight: Dp, minHeight: Dp, maxHeight: Dp): Dp {
+    val ideal = if (FormatLogos.forFormat(format)?.tile == true) tileHeight else maxOf(minHeight, capHeight / (FormatLogos.baselineOf(format) - FormatLogos.capTopOf(format)))
+    return minOf(ideal, maxHeight)
 }
 
 /** The format's logo at a fixed [height]: for logo-only chips and badges, where there are no words to match. */
