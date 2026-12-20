@@ -313,7 +313,7 @@ private fun CityChip(name: String?, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
     val ink = Contrast.ensure(t.text, t.bg.compositeOver(t.card))
     // The pin and chevron are sized in sp like the name (so they grow with the phone's font size) and are clearly larger than its capitals.
-    val pinSize = with(LocalDensity.current) { 26.sp.toDp() }
+    val pinSize = with(LocalDensity.current) { 22.sp.toDp() }
     val chevronSize = with(LocalDensity.current) { 20.sp.toDp() }
     // The touch target is 48 dp high; the pill inside is at least 36 dp (it grows with the text) and at most CityChipMaxWidth wide, a longer name ends in an ellipsis.
     Box(
