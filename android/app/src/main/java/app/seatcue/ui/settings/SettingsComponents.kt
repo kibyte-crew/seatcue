@@ -135,7 +135,7 @@ fun RowLabel(title: String, subtitle: String?, reason: String?, modifier: Modifi
     Column(modifier) {
         Text(title, color = t.text, fontSize = 15.1.sp, fontWeight = FontWeight.Medium)
         val line = reason ?: subtitle
-        if (line != null) Text(line, color = Contrast.ensure(t.muted, t.bg), fontSize = 12.2.sp, modifier = Modifier.padding(top = 1.dp))
+        if (line != null) Text(line, color = Contrast.ensure(t.muted, t.bg), fontSize = 12.2.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 1.dp).testTag("row-subtitle"))
     }
 }
 
