@@ -185,10 +185,12 @@ internal fun KvRow(
     }
     Layout(
         {
-            Text(label, color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp)
+            Text(label, color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp, style = androidx.compose.ui.text.TextStyle(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading))
             Text(
                 value, Modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier),
                 color = Contrast.ensure(valueColor ?: t.text, t.bg), fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
+                // Balanced lines: a wrapped value splits in two halves ("every 60 s · / up to 5 shows"), never a lone last word.
+                style = androidx.compose.ui.text.TextStyle(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
             )
         },
         Modifier.weight(1f),
