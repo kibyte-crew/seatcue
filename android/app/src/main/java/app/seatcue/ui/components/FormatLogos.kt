@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.seatcue.R
+import app.seatcue.ui.kit.CapHeightRatio
 import kotlin.math.roundToInt
 
 /**
@@ -122,12 +123,9 @@ object FormatLogos {
     }
 }
 
-/** Inter's capital height as a fraction of the font size; what the logos' letters are matched to. */
-private const val CAP_HEIGHT_RATIO = 0.727f
-
 /** Height of the capitals of text set at [fontSize], following the user's font scale. */
 @Composable
-fun capHeightOf(fontSize: TextUnit): Dp = with(LocalDensity.current) { (fontSize * CAP_HEIGHT_RATIO).toDp() }
+fun capHeightOf(fontSize: TextUnit): Dp = with(LocalDensity.current) { (fontSize * CapHeightRatio).toDp() }
 
 /** The most a mark may hang below its baseline and still be baseline-aligned with words: a 39 dp chip has about this much room under its words' baseline at 1.5 x text. */
 private val MAX_HANG = 14.dp
