@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -218,10 +219,10 @@ class HomeScreenTest {
                 )
             }
         }
-        rule.onNodeWithText("Hyderabad ▾").assertExists()
+        rule.onNode(hasTestTag("city-chip") and hasText("Hyderabad")).assertExists()
         city = City("Bengaluru", "bengaluru", "BANG")   // picked in Settings or Setup: the stored city flow emits
         rule.waitForIdle()
-        rule.onNodeWithText("Bengaluru ▾").assertExists()
+        rule.onNode(hasTestTag("city-chip") and hasText("Bengaluru")).assertExists()
     }
 
     @Test fun emptyStateShown() {

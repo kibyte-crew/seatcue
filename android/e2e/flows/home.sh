@@ -7,7 +7,7 @@ spec(){ echo "'{\"city\":\"hyderabad\",\"regionCode\":\"HYD\",\"movieQuery\":\"x
 "$A" broadcast DEBUG_CLEAR >/dev/null; sleep 2
 "$A" launch; sleep 5
 "$A" shot 01-home-empty@home
-"$A" tapt "Hyderabad ▾"; sleep 2
+"$A" tapid city-chip; sleep 2
 "$A" shot 02-city-sheet
 "$A" back; sleep 1   # closes the sheet; Hyderabad is the default city
 for t in "Monsoon Static" "The Last Signal" "Glass Harbor"; do "$A" broadcast DEBUG_SEED --es spec "$(spec "$t")" >/dev/null; sleep 1; done

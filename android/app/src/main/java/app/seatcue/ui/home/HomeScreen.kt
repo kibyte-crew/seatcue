@@ -310,21 +310,23 @@ private val CityChipMaxWidth = 132.dp
 @Composable
 private fun CityChip(name: String?, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
-    val bg = t.pillSecondaryBg.compositeOver(t.bg)
+    val ink = Contrast.ensure(t.text, t.bg.compositeOver(t.card))
     // The touch target is 48 dp high; the pill inside is at least 36 dp (it grows with the text) and at most CityChipMaxWidth wide, a longer name ends in an ellipsis.
     Box(
         Modifier.padding(start = 4.dp).widthIn(max = CityChipMaxWidth).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).testTag("city-chip"),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(bg).padding(horizontal = 14.dp).testTag("city-pill"), contentAlignment = Alignment.Center) {
-            val ink = Contrast.ensure(t.pillSecondaryText, bg)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(SymbolIcons.LocationOn, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp).testTag("city-pin"))
-                Text(
-                    "${name ?: "Choose city"} ▾", Modifier.weight(1f, fill = false).padding(start = 8.dp, end = 2.dp), color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
+        // The same glass as every card, so the pill belongs to the page instead of being a flat grey slab.
+        Row(
+            Modifier.heightIn(min = 36.dp).cardSurface(CircleShape).padding(start = 10.dp, end = 8.dp).testTag("city-pill"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(SymbolIcons.LocationOn, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp).testTag("city-pin"))
+            Text(
+                name ?: "Choose city", Modifier.weight(1f, fill = false).padding(start = 6.dp), color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Icon(SymbolIcons.ExpandMore, contentDescription = null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
         }
     }
 }
