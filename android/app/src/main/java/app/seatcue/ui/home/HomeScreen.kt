@@ -319,9 +319,9 @@ private fun CityChip(name: String?, onClick: () -> Unit) {
         Box(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(bg).padding(horizontal = 14.dp).testTag("city-pill"), contentAlignment = Alignment.Center) {
             val ink = Contrast.ensure(t.pillSecondaryText, bg)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(SymbolIcons.LocationOn, contentDescription = null, tint = ink, modifier = Modifier.size(16.dp).testTag("city-pin"))
+                Icon(SymbolIcons.LocationOn, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp).testTag("city-pin"))
                 Text(
-                    "${name ?: "Choose city"} ▾", Modifier.weight(1f, fill = false).padding(start = 4.dp, end = 2.dp), color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    "${name ?: "Choose city"} ▾", Modifier.weight(1f, fill = false).padding(start = 8.dp, end = 2.dp), color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

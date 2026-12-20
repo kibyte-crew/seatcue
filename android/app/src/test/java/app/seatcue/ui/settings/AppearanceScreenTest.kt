@@ -88,6 +88,19 @@ class AppearanceScreenTest {
         rule.onNodeWithTag("true-black").assertIsEnabled()
     }
 
+    @Test fun pickingDarkTurnsTrueBlackOnAndLeavesItAloneOtherwise() {
+        show(Appearance(mode = Mode.SYSTEM, trueBlack = false))
+        rule.onNodeWithTag("mode-Light").performScrollTo().performClick()
+        assertTrue(!appearance.trueBlack)
+        rule.onNodeWithTag("mode-Dark").performScrollTo().performClick()
+        assertTrue(appearance.trueBlack)
+        // turned off by hand, it stays off until Dark is picked again
+        rule.onNodeWithTag("true-black").performScrollTo().performClick()
+        assertTrue(!appearance.trueBlack)
+        rule.onNodeWithTag("mode-System").performScrollTo().performClick()
+        assertTrue(!appearance.trueBlack)
+    }
+
     @Test fun previewButtonNotInsideTile() {
         show(Appearance())
         rule.onNodeWithTag("preview-create-alert").assertExists()
