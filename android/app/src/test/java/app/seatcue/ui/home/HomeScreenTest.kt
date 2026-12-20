@@ -160,9 +160,7 @@ class HomeScreenTest {
     @Test fun spotlightManyCrumbsWrapInsideCard() {
         val seats = (1..8).map { "G$it" }
         show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = seats)))
-        assertCrumbsInsideCard(6)
-        rule.onNodeWithText("+3", useUnmergedTree = true).assertExists()
-        rule.onNodeWithContentDescription("and 3 more seats", useUnmergedTree = true).assertExists()
+        assertCrumbsInsideCard(8)
         val art = bounds("hero-art-1")
         assertEquals("poster keeps 2:3", 2f / 3f, art.width / art.height, 0.03f)
     }
@@ -517,12 +515,38 @@ class HomeScreenTest {
         }
     }
 
-    @Test fun seatCrumbsOfOneCardAreEqualSquares() {
-        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = listOf("A1", "G12", "AA20", "H3", "J10", "K7", "L2"))))
-        val crumbs = rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true)
-        crumbs.assertCountEquals(6)
-        val sizes = (0 until 6).map { crumbs[it].getUnclippedBoundsInRoot().let { b -> (b.right - b.left).value to (b.bottom - b.top).value } }
-        sizes.forEach { (w, h) -> assertEquals("square", w, h, 0.1f); assertEquals("same width", sizes[0].first, w, 0.1f) }
+    private fun crumbDp(i: Int) = rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true)[i].getUnclippedBoundsInRoot().let { (it.right - it.left).value to (it.bottom - it.top).value }
+
+    @Test fun seatCrumbsArePillsOfTheSameHeightAndLabelWidth() {
+        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = listOf("A1", "G12", "AA20", "H3"))))
+        rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true).assertCountEquals(4)
+        val sizes = (0 until 4).map(::crumbDp)
+        sizes.forEach { (_, h) -> assertEquals("pill height", 24f, h, 0.1f) }
+        assertTrue("wider label, wider pill: ${sizes.map { it.first }}", sizes[1].first > sizes[2].first && sizes[2].first > sizes[0].first)
+    }
+
+    @Test fun twelveSeatsShowTenPillsAndAPlusTwo() {
+        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = (1..12).map { "G$it" })))
+        rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true).assertCountEquals(11)
+        rule.onNodeWithText("+2", useUnmergedTree = true).assertExists()
+        rule.onNodeWithContentDescription("2 more seats", useUnmergedTree = true).assertExists()
+        assertEquals(24f, crumbDp(10).second, 0.1f)
+    }
+
+    @Test fun exactlyTenSeatsShowTenPillsAndNoPlus() {
+        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = (1..10).map { "G$it" })))
+        rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true).assertCountEquals(10)
+    }
+
+    @Test fun twentyFiveSeatsShowTenPillsAndAPlusFifteen() {
+        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = (1..25).map { "G$it" })))
+        rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true).assertCountEquals(11)
+        rule.onNodeWithText("+15", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun elevenSeatsDescribeTheOverflowInTheSingular() {
+        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = (1..11).map { "G$it" })))
+        rule.onNodeWithContentDescription("1 more seat", useUnmergedTree = true).assertExists()
     }
 
     @Test fun pausedAlertOffersResume() {

@@ -81,6 +81,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.round
+import app.seatcue.ui.motion.rememberMotionEnabled
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.semantics.contentDescription
@@ -602,19 +614,40 @@ private fun AlertTile(
     modifier: Modifier, rippleShape: Shape = RectangleShape, content: @Composable BoxScope.() -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    // Where the finger last went down, in the tile's own coordinates: the menu opens right below it.
+    var touch by remember { mutableStateOf(IntOffset.Zero) }
     Box(modifier.then(if (isNew) Modifier.springDropIn(a.id) else Modifier).testTag(tag)) {
-        Box(Modifier.fillMaxWidth().clip(rippleShape).combinedClickable(onClick = { onOpen(a.id) }, onLongClick = { menu = true })) { content() }
-        if (menu) AlertMenu(a, { menu = false }, onSetPaused, onDelete)
+        Box(
+            Modifier.fillMaxWidth().clip(rippleShape)
+                .pointerInput(Unit) { awaitEachGesture { touch = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position.round() } }
+                .combinedClickable(onClick = { onOpen(a.id) }, onLongClick = { menu = true }),
+        ) { content() }
+        if (menu) AlertMenu(a, touch, { menu = false }, onSetPaused, onDelete)
     }
 }
 
-/** The long-press menu: a glass card popup of 48 dp rows (20 dp icon + label), the destructive Delete last, after a divider; an outside tap dismisses it. */
+/**
+ * The long-press menu: a glass card popup of 48 dp rows (20 dp icon + label), the destructive Delete last, after a divider; an outside tap dismisses it.
+ * It opens just below the press point [touch] (the tile's coordinates), above it near the bottom of the screen ([alertMenuPosition]), and eases in
+ * (scale and fade, 140 ms) unless motion is off.
+ */
 @Composable
-private fun AlertMenu(a: AlertView, onDismiss: () -> Unit, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit) {
+private fun AlertMenu(a: AlertView, touch: IntOffset, onDismiss: () -> Unit, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit) {
     val t = LocalSeatCueTokens.current
     val shape = RoundedCornerShape(16.dp)
-    Popup(alignment = Alignment.Center, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        Column(Modifier.testTag("alert-menu").width(IntrinsicSize.Max).widthIn(min = 180.dp).cardSurface(shape, opaque = true).padding(vertical = 4.dp)) {
+    val motion = rememberMotionEnabled()
+    val density = LocalDensity.current
+    val bottomReserved = WindowInsets.navigationBars.getBottom(density)
+    val provider = remember(touch, density, bottomReserved) {
+        with(density) { AlertMenuPositionProvider(touch, gap = 8.dp.roundToPx(), margin = 12.dp.roundToPx(), leftOverhang = 16.dp.roundToPx(), bottomReserved = bottomReserved) }
+    }
+    val enter = remember { Animatable(if (motion) 0f else 1f) }
+    Popup(popupPositionProvider = provider, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        LaunchedEffect(Unit) { if (enter.value < 1f) enter.animateTo(1f, tween(140)) }
+        Column(Modifier.testTag("alert-menu").graphicsLayer {
+            val p = enter.value
+            alpha = p; scaleX = 0.92f + 0.08f * p; scaleY = 0.92f + 0.08f * p; transformOrigin = TransformOrigin(0.15f, 0.5f)
+        }.width(IntrinsicSize.Max).widthIn(min = 180.dp).cardSurface(shape, opaque = true).padding(vertical = 4.dp)) {
             if (a.effectiveStatus() != AlertStatus.ENDED) {
                 AlertMenuRow(if (a.paused) SymbolIcons.PlayArrow else SymbolIcons.Pause, if (a.paused) "Resume" else "Pause", t.text) { onDismiss(); onSetPaused(a.id, !a.paused) }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
@@ -690,11 +723,11 @@ private fun Hero(
                     if (whereLine != null) Text(whereLine, color = muted, fontSize = 12.7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val seats = a.heroSeats()
                     if (seats.isNotEmpty()) {
-                        // More than six: the first five and a "+N" crumb, so the column never grows without bound.
-                        val shown = if (seats.size > 6) seats.take(5) else seats
-                        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // More than ten: the first ten and a muted "+N" pill, so the column never grows without bound.
+                        val shown = seats.take(MAX_SEAT_PILLS)
+                        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             shown.forEach { SeatCrumb(it) }
-                            if (shown.size < seats.size) (seats.size - shown.size).let { n -> SeatCrumb("+$n", "and $n more seats") }
+                            if (shown.size < seats.size) (seats.size - shown.size).let { n -> SeatCrumb("+$n", if (n == 1) "1 more seat" else "$n more seats", muted = true) }
                         }
                     }
                 }
@@ -703,17 +736,27 @@ private fun Hero(
     }
 }
 
-/** One picked seat: every mark is the same 34 dp rounded square (the seat map's corner shape, scaled up), the label centred on one line, tinted with the accent. */
+private const val MAX_SEAT_PILLS = 10
+
+/**
+ * One picked seat: a 24 dp pill as wide as its label plus 10 dp each side, the 12 sp label centred on one line, accent tinted with a 1 dp accent border.
+ * The overflow pill ([muted]) has a hairline border and no tint.
+ */
 @Composable
-private fun SeatCrumb(id: String, description: String? = null) {
+private fun SeatCrumb(id: String, description: String? = null, muted: Boolean = false) {
     val t = LocalSeatCueTokens.current
-    val color = Contrast.ensure(t.accent, t.bg)
-    val shape = RoundedCornerShape(6.dp)
+    val color = if (muted) t.cardMuted() else Contrast.ensure(t.accent, t.bg)
     Box(
         Modifier.testTag("seat-crumb").then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .size(34.dp).background(color.copy(alpha = 0.14f), shape).border(1.5.dp, color, shape),
+            .height(24.dp).then(if (muted) Modifier else Modifier.background(color.copy(alpha = 0.14f), CircleShape))
+            .border(1.dp, if (muted) t.hairline else color.copy(alpha = 0.6f), CircleShape).padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(id, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, textAlign = TextAlign.Center) }
+    ) {
+        Text(
+            id, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp, maxLines = 1, softWrap = false,
+            style = TextStyle(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)),
+        )
+    }
 }
 
 /** A grid tile: the whole 2:3 poster (14 dp corners) with the pill on its top-left, then the title (up to two lines) below it. Tiles in a row share a height. */
