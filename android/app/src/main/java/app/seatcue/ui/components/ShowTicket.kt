@@ -289,10 +289,10 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
             { k -> buildAnnotatedString { append(clock); withStyle(SpanStyle(fontSize = 11.sp * stubScale * k, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp)) { append(time.removePrefix(clock)) } } },
             Modifier.testTag("ticket-time"), baseSize = 19.sp * stubScale, color = accent, fontFamily = t.titleFamily, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp,
         )
-        // The day and month stay together, so a wrap falls after the weekday: "Mon" / "21 Dec".
+        // One line ("Mon 21 Dec"), shrunk a little to fit the quarter-width stub rather than wrapped into two lines with a gap between them.
         FitStubText(
-            { AnnotatedString(DATE.format(at).let { it.substringBeforeLast(' ') + '\u00A0' + it.substringAfterLast(' ') }) },
-            Modifier.padding(top = 3.dp).testTag("ticket-date"), baseSize = 11.5.sp * stubScale, color = Contrast.ensure(t.text, t.bg),
+            { AnnotatedString(DATE.format(at)) },
+            Modifier.padding(top = 3.dp).testTag("ticket-date"), baseSize = 11.5.sp * stubScale, color = Contrast.ensure(t.text, t.bg), oneLine = true,
         )
         if (tag != null) FitStubText(
             { AnnotatedString(tag) }, Modifier.padding(top = 6.dp).testTag("ticket-tag").clip(RoundedCornerShape(12.dp)).background(t.warning.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp),

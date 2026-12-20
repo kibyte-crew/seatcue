@@ -107,7 +107,7 @@ class ShowTicketTest {
     @Test fun ticketShowsTimeDateVenueScreenFormat() {
         show()
         text("ticket-time").assertTextEquals("7:30 PM")
-        text("ticket-date").assertTextEquals("Sat 13\u00A0Dec")
+        text("ticket-date").assertTextEquals("Sat 13 Dec")
         text("ticket-tag").assertTextEquals("in 2 h")
         text("ticket-venue").assertTextEquals("ALLU Kokapet")
         text("ticket-screen").assertTextEquals("Screen 1")
@@ -193,7 +193,7 @@ class ShowTicketTest {
                 assertTrue("$tag x$s ellipsized", (0 until r.single().lineCount).none { r.single().isLineEllipsized(it) })
             }
             text("ticket-time").assertTextEquals("10:30 PM")
-            text("ticket-date").assertTextEquals("Mon 21\u00A0Dec")
+            text("ticket-date").assertTextEquals("Mon 21 Dec")
             text("ticket-tag").assertTextEquals("in 5 h")
         }
     }

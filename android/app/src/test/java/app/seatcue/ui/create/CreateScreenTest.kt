@@ -571,7 +571,7 @@ class CreateScreenTest {
     @Test fun showTicketHasTimeDayTheatreScreenAndFormat() {
         toShowStep(at(12, 35))
         compose.onNodeWithTag("ticket-time", useUnmergedTree = true).assertTextEquals("12:35 PM")
-        compose.onNodeWithTag("ticket-date", useUnmergedTree = true).assertTextEquals("Sat 13\u00A0Dec")
+        compose.onNodeWithTag("ticket-date", useUnmergedTree = true).assertTextEquals("Sat 13 Dec")
         compose.onNodeWithTag("ticket-venue", useUnmergedTree = true).assertTextEquals("Venue A")
         compose.onNodeWithTag("ticket-screen", useUnmergedTree = true).assertTextEquals("Screen 1")
         compose.onNodeWithTag("ticket-pin", useUnmergedTree = true).assertExists()
