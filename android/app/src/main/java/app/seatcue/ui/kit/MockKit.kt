@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -70,6 +71,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.seatcue.ui.components.cardSurface
+import kotlin.math.roundToInt
 import app.seatcue.ui.kit.icons.SymbolIcons
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
@@ -110,14 +112,16 @@ fun MockChip(
         // The content is its own Row so a leading mark and the text can share a baseline (`alignBy`) and still sit centred in the chip as a group.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             // Grey themes have no accent hue to tell a selected chip by, so it also carries a tick before everything else.
-            if (selected && !action && t.mono) Canvas(Modifier.size(14.dp).testTag("chip-tick")) {
+            // The tick is aligned by baseline too, centred on the text's capitals, so the text stays centred in the chip.
+            val capPx = with(LocalDensity.current) { 14.5.sp.toPx() * CapHeightRatio }
+            if (selected && !action && t.mono) Canvas(Modifier.size(14.dp).alignBy { ((it.measuredHeight + capPx) / 2).roundToInt() }.testTag("chip-tick")) {
                 val w = 2.dp.toPx()
                 val p = Path().apply { moveTo(size.width * 0.12f, size.height * 0.55f); lineTo(size.width * 0.40f, size.height * 0.82f); lineTo(size.width * 0.88f, size.height * 0.20f) }
                 drawPath(p, color, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
             leading?.invoke(this)
             if (text.isNotEmpty()) Text(
-                text, Modifier.alignByBaseline(), color = color, fontSize = 14.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
+                text, Modifier.alignByBaseline().opticalCentred(14.5.sp), color = color, fontSize = 14.5.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             trailing?.invoke()
@@ -251,7 +255,7 @@ fun RadioCard(title: String, subtitle: String?, selected: Boolean, onClick: () -
                 color = Contrast.ensure(t.accent, t.bg), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             )
             Text(title, color = t.text, fontSize = 16.sp, maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
+            if (subtitle != null) Text(subtitle, color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, modifier = Modifier.opticalPadding(top = 10.dp, bottom = 4.dp, fontSize = 13.sp))
         }
     }
 }
@@ -277,12 +281,12 @@ fun ValueRow(
                 Modifier.heightIn(min = if (split) 48.dp else 0.dp)
                     .then(if (split && tag != null) Modifier.testTag("$tag-why") else Modifier)
                     .then(if (split && onClick != null) Modifier.clickable(onClickLabel = bodyAction, role = Role.Button, onClick = onClick) else Modifier)
-                    .padding(vertical = if (split) 8.dp else 0.dp),
+                    .padding(vertical = if (split) 11.dp else 0.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (leadingIcon != null) Icon(leadingIcon, contentDescription = null, tint = t.text, modifier = Modifier.size(20.dp).testTag("row-icon"))
-                    Text(label, Modifier.testTag("row-label"), color = t.text, fontSize = 15.3.sp, lineHeight = 19.sp)
+                    Text(label, Modifier.testTag("row-label").opticalCentred(15.3.sp), color = t.text, fontSize = 15.3.sp, lineHeight = 19.sp)
                 }
             }
             Box(
@@ -293,7 +297,7 @@ fun ValueRow(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        value, (if (tag != null) Modifier.testTag("$tag-value") else Modifier).weight(1f, fill = false),
+                        value, (if (tag != null) Modifier.testTag("$tag-value") else Modifier).weight(1f, fill = false).opticalCentred(15.3.sp),
                         color = Contrast.ensure(valueColor ?: t.accent, t.card.compositeOver(t.bg)), fontSize = 15.3.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End,
                     )
                     if (chevron) Icon(SymbolIcons.ChevronRight, contentDescription = null, tint = Contrast.ensure(t.muted, t.bg), modifier = Modifier.size(18.dp).testTag("row-chevron"))
@@ -303,7 +307,7 @@ fun ValueRow(
         modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 10.7.dp)
             .cardSurface(RowShape, edge = t.accentLine(0.10f))
             .then(if (onClick != null && !split) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(start = 15.3.dp, end = 15.3.dp, top = if (split) 0.dp else 13.7.dp, bottom = if (split) 0.dp else 13.7.dp),
+            .padding(start = 15.3.dp, end = 15.3.dp, top = if (split) 0.dp else 17.5.dp, bottom = if (split) 0.dp else 17.5.dp),
     ) { ms, c ->
         val gap = 12.dp.roundToPx()
         val w = c.maxWidth
@@ -333,7 +337,7 @@ fun PrimaryCta(text: String, enabled: Boolean, onClick: () -> Unit, icon: ImageV
                 Icon(icon, contentDescription = null, tint = chipTextColor(t, true), modifier = Modifier.size(22.dp).testTag("cta-icon"))
                 Spacer(Modifier.width(10.dp))
             }
-            Text(text, color = chipTextColor(t, true), fontSize = 17.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+            Text(text, Modifier.opticalCentred(17.5.sp), color = chipTextColor(t, true), fontSize = 17.5.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
         }
     }
 }
@@ -345,7 +349,7 @@ fun SecondaryCta(text: String, onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().height(55.dp).clip(CircleShape).border(BorderStroke(1.5.dp, t.accentLine(0.3f)), CircleShape).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(text, color = Contrast.ensure(t.accent, t.bg), fontSize = 17.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+    ) { Text(text, Modifier.opticalCentred(17.5.sp), color = Contrast.ensure(t.accent, t.bg), fontSize = 17.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
 }
 
 /**

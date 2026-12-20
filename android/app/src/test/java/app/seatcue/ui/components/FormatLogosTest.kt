@@ -248,7 +248,7 @@ class FormatLogosTest {
         val node = rule.onNode(hasText(text) and hasAnyAncestor(hasTestTag("chip-$i")), useUnmergedTree = true).fetchSemanticsNode()
         val results = mutableListOf<TextLayoutResult>()
         node.config[SemanticsActions.GetTextLayoutResult].action!!(results)
-        return dp(node.boundsInRoot.top + results[0].getLineBaseline(0))
+        return dp(node.positionInRoot.y + results[0].getLineBaseline(0))   // positionInRoot: the text box may hang above the chip, which boundsInRoot would clip
     }
 
     private val withText = listOf("DOLBY ATMOS LASER 4K", "HDR BY BARCO", "IMAX LASER", "SCREENX LASER", "DTS:X LASER", "MS INFVSN")
@@ -346,8 +346,13 @@ class FormatLogosTest {
             assertEquals("$f: chip height", 39f, dp(chip.size.height.toFloat()), 0.01f)
             val words = rule.onNode(hasText(FormatLogos.chipText(f)) and hasAnyAncestor(hasTestTag("chip-$i")), useUnmergedTree = true).fetchSemanticsNode()
             // layout positions and sizes, not boundsInRoot: those are clipped by the chip, which would hide the very overflow this checks
+            val wordsLayout = mutableListOf<TextLayoutResult>().also { words.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
+            val cap = with(wordsLayout.layoutInput.density) { wordsLayout.layoutInput.style.fontSize.toPx() } * 0.727f
+            // the words' box has room above its capitals and below its baseline that is not ink: what must stay inside the chip is capital top to baseline
             listOf("mark" to mark(i, f), "words" to words).forEach { (what, n) ->
-                val left = n.positionInRoot.x; val top = n.positionInRoot.y; val right = left + n.size.width; val bottom = top + n.size.height
+                val left = n.positionInRoot.x; val right = left + n.size.width
+                val top = if (what == "words") n.positionInRoot.y + wordsLayout.getLineBaseline(0) - cap else n.positionInRoot.y
+                val bottom = if (what == "words") n.positionInRoot.y + wordsLayout.getLineBaseline(wordsLayout.lineCount - 1) else n.positionInRoot.y + n.size.height
                 val box = chip.boundsInRoot
                 assertTrue(
                     "$f: $what ($left, $top, $right, $bottom) outside the chip $box",
