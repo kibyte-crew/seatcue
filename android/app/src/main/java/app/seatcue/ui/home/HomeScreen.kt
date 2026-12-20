@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -305,12 +306,15 @@ private fun Header(state: HomeState, city: City?, onOpenSettings: () -> Unit, on
     }
 }
 
-private val CityChipMaxWidth = 132.dp
+private val CityChipMaxWidth = 164.dp
 
 @Composable
 private fun CityChip(name: String?, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
     val ink = Contrast.ensure(t.text, t.bg.compositeOver(t.card))
+    // The pin and chevron are sized in sp like the name (so they grow with the phone's font size) and are clearly larger than its capitals.
+    val pinSize = with(LocalDensity.current) { 22.sp.toDp() }
+    val chevronSize = with(LocalDensity.current) { 20.sp.toDp() }
     // The touch target is 48 dp high; the pill inside is at least 36 dp (it grows with the text) and at most CityChipMaxWidth wide, a longer name ends in an ellipsis.
     Box(
         Modifier.padding(start = 4.dp).widthIn(max = CityChipMaxWidth).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).testTag("city-chip"),
@@ -321,12 +325,12 @@ private fun CityChip(name: String?, onClick: () -> Unit) {
             Modifier.heightIn(min = 36.dp).cardSurface(CircleShape).padding(start = 10.dp, end = 8.dp).testTag("city-pill"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(SymbolIcons.LocationOn, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp).testTag("city-pin"))
+            Icon(SymbolIcons.LocationOn, contentDescription = null, tint = ink, modifier = Modifier.size(pinSize).testTag("city-pin"))
             Text(
                 name ?: "Choose city", Modifier.weight(1f, fill = false).padding(start = 6.dp), color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Icon(SymbolIcons.ExpandMore, contentDescription = null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+            Icon(SymbolIcons.ExpandMore, contentDescription = null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(chevronSize))
         }
     }
 }

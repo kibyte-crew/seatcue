@@ -374,7 +374,7 @@ class HomeScreenTest {
             val sub = layoutOf(rule.onNodeWithContentDescription(home.subtitle))
             assertTrue("at ${scale}x the subtitle is whole or ends in an ellipsis, never cut off: overflow ${sub.didOverflowWidth}", !sub.didOverflowWidth)
             val chip = rule.onNodeWithTag("city-chip").getUnclippedBoundsInRoot()
-            assertTrue("at ${scale}x the chip is at most 132 dp wide: ${chip.width}", chip.width <= 132.dp)
+            assertTrue("at ${scale}x the chip is at most 164 dp wide: ${chip.width}", chip.width <= 164.dp)
             assertTrue("and inside the screen: ${chip.right}", chip.right <= 360.dp)
             val touch = rule.onNodeWithTag("city-chip").fetchSemanticsNode().touchBoundsInRoot
             assertTrue("with a touch target of at least 48 dp: ${touch.height / rule.density.density}", touch.height / rule.density.density >= 47.9f)
