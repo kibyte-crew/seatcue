@@ -12,6 +12,14 @@ import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -22,6 +30,10 @@ import kotlinx.coroutines.sync.withLock
 
 private val CITY_ALIASES = mapOf("bangalore" to "bengaluru", "calcutta" to "kolkata")
 private const val DETAILS_TTL_MS = 24 * 60 * 60 * 1000L
+/** A city's listings are fresh for 15 min; older ones (up to a week) are still shown at once while a refresh runs. */
+internal const val LISTINGS_FRESH_MS = 15 * 60 * 1000L
+internal const val LISTINGS_MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000L
+private const val PREFETCH_POSTERS = 10
 private const val MAX_VENUE_REQUESTS = 10
 private const val MOVIE_DAY_REUSE_MS = 60_000L
 private val IST = ZoneId.of("Asia/Kolkata")
@@ -43,6 +55,11 @@ class LookupApi(
     private val baseUrl: HttpUrl = "https://in.bookmyshow.com".toHttpUrl(),
     private val cacheDir: File? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Runs the background refresh of a stale listing; null refreshes in the caller instead. */
+    private val refreshScope: CoroutineScope? = null,
+    /** Told the poster URLs of the first screen of now-showing movies whenever listings are returned, so they can be fetched ahead. */
+    private val onPosters: (List<String>) -> Unit = {},
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private class CacheEntry(val fetchedAt: Long, val posterUrl: String?, val releaseDate: LocalDate?, val full: Boolean, val landscapeUrl: String? = null)
 
@@ -312,7 +329,12 @@ class LookupApi(
 
     private fun cached(et: String): CacheEntry? {
         val now = clock()
-        val entry = cache[et] ?: cacheFile(et)?.let { f ->
+        return load(et)?.takeIf { now - it.fetchedAt in 0 until DETAILS_TTL_MS }
+    }
+
+    /** The entry whatever its age: a poster URL never changes, so an expired one still draws while the page is fetched again. */
+    private fun load(et: String): CacheEntry? =
+        cache[et] ?: cacheFile(et)?.let { f ->
             try {
                 val o = Json.parseToJsonElement(f.readText()).obj()!!
                 CacheEntry(
@@ -322,8 +344,6 @@ class LookupApi(
                 ).also { cache[et] = it }
             } catch (_: Exception) { null }
         }
-        return entry?.takeIf { now - it.fetchedAt in 0 until DETAILS_TTL_MS }
-    }
 
     private fun store(et: String, entry: CacheEntry) {
         cache[et] = entry
@@ -368,16 +388,68 @@ class LookupApi(
         throw TransientBmsException("page has no ItemList")
     }
 
-    private suspend fun listing(path: String): List<Movie>? = try {
-        page(url(path), ::parseItemList).map { (title, code) -> Movie(code, null, title, cached(code)?.posterUrl) }
+    private suspend fun listing(path: String): List<Pair<String, String>>? = try {
+        page(url(path), ::parseItemList)
     } catch (e: TransientBmsException) { null } catch (e: FatalBmsException) { null }
 
-    /** Now showing and coming soon from the explore pages' JSON-LD; null when neither page is usable. Posters are null unless already cached. */
+    private class ListingsEntry(val fetchedAt: Long, val now: List<Pair<String, String>>, val soon: List<Pair<String, String>>)
+
+    private val listingsCache = ConcurrentHashMap<String, ListingsEntry>()
+    private val refreshing = ConcurrentHashMap<String, AtomicBoolean>()
+    private fun listingsFile(city: City) = cacheDir?.let { File(it, "listings-${city.slug}.json") }
+
+    private fun cachedListings(city: City): ListingsEntry? =
+        listingsCache[city.slug] ?: listingsFile(city)?.let { f ->
+            try {
+                val o = Json.parseToJsonElement(f.readText()).obj()!!
+                fun pairs(k: String) = o[k].arr()!!.map { e -> e.arr()!!.let { it[0].str()!! to it[1].str()!! } }
+                ListingsEntry((o["fetchedAt"] as JsonPrimitive).content.toLong(), pairs("now"), pairs("soon")).also { listingsCache[city.slug] = it }
+            } catch (_: Exception) { null }
+        }
+
+    private fun storeListings(city: City, entry: ListingsEntry) {
+        listingsCache[city.slug] = entry
+        val f = listingsFile(city) ?: return
+        try {
+            f.parentFile?.mkdirs()
+            fun pairs(l: List<Pair<String, String>>) = JsonArray(l.map { JsonArray(listOf(JsonPrimitive(it.first), JsonPrimitive(it.second))) })
+            f.writeText(buildJsonObject {
+                put("fetchedAt", entry.fetchedAt); put("now", pairs(entry.now)); put("soon", pairs(entry.soon))
+            }.toString())
+        } catch (_: Exception) { /* the cache is best effort */ }
+    }
+
+    /** Posters come from the details cache at read time (any age), so a later poster lookup shows on the next read. */
+    private fun movies(l: List<Pair<String, String>>) = l.map { (title, code) -> Movie(code, null, title, load(code)?.posterUrl) }
+
+    private fun toListings(e: ListingsEntry) = Listings(movies(e.now), movies(e.soon)).also { l ->
+        l.nowShowing.take(PREFETCH_POSTERS).mapNotNull { it.posterUrl }.takeIf { it.isNotEmpty() }?.let(onPosters)
+    }
+
+    /** Both explore pages fetched together; null when neither is usable. Stored only when both are, so a half result is never served as fresh. */
+    private suspend fun fetchListings(city: City): ListingsEntry? = coroutineScope {
+        val now = async { listing("explore/movies-${city.slug}") }
+        val soon = async { listing("explore/upcoming-movies-${city.slug}") }
+        val n = now.await(); val s = soon.await()
+        if (n == null && s == null) null
+        else ListingsEntry(clock(), n.orEmpty(), s.orEmpty()).also { if (n != null && s != null) storeListings(city, it) }
+    }
+
+    /**
+     * Now showing and coming soon from the explore pages' JSON-LD; null when neither page is usable. Cached per city:
+     * fresh for [LISTINGS_FRESH_MS]; an older copy is returned at once and refreshed in the background (or here, with no
+     * [refreshScope]); the older copy also stands in when a refresh fails. Posters are null unless the details cache knows them.
+     */
     suspend fun listings(city: City): Listings? {
-        val now = listing("explore/movies-${city.slug}")
-        val soon = listing("explore/upcoming-movies-${city.slug}")
-        if (now == null && soon == null) return null
-        return Listings(now.orEmpty(), soon.orEmpty())
+        val hit = withContext(ioDispatcher) { cachedListings(city) }?.takeIf { clock() - it.fetchedAt in 0 until LISTINGS_MAX_STALE_MS }
+        if (hit != null && clock() - hit.fetchedAt < LISTINGS_FRESH_MS) return toListings(hit)
+        if (hit != null && refreshScope != null) {
+            val flag = refreshing.getOrPut(city.slug) { AtomicBoolean(false) }
+            if (flag.compareAndSet(false, true)) refreshScope.launch { try { fetchListings(city) } finally { flag.set(false) } }
+            return toListings(hit)
+        }
+        val fetched = fetchListings(city) ?: hit
+        return fetched?.let(::toListings)
     }
 
     // ---- Theatre formats ----

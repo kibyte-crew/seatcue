@@ -42,8 +42,12 @@ class LookupApiTest {
     }
     private var now = 1_800_000_000_000L // virtual clock: sleeping advances it
     private val queue = RequestQueue(clock = { now }, sleeper = { now += it })
-    private fun api(cacheDir: java.io.File? = null) =
-        LookupApi(BmsHttp(OkHttpClient(), queue), server.url("/"), cacheDir, { now })
+    private fun api(
+        cacheDir: java.io.File? = null,
+        refreshScope: kotlinx.coroutines.CoroutineScope? = null,
+        onPosters: (List<String>) -> Unit = {},
+    ) = LookupApi(BmsHttp(OkHttpClient(), queue), server.url("/"), cacheDir, { now }, refreshScope, onPosters)
+    private fun exploreHits() = synchronized(hits) { hits.count { it.startsWith("/explore/") } }
     private val hyd = City("Hyderabad", "hyderabad", "HYD")
 
     @After fun stop() = server.close()
@@ -320,6 +324,93 @@ class LookupApiTest {
         assertTrue(l.nowShowing.any { it.eventCode == "ET00526528" })
         assertTrue(l.comingSoon.any { it.eventCode == "ET00526502" && it.title == "Ruby" })
         assertTrue(l.nowShowing.all { it.posterUrl == null && it.eventGroup == null })
+    }
+
+    @Test fun listingsFreshHitDoesNoNetwork() = runBlocking {
+        serveFixtures()
+        val a = api()
+        val first = a.listings(hyd)!!
+        assertEquals(2, exploreHits())
+        now += LISTINGS_FRESH_MS - 1
+        assertEquals(first, a.listings(hyd))
+        assertEquals(2, exploreHits())
+    }
+
+    @Test fun listingsSurviveANewInstanceThroughTheDiskCache() = runBlocking {
+        serveFixtures()
+        val dir = tmp.newFolder()
+        val first = api(dir).listings(hyd)!!
+        assertEquals(first, api(dir).listings(hyd))
+        assertEquals(2, exploreHits())
+        assertTrue(dir.resolve("listings-hyderabad.json").exists())
+    }
+
+    @Test fun listingsRefetchedOnceTheTtlPasses() = runBlocking {
+        serveFixtures()
+        val a = api()
+        a.listings(hyd)
+        now += LISTINGS_FRESH_MS
+        a.listings(hyd)
+        assertEquals(4, exploreHits())
+    }
+
+    @Test fun staleListingsAreServedAtOnceAndRefreshedInTheBackground() = runBlocking {
+        serveFixtures()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+        val a = api(refreshScope = scope)
+        val first = a.listings(hyd)!!
+        now += LISTINGS_FRESH_MS + 1
+        serve("/explore/movies-hyderabad", """<script type="application/ld+json">{"@type":"ItemList","itemListElement":[
+            {"@type":"ListItem","url":"https://in.bookmyshow.com/hyderabad/movies/new/ET00000009","name":"New"}]}</script>""")
+        assertEquals("the old list comes back immediately", first, a.listings(hyd))
+        val deadline = System.currentTimeMillis() + 5_000
+        while (a.listings(hyd)!!.nowShowing.map { it.eventCode } != listOf("ET00000009") && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertEquals(listOf("ET00000009"), a.listings(hyd)!!.nowShowing.map { it.eventCode })
+        assertEquals("one refresh of both pages", 4, exploreHits())
+        scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+    }
+
+    @Test fun staleListingsStandInWhenTheRefreshFails() = runBlocking {
+        serveFixtures()
+        val a = api()
+        val first = a.listings(hyd)!!
+        now += LISTINGS_FRESH_MS + 1
+        serve("/explore/movies-hyderabad", "", 500)
+        serve("/explore/upcoming-movies-hyderabad", "", 500)
+        assertEquals(first, a.listings(hyd))
+    }
+
+    @Test fun listingsOlderThanAWeekAreNotServed() = runBlocking {
+        serveFixtures()
+        val a = api()
+        a.listings(hyd)
+        now += LISTINGS_MAX_STALE_MS + 1
+        serve("/explore/movies-hyderabad", "", 500)
+        serve("/explore/upcoming-movies-hyderabad", "", 500)
+        assertNull(a.listings(hyd))
+    }
+
+    @Test fun aHalfResultIsNotCached() = runBlocking {
+        serveFixtures()
+        serve("/explore/upcoming-movies-hyderabad", "", 500)
+        val a = api()
+        assertTrue(a.listings(hyd)!!.comingSoon.isEmpty())
+        serve("/explore/upcoming-movies-hyderabad", fx("upcoming-movies-hyderabad.html"))
+        assertTrue(a.listings(hyd)!!.comingSoon.isNotEmpty())
+    }
+
+    @Test fun listingsPostersOutliveTheDetailsTtlAndTheFirstScreenIsHandedToPrefetch() = runBlocking {
+        serveFixtures()
+        val dir = tmp.newFolder()
+        val told = ArrayList<List<String>>()
+        val a = api(dir, onPosters = { told += it })
+        a.movieDetails(hyd, "ET00526528")
+        now += 24 * 60 * 60 * 1000L + 1   // the 24 h details entry has expired, the poster URL is still good
+        val movie = a.listings(hyd)!!.nowShowing.first { it.eventCode == "ET00526528" }
+        assertTrue(movie.posterUrl!!.contains("et00526528"))
+        assertTrue(told.single().all { it.startsWith("https://") } && movie.posterUrl in told.single())
+        a.movieDetails(hyd, "ET00526528")
+        assertEquals("details still refetch after 24 h", 2, hits.count { it.startsWith("/movies/hyderabad/x/") })
     }
 
     @Test fun listingsOneFailingPageIsEmptyList() = runBlocking {

@@ -39,10 +39,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import okhttp3.OkHttpClient
 import java.time.Clock
 
 internal const val TAG = "SeatCue"
+private const val PREFETCH_PX = 256
 
 /** The app's singletons, wired by hand (no DI library). One per process, owned by [SeatCueApp]. */
 class AppGraph(
@@ -69,7 +73,11 @@ class AppGraph(
     // BMS access: one queue paces every request (>= 1 s apart, 403 backoff).
     private val requestQueue = RequestQueue(clock = SystemClock::elapsedRealtime, sleeper = { delay(it) })
     val http = BmsHttp(OkHttpClient(), requestQueue)
-    val lookupApi = LookupApi(http, cacheDir = app.cacheDir)
+    val lookupApi = LookupApi(http, cacheDir = app.cacheDir, refreshScope = appScope, onPosters = { urls ->
+        // Pull the first screen's posters into the image cache before the tiles draw.
+        val loader = SingletonImageLoader.get(app)
+        for (u in urls) loader.enqueue(ImageRequest.Builder(app).data(u).size(PREFETCH_PX).memoryCachePolicy(CachePolicy.DISABLED).build())
+    })
     /** The city list for the pickers on Home, Settings and Setup: fetched once per process. */
     val cityList = CityListHolder(appScope) { lookupApi.cities() }
     /** For screens: a backed-off endpoint waits its backoff out instead of failing (the watch engine's own instances fail fast). */
