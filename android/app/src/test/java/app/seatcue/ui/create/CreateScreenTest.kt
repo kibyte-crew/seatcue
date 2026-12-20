@@ -1,5 +1,6 @@
 package app.seatcue.ui.create
 
+import app.seatcue.ui.kit.assertOpticallyCentredText
 import android.content.Context
 import android.view.accessibility.AccessibilityManager as PlatformAccessibilityManager
 import androidx.compose.runtime.CompositionLocalProvider
@@ -920,6 +921,16 @@ class CreateScreenTest {
         compose.onNodeWithTag("seats-needed").assertTextEquals("2")
         compose.onNodeWithTag("chip-centre").assertExists(); compose.onNodeWithTag("chip-any").assertIsSelected()
         compose.onAllNodesWithTag("rows-from").assertCountEquals(0)   // the letter picker replaces the text fields
+    }
+
+    @Test fun presetSegmentsAndCityChipHaveEqualVisibleGapsAboveAndBelow() {
+        seatsScreen(fixedShow = true)
+        for ((tag, label) in listOf("segment-area" to "Area", "segment-rows" to "Rows", "segment-category" to "Category")) compose.assertOpticallyCentredText(tag, label)
+    }
+
+    @Test fun cityChipHasEqualVisibleGapsAboveAndBelow() {
+        setScreen(FakeBackend())
+        compose.assertOpticallyCentredText("city-chip", compose.onNodeWithTag("city-chip").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString("").trim())
     }
 
     @Test fun presetsShowThreeSegments() {
