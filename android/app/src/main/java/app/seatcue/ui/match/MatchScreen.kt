@@ -214,7 +214,7 @@ private fun Freshness(line: Freshness, now: Long, onRetry: () -> Unit) {
     val t = LocalSeatCueTokens.current
     val colour = Contrast.ensure(t.warning, t.bg)
     Column(
-        Modifier.padding(start = SidePad, end = SidePad, bottom = 12.dp).fillMaxWidth().testTag("freshness")
+        Modifier.padding(start = SidePad, top = 12.dp, end = SidePad, bottom = 12.dp).fillMaxWidth().testTag("freshness")
             .background(t.warning.copy(alpha = 0.08f), RoundedCornerShape(15.dp)).border(1.dp, t.warning.copy(alpha = 0.2f), RoundedCornerShape(15.dp))
             .padding(start = 13.7.dp, end = 13.7.dp, top = 12.dp, bottom = if (line.failed && !line.retrying) 6.dp else 12.dp),
     ) {

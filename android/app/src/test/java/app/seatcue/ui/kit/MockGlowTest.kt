@@ -93,7 +93,7 @@ class MockGlowTest {
     /** How rough a 40 px square of a theme's backdrop is: the mean change in colour between neighbouring pixels. A smooth gradient has almost none. */
     private fun roughness(grain: Boolean, theme: ThemeId = ThemeId.FROST): Float {
         rule.setContent {
-            SeatCueTheme(Appearance(theme = theme, mode = Mode.DARK, grain = grain)) { Box(Modifier.size(300.dp, 600.dp).testTag("glow")) { MockGlow() } }
+            SeatCueTheme(Appearance(theme = theme, mode = Mode.DARK, grain = grain, trueBlack = false)) { Box(Modifier.size(300.dp, 600.dp).testTag("glow")) { MockGlow() } }
         }
         val px = rule.onNodeWithTag("glow").captureToImage().toPixelMap()
         var sum = 0f

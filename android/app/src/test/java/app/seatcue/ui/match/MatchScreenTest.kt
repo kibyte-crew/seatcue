@@ -150,6 +150,13 @@ class MatchScreenTest {
         compose.onNodeWithTag("match-details").assertDoesNotExist()
     }
 
+    @Test fun freshnessCardIsSpacedBelowTheTicket() {
+        show()
+        val ticket = compose.onNodeWithTag("ticket").getUnclippedBoundsInRoot()
+        val fresh = compose.onNodeWithTag("freshness").getUnclippedBoundsInRoot()
+        assertTrue("gap ${fresh.top - ticket.bottom} must be at least 12 dp", (fresh.top - ticket.bottom).value >= 11.5f)
+    }
+
     @Test fun matchUsesTicket() {
         show()
         compose.onNodeWithTag("ticket").assertExists()

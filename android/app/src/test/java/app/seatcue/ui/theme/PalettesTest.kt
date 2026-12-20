@@ -229,7 +229,7 @@ class PalettesTest {
     }
 
     @Test fun alarmThemeStyleIsAlwaysDark() {
-        val k = resolveTokens(Appearance(mode = Mode.LIGHT).forAlarm(), systemDark = false, wallpaper = null)
+        val k = resolveTokens(Appearance(mode = Mode.LIGHT, trueBlack = false).forAlarm(), systemDark = false, wallpaper = null)
         assertTrue(k.isDark)
         assertEquals(Color(0xFF0E1013), k.bg)
         assertEquals(Color.Black, resolveTokens(Appearance(mode = Mode.LIGHT, trueBlack = true).forAlarm(), false, null).bg)

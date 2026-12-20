@@ -149,7 +149,7 @@ class CardSurfaceTest {
         var card = Color.Unspecified
         var bg = Color.Unspecified
         rule.setContent {
-            SeatCueTheme(Appearance(theme = ThemeId.MATERIAL_YOU, mode = Mode.DARK, glassIntensity = 1f)) {
+            SeatCueTheme(Appearance(theme = ThemeId.MATERIAL_YOU, mode = Mode.DARK, glassIntensity = 1f, trueBlack = false)) {
                 card = LocalSeatCueTokens.current.card; bg = LocalSeatCueTokens.current.bg
                 Box(Modifier.size(120.dp).background(bg).testTag("page")) { Box(Modifier.size(100.dp).cardSurface(RoundedCornerShape(20.dp))) }
             }
