@@ -236,7 +236,7 @@ private fun Dropdown(state: CreateState, vm: CreateViewModel, query: String, onP
                 state.queryError?.let { Text(it, Modifier.padding(horizontal = 15.dp, vertical = 12.dp), color = t.warning, fontSize = 14.sp) }
                 if (notFound) NotFoundState(query.trim(), { onPick(null) }, Modifier.testTag("not-found-state"), compact = imeUp)
                 // As tall as the pinned footer, so the last result row can scroll fully clear of it.
-                if (showTyped) Spacer(Modifier.fillMaxWidth().height(TypedRowHeight).testTag("dropdown-end-pad"))
+                if (showTyped && movies.isNotEmpty()) Spacer(Modifier.fillMaxWidth().height(TypedRowHeight).testTag("dropdown-end-pad"))
             }
             // Pinned under the scrolling list so it is always in view: last, and smaller than the movie rows.
             if (showTyped) Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
