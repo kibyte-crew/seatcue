@@ -161,7 +161,7 @@ class ShowTicketTest {
         assertEquals(listOf("7:30 PM, Saturday 13 December, in 2 hours, ALLU Kokapet, Screen 1, Dolby Cinema"), d)
     }
 
-    private fun ticketOutline() = TicketShape(dividerX = 90f, notchRadius = 11.5f, corner = 12f, fillet = 4.5f)
+    private fun ticketOutline() = TicketShape(dividerX = 90f, notchRadius = 7f, corner = 12f, fillet = 3.5f)
         .createOutline(Size(300f, 100f), LayoutDirection.Ltr, Density(1f))
 
     @Test fun ticketShapeIsGenericPathSpanningTheTicket() {
@@ -192,24 +192,24 @@ class ShowTicketTest {
         fun at(x: Float) = img[x.toInt(), 1]
         assertEquals("notch cut at stub edge", backdrop, at(dividerPx))
         assertEquals("notch cut 0.5 dp to the left", backdrop, at(dividerPx - 0.5f * density))
-        assertTrue("body drawn right of the notch", at(dividerPx + 17f * density) != backdrop)
-        assertTrue("body drawn left of the notch", at(dividerPx - 17f * density) != backdrop)
+        assertTrue("body drawn right of the notch", at(dividerPx + 12f * density) != backdrop)
+        assertTrue("body drawn left of the notch", at(dividerPx - 12f * density) != backdrop)
     }
 
     @Test fun ticketNotchIsAHalfCircleOfTheGivenRadius() {
         val path = (ticketOutline() as Outline.Generic).path.asAndroidPath()
         val region = Region().apply { setPath(path, Region(0, 0, 300, 100)) }
-        assertTrue("inside the circle at its depth", !region.contains(90, 10))
-        assertTrue("just below the circle is solid", region.contains(90, 13))
-        assertTrue("bottom notch mirrors it", !region.contains(90, 89) && region.contains(90, 86))
-        assertTrue("wide of the fillet is solid at the edge", region.contains(90 - 18, 1) && region.contains(90 + 18, 1))
+        assertTrue("inside the circle at its depth", !region.contains(90, 6))
+        assertTrue("just below the circle is solid", region.contains(90, 9))
+        assertTrue("bottom notch mirrors it", !region.contains(90, 93) && region.contains(90, 90))
+        assertTrue("wide of the fillet is solid at the edge", region.contains(90 - 12, 1) && region.contains(90 + 12, 1))
     }
 
     @Test fun ticketNotchRadiusIsCappedAtAQuarterOfTheHeight() {
-        assertEquals(11.5f, effectiveNotchRadius(11.5f, 100f), 0f)
-        assertEquals(10f, effectiveNotchRadius(11.5f, 40f), 0f)
-        val bounds = ticketPath(Size(300f, 40f), 90f, 11.5f, 4.5f, 12f).getBounds()
-        assertEquals(listOf(0f, 0f, 300f, 40f), listOf(bounds.left, bounds.top, bounds.right, bounds.bottom).map { Math.round(it).toFloat() })
+        assertEquals(7f, effectiveNotchRadius(7f, 100f), 0f)
+        assertEquals(5f, effectiveNotchRadius(7f, 20f), 0f)
+        val bounds = ticketPath(Size(300f, 20f), 90f, 7f, 3.5f, 12f).getBounds()
+        assertEquals(listOf(0f, 0f, 300f, 20f), listOf(bounds.left, bounds.top, bounds.right, bounds.bottom).map { Math.round(it).toFloat() })
     }
 
     private fun sharpestTurn(shape: TicketShape): Double {
@@ -231,10 +231,10 @@ class ShowTicketTest {
     }
 
     @Test fun ticketOutlineHasNoSharpPointWhereTheNotchMeetsTheEdge() {
-        // A fillet of r turns by step / r radians per step (3.2 degrees at r = 4.5, step = 0.25); a sharp 90 degree corner turns all at once.
-        val rounded = sharpestTurn(TicketShape(dividerX = 90f, notchRadius = 11.5f, corner = 12f, fillet = 4.5f))
+        // A fillet of r turns by step / r radians per step (4.1 degrees at r = 3.5, step = 0.25); a sharp 90 degree corner turns all at once.
+        val rounded = sharpestTurn(TicketShape(dividerX = 90f, notchRadius = 7f, corner = 12f, fillet = 3.5f))
         assertTrue("sharpest turn per step: $rounded degrees", rounded < 8.0)
-        assertTrue("without the fillet the join is sharp", sharpestTurn(TicketShape(dividerX = 90f, notchRadius = 11.5f, corner = 12f, fillet = 0f)) > 45.0)
+        assertTrue("without the fillet the join is sharp", sharpestTurn(TicketShape(dividerX = 90f, notchRadius = 7f, corner = 12f, fillet = 0f)) > 45.0)
     }
 
     @Test fun twoPartFormatBadgeCentresBothPartsVerticallyInTheBadge() {

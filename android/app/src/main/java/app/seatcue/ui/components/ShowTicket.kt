@@ -124,8 +124,8 @@ fun rememberMinuteClock(): () -> Instant {
 internal fun msUntilNextMinute(nowMs: Long): Long = 60_000L - nowMs.mod(60_000L)
 
 /** The stub notch: a half-circle of this radius, joined to the straight edge by a fillet of [NOTCH_FILLET]. */
-private val NOTCH_RADIUS = 11.5.dp
-private val NOTCH_FILLET = 4.5.dp
+private val NOTCH_RADIUS = 7.dp
+private val NOTCH_FILLET = 3.5.dp
 
 /** The notch radius actually cut: [notchRadius], but never more than a quarter of the ticket's [height]. */
 internal fun effectiveNotchRadius(notchRadius: Float, height: Float): Float = minOf(notchRadius, height / 4f)
