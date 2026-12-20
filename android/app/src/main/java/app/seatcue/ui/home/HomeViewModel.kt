@@ -156,20 +156,25 @@ class HomeViewModel(
     /** Now-showing movies for the empty state's collage; stays empty until loaded (or if loading fails). */
     val nowShowing = MutableStateFlow<List<Movie>>(emptyList())
     private var nowShowingCity: City? = null
+    private var nowShowingJob: Job? = null
 
     /** Loads the collage movies once per city, and only while there are no alerts; a failed load is retried on the next call. */
     fun loadNowShowing(city: City) {
         if (nowShowingCity == city || lastAlerts.isNotEmpty()) return
         nowShowingCity = city
-        viewModelScope.launch {
+        nowShowingJob?.cancel()   // the list load and poster lookups of the city just left
+        nowShowingJob = viewModelScope.launch {
             try {
                 val movies = fetchNowShowing(city)
                 // A slow answer for a city the user has since left must not replace the current city's list.
                 if (nowShowingCity == city) nowShowing.value = movies
-                // A cold cache lists movies with no poster URL; the collage shows three, so fill those in (a failed lookup leaves the monogram).
+                // A cold cache lists movies with no poster URL. The collage shows the movies that have a poster first, then the first
+                // ones without, so look up only as many of those as it takes to reach three posters (a failed lookup leaves the monogram).
                 // One after another: a movie page also lists other movies' posters, so the later lookups are often answered from the cache the first one filled.
+                val missing = COLLAGE_TILES - movies.count { it.posterUrl != null }
                 launch {
-                    for (m in movies.take(COLLAGE_TILES).filter { it.posterUrl == null }) {
+                    for (m in movies.filter { it.posterUrl == null }.take(missing.coerceAtLeast(0))) {
+                        if (nowShowingCity != city) return@launch
                         val url = try { fetchPoster(city, m) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } ?: continue
                         if (nowShowingCity != city) return@launch
                         nowShowing.value = nowShowing.value.map { if (it.eventCode == m.eventCode) it.copy(posterUrl = url) else it }

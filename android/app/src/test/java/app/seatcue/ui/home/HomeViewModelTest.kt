@@ -4,6 +4,8 @@ import app.seatcue.core.bms.PosterArt
 import app.seatcue.core.model.AlertStatus
 import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -324,5 +326,55 @@ class HomeViewModelTest {
         assertEquals(listOf("blr"), vm.nowShowing.value.map { it.eventCode })
         slow.complete(listOf(movie("hyd")))
         assertEquals(listOf("blr"), vm.nowShowing.value.map { it.eventCode })
+    }
+
+    private fun posterVm(movies: List<app.seatcue.core.bms.Movie>, fetchPoster: suspend (app.seatcue.core.bms.City, app.seatcue.core.bms.Movie) -> String?): HomeViewModel {
+        val vm = HomeViewModel(
+            MutableStateFlow(emptyList()), { emptyList() }, { null }, { NOW }, { _, _ -> }, {},
+            fetchNowShowing = { movies }, fetchPoster = fetchPoster,
+        )
+        kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { vm.state.collect { } }
+        return vm
+    }
+
+    @Test fun collageLooksUpOnlyAsManyMoviesAsItTakesToReachThreePostersOneAfterAnother() {
+        val withPoster = app.seatcue.core.bms.Movie("a", null, "a", "https://img/a.jpg")
+        val asked = mutableListOf<String>()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = posterVm(listOf(movie("x"), withPoster, movie("b"), movie("c"), movie("d"))) { _, m ->
+            asked += m.eventCode
+            if (m.eventCode == "x") gate.await()
+            "https://img/${m.eventCode}.jpg"
+        }
+        vm.loadNowShowing(hyd)
+        assertEquals("one lookup at a time", listOf("x"), asked)
+        gate.complete(Unit)
+        assertEquals("one poster is known, so two lookups reach three", listOf("x", "b"), asked)
+    }
+
+    @Test fun collageDoesNoLookupsWhenThreeMoviesAlreadyHavePosters() {
+        val asked = mutableListOf<String>()
+        val has = { c: String -> app.seatcue.core.bms.Movie(c, null, c, "https://img/$c.jpg") }
+        val vm = posterVm(listOf(movie("x"), has("a"), has("b"), has("c"))) { _, m -> asked += m.eventCode; null }
+        vm.loadNowShowing(hyd)
+        assertEquals(emptyList<String>(), asked)
+    }
+
+    @Test fun collageLookupsStopForACityTheUserLeftWhileOneWasInFlight() {
+        val asked = mutableListOf<String>()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val vm = HomeViewModel(
+            MutableStateFlow(emptyList()), { emptyList() }, { null }, { NOW }, { _, _ -> }, {},
+            fetchNowShowing = { city -> if (city == hyd) listOf(movie("h1"), movie("h2"), movie("h3")) else listOf(app.seatcue.core.bms.Movie("b1", null, "b1", "https://img/b1.jpg")) },
+            // The first lookup finishes even though its job was cancelled, so only the guard stands between it and the next lookup.
+            fetchPoster = { _, m -> asked += m.eventCode; if (m.eventCode == "h1") withContext(NonCancellable) { gate.await() }; "https://img/${m.eventCode}.jpg" },
+        )
+        kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { vm.state.collect { } }
+        vm.loadNowShowing(hyd)
+        assertEquals(listOf("h1"), asked)
+        vm.loadNowShowing(blr)          // the user changed city while h1 was being looked up
+        gate.complete(Unit)
+        assertEquals("no lookup for the city that was left", listOf("h1"), asked)
+        assertEquals(listOf("b1"), vm.nowShowing.value.map { it.eventCode })
     }
 }
