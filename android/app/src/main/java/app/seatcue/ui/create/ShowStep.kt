@@ -22,7 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -62,16 +61,12 @@ internal fun screenLabel(name: String): String =
         }
     }
 
-private val STUB_BASE = 148.dp
-
 /** Step 3 (mock "Which show?"): watch every matching show, or one show that is already listed. One radio group across the cards. */
 @Composable
 fun ShowStep(state: CreateState, vm: CreateViewModel) {
     val t = LocalSeatCueTokens.current
     val view = LocalView.current
     val fixed = state.draft.fixedShow
-    // One stub width for every ticket here (fits "12:05 PM" at 26 sp); it grows with the font scale, up to 1.3x, like the text inside it.
-    val stubWidth = (STUB_BASE * LocalDensity.current.fontScale.coerceIn(1f, 1.3f))
     RadioCard(
         "Any matching show", showAnyHelp(), fixed == null,
         { Haptics.tick(view); vm.chooseShow(null) }, badge = "Recommended",
@@ -93,7 +88,7 @@ fun ShowStep(state: CreateState, vm: CreateViewModel) {
                 Modifier.padding(start = SidePad, end = SidePad, bottom = 14.dp).testTag("show-option")
                     .clickable(role = Role.RadioButton, onClick = { Haptics.tick(view); vm.chooseShow(s) }).semantics { selected = picked },
             ) {
-                ShowTicket(s.startsAt.atZone(THEATRE_ZONE).toInstant(), s.venueName, s.screen, s.ticketFormat(), { Instant.now() }, selected = picked, fixedStubWidth = stubWidth)
+                ShowTicket(s.startsAt.atZone(THEATRE_ZONE).toInstant(), s.venueName, s.screen, s.ticketFormat(), { Instant.now() }, selected = picked, clearOfTick = true)
                 if (picked) Box(
                     Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 12.dp).size(22.dp).background(Contrast.ensure(t.text, t.bg), CircleShape).testTag("show-tick"),
                     contentAlignment = Alignment.Center,

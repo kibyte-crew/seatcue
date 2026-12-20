@@ -4,6 +4,8 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -112,6 +114,17 @@ class AlertDetailsScreenTest {
         show(alert(spec = ticketSpec(dates = listOf("20261219")).copy(fixedShow = fixed), watched = listOf(fixed)))
         assertTrue("the show's own ticket", has("ticket")); assertTrue(!has("alert-ticket")); assertEquals("7:30 PM", text("ticket-time"))
         assertEquals(1, count("ticket")); assertTrue("no list repeating the one show", !has("watching-list"))
+    }
+
+    @Test fun everyShowTicketStubIsAQuarterOfItsTicket() {
+        show(alert(watched = three))
+        assertEquals(3, count("ticket"))
+        (0 until 3).forEach { i ->
+            compose.onAllNodesWithTag("ticket", useUnmergedTree = true)[i].performScrollTo()
+            val ticket = compose.onAllNodesWithTag("ticket", useUnmergedTree = true)[i].fetchSemanticsNode().boundsInRoot.width
+            val stub = compose.onAllNodes(hasTestTag("ticket-stub") and hasAnyAncestor(hasTestTag("ticket")), useUnmergedTree = true)[i].fetchSemanticsNode().boundsInRoot.width
+            assertEquals("ticket $i", 0.25f, stub / ticket, 0.01f)
+        }
     }
 
     @Test fun watchingListsCompactTickets() {

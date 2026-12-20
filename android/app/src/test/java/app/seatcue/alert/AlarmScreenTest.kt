@@ -90,7 +90,7 @@ class AlarmScreenTest {
         rule.onNodeWithText("Monsoon Static · Dolby Cinema").assertDoesNotExist()
         rule.onNodeWithTag("ticket").assertExists()
         rule.onNodeWithTag("ticket-time", useUnmergedTree = true).assertTextEquals("7:30 PM")
-        rule.onNodeWithTag("ticket-date", useUnmergedTree = true).assertTextEquals("Sun 13 Dec")
+        rule.onNodeWithTag("ticket-date", useUnmergedTree = true).assertTextEquals("Sun 13\u00A0Dec")
         rule.onNodeWithTag("ticket-tag", useUnmergedTree = true).assertTextEquals("in 2 h")
         rule.onNodeWithTag("ticket-venue", useUnmergedTree = true).assertTextEquals("ALLU Kokapet")
         rule.onNodeWithTag("ticket-screen", useUnmergedTree = true).assertTextEquals("Screen 1")

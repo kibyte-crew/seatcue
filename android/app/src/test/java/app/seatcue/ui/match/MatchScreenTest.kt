@@ -154,10 +154,17 @@ class MatchScreenTest {
         show()
         compose.onNodeWithTag("ticket").assertExists()
         compose.onNodeWithTag("ticket-time", useUnmergedTree = true).assertTextEquals("6:00 PM")
-        compose.onNodeWithTag("ticket-date", useUnmergedTree = true).assertTextEquals("Thu 31 Dec")
+        compose.onNodeWithTag("ticket-date", useUnmergedTree = true).assertTextEquals("Thu 31\u00A0Dec")
         compose.onNodeWithTag("ticket-venue", useUnmergedTree = true).assertTextEquals("ALLU Kokapet")
         compose.onNodeWithTag("ticket-screen", useUnmergedTree = true).assertTextEquals("Screen 1")
         compose.onNodeWithTag("ticket-tag", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test fun matchTicketStubIsAQuarterOfTheTicket() {
+        show()
+        val ticket = compose.onNodeWithTag("ticket").fetchSemanticsNode().boundsInRoot.width
+        val stub = compose.onNodeWithTag("ticket-stub", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.width
+        assertEquals(0.25f, stub / ticket, 0.01f)
     }
 
     @Test fun matchAndAlarmUseSameFormat() {

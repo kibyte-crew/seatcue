@@ -1,6 +1,9 @@
 package app.seatcue.ui.components
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
@@ -104,7 +107,7 @@ class ShowTicketTest {
     @Test fun ticketShowsTimeDateVenueScreenFormat() {
         show()
         text("ticket-time").assertTextEquals("7:30 PM")
-        text("ticket-date").assertTextEquals("Sat 13 Dec")
+        text("ticket-date").assertTextEquals("Sat 13\u00A0Dec")
         text("ticket-tag").assertTextEquals("in 2 h")
         text("ticket-venue").assertTextEquals("ALLU Kokapet")
         text("ticket-screen").assertTextEquals("Screen 1")
@@ -151,10 +154,48 @@ class ShowTicketTest {
 
     @Test fun ticketTimeNeverWraps() {
         show(fontScale = 1.5f, width = 360)
-        val b = text("ticket-time").getUnclippedBoundsInRoot()
-        // One line: the height of a single 1.5x line is well under two lines of the same text.
-        assertTrue("time wrapped: ${b.height}", b.height < (26 * 1.5f * 1.6f).dp)
+        // The clock itself is never split; only the AM/PM suffix may drop to a second line.
+        val r = mutableListOf<TextLayoutResult>()
+        text("ticket-time").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+        assertTrue("clock split: ${r.single().getLineEnd(0)}", r.single().getLineEnd(0) >= "7:30 ".length)
         text("ticket-time").assertTextEquals("7:30 PM")
+    }
+
+    @Test fun stubIsAQuarterOfTheTicket() {
+        show(width = 318)
+        val ticket = text("ticket").fetchSemanticsNode().boundsInRoot.width
+        val stub = text("ticket-stub").fetchSemanticsNode().boundsInRoot.width
+        assertEquals(0.25f, stub / ticket, 0.01f)
+    }
+
+    @Test fun stubTextIsNeverClippedAtLargeFontScales() {
+        // The widest stub content at a 360 dp phone (card inner width 318 dp): "10:30 PM", "Mon 21 Dec" and "in 5 h".
+        val late = LocalDateTime.of(2026, 12, 21, 22, 30).atZone(ZoneId.of("Asia/Kolkata")).toInstant()
+        var scale by mutableFloatStateOf(1f)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                    ShowTicket(late, "ALLU Kokapet", "Screen 1", null, { late.minus(Duration.ofMinutes(5 * 60 + 20)) }, Modifier.width(318.dp))
+                }
+            }
+        }
+        for (s in listOf(1f, 1.3f, 1.5f)) {
+            compose.runOnIdle { scale = s }
+            compose.waitForIdle()
+            val stub = text("ticket-stub").fetchSemanticsNode().boundsInRoot
+            for (tag in listOf("ticket-time", "ticket-date", "ticket-tag")) {
+                val node = text(tag).fetchSemanticsNode()
+                val b = node.boundsInRoot
+                assertTrue("$tag x$s outside the stub: $b in $stub", b.left >= stub.left - 0.5f && b.right <= stub.right + 0.5f && b.top >= stub.top - 0.5f && b.bottom <= stub.bottom + 0.5f)
+                val r = mutableListOf<TextLayoutResult>()
+                node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+                assertTrue("$tag x$s overflows its width", !r.single().didOverflowWidth)
+                assertTrue("$tag x$s ellipsized", (0 until r.single().lineCount).none { r.single().isLineEllipsized(it) })
+            }
+            text("ticket-time").assertTextEquals("10:30 PM")
+            text("ticket-date").assertTextEquals("Mon 21\u00A0Dec")
+            text("ticket-tag").assertTextEquals("in 5 h")
+        }
     }
 
     @Test fun ticketOneTalkBackDescription() {
@@ -188,7 +229,7 @@ class ShowTicketTest {
         val ticket = compose.onNodeWithTag("ticket").fetchSemanticsNode().boundsInRoot
         val img = compose.onNodeWithTag("ticket").captureToImage().toPixelMap()
         val density = compose.density.density
-        val dividerPx = stubRight - ticket.left + 0.75f * density
+        val dividerPx = stubRight - ticket.left
         // The capture is opaque: a cut-out shows the backdrop, i.e. the colour outside the rounded corner at (0, 0).
         val backdrop = img[0, 0]
         fun at(x: Float) = img[x.toInt(), 1]

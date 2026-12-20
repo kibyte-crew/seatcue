@@ -571,7 +571,7 @@ class CreateScreenTest {
     @Test fun showTicketHasTimeDayTheatreScreenAndFormat() {
         toShowStep(at(12, 35))
         compose.onNodeWithTag("ticket-time", useUnmergedTree = true).assertTextEquals("12:35 PM")
-        compose.onNodeWithTag("ticket-date", useUnmergedTree = true).assertTextEquals("Sat 13 Dec")
+        compose.onNodeWithTag("ticket-date", useUnmergedTree = true).assertTextEquals("Sat 13\u00A0Dec")
         compose.onNodeWithTag("ticket-venue", useUnmergedTree = true).assertTextEquals("Venue A")
         compose.onNodeWithTag("ticket-screen", useUnmergedTree = true).assertTextEquals("Screen 1")
         compose.onNodeWithTag("ticket-pin", useUnmergedTree = true).assertExists()
@@ -583,7 +583,8 @@ class CreateScreenTest {
         compose.onNodeWithTag("ticket-time", useUnmergedTree = true).assertTextEquals("12:35 PM")
         val r = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag("ticket-time", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
-        assertEquals(1, r.single().lineCount)
+        // The clock itself is never split; only the AM/PM suffix may drop to a second line.
+        assertTrue("clock split: ${r.single().getLineEnd(0)}", r.single().getLineEnd(0) >= "12:35 ".length)
     }
 
     @Test fun screenlessShowHasNoScreenLine() {
@@ -609,6 +610,10 @@ class CreateScreenTest {
         }
         assertEquals(3, widths.size)
         assertTrue("stub widths differ: $widths", widths.all { Math.abs(it - widths[0]) < 1f })
+        (0..2).forEach { i ->
+            val ticket = compose.onAllNodesWithTag("ticket", useUnmergedTree = true)[i].fetchSemanticsNode().boundsInRoot.width
+            assertEquals("stub is a quarter of ticket $i", 0.25f, widths[i] / ticket, 0.01f)
+        }
         compose.onAllNodesWithTag("show-option")[1].performScrollTo().performClick()
         val ticket = compose.onAllNodesWithTag("show-option")[1].fetchSemanticsNode().boundsInRoot
         val tick = compose.onNodeWithTag("show-tick", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot

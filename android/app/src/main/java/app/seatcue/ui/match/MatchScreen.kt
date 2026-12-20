@@ -140,7 +140,7 @@ fun MatchContent(
                     Hero(state.title, poster)
                     if (show != null) ShowTicket(
                         show.startsAt.atZone(THEATRE_ZONE).toInstant(), show.venueName, show.screen, show.ticketFormat(), { Instant.ofEpochMilli(now) },
-                        Modifier.padding(horizontal = SidePad),
+                        Modifier.padding(horizontal = SidePad), stubScale = 1.2f,
                     ) else Text(
                         "No open seats to show", Modifier.padding(horizontal = SidePad).testTag("match-details"), color = Contrast.ensure(t.muted, t.bg), fontSize = 14.5.sp,
                     )
