@@ -25,6 +25,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import app.seatcue.data.Appearance
 import app.seatcue.data.Corners
 import app.seatcue.data.Mode
@@ -108,12 +109,17 @@ private fun SeatCueTokens.toColorScheme(): ColorScheme {
     }
 }
 
+/** Every text style's line height: 1.3 x its font size. */
+internal val LINE_HEIGHT = 1.3.em
+
 /** Titles and headlines in the title family (bold), everything else in the body family. */
 private fun typography(body: FontFamily, title: FontFamily): Typography {
     val d = Typography()
-    fun TextStyle.b() = copy(fontFamily = body)
+    // Material's stock styles carry a fixed line height (24 sp for body text) that any Text with its own, smaller fontSize keeps, so wrapped 12-14 sp
+    // text came out with nearly double the natural gap between lines. A line height in em follows the size the text actually has: 1.3 x.
+    fun TextStyle.b() = copy(fontFamily = body, lineHeight = LINE_HEIGHT)
     fun TextStyle.t() = copy(
-        fontFamily = title, fontWeight = if (title == Fonts.InstrumentSerif) FontWeight.Normal else FontWeight.Bold,
+        fontFamily = title, fontWeight = if (title == Fonts.InstrumentSerif) FontWeight.Normal else FontWeight.Bold, lineHeight = LINE_HEIGHT,
     )
     return Typography(
         displayLarge = d.displayLarge.t(), displayMedium = d.displayMedium.t(), displaySmall = d.displaySmall.t(),
