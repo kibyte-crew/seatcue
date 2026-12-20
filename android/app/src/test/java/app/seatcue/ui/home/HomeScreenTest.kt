@@ -5,8 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -503,6 +503,26 @@ class HomeScreenTest {
         rule.onNodeWithText("Alert deleted").assertExists()
         rule.onNodeWithText("Undo").performClick()
         assertEquals(listOf(2L), undone)
+    }
+
+    @Test fun longPressMenuIsAGlassCardWithIconRows() {
+        show(loaded(alertView(1, AlertStatus.FAILING), alertView(2)))
+        revealStrip()
+        rule.onNodeWithTag("tile-2").performTouchInput { longClick() }
+        rule.onNodeWithTag("alert-menu").assertExists()
+        for (label in listOf("Pause", "Delete")) {
+            val row = rule.onNode(hasText(label) and hasClickAction())
+            row.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            assertEquals("$label row height", 48f, row.getUnclippedBoundsInRoot().let { it.bottom - it.top }.value, 0.1f)
+        }
+    }
+
+    @Test fun seatCrumbsOfOneCardAreEqualSquares() {
+        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = listOf("A1", "G12", "AA20", "H3", "J10", "K7", "L2"))))
+        val crumbs = rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true)
+        crumbs.assertCountEquals(6)
+        val sizes = (0 until 6).map { crumbs[it].getUnclippedBoundsInRoot().let { b -> (b.right - b.left).value to (b.bottom - b.top).value } }
+        sizes.forEach { (w, h) -> assertEquals("square", w, h, 0.1f); assertEquals("same width", sizes[0].first, w, 0.1f) }
     }
 
     @Test fun pausedAlertOffersResume() {

@@ -28,13 +28,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarData
@@ -82,6 +81,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -603,12 +604,34 @@ private fun AlertTile(
     var menu by remember { mutableStateOf(false) }
     Box(modifier.then(if (isNew) Modifier.springDropIn(a.id) else Modifier).testTag(tag)) {
         Box(Modifier.fillMaxWidth().clip(rippleShape).combinedClickable(onClick = { onOpen(a.id) }, onLongClick = { menu = true })) { content() }
-        DropdownMenu(menu, { menu = false }) {
-            if (a.effectiveStatus() != AlertStatus.ENDED) DropdownMenuItem(
-                text = { Text(if (a.paused) "Resume" else "Pause") }, onClick = { menu = false; onSetPaused(a.id, !a.paused) },
-            )
-            DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete(a.id) })
+        if (menu) AlertMenu(a, { menu = false }, onSetPaused, onDelete)
+    }
+}
+
+/** The long-press menu: a glass card popup of 48 dp rows (20 dp icon + label), the destructive Delete last, after a divider; an outside tap dismisses it. */
+@Composable
+private fun AlertMenu(a: AlertView, onDismiss: () -> Unit, onSetPaused: (Long, Boolean) -> Unit, onDelete: (Long) -> Unit) {
+    val t = LocalSeatCueTokens.current
+    val shape = RoundedCornerShape(16.dp)
+    Popup(alignment = Alignment.Center, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        Column(Modifier.testTag("alert-menu").width(IntrinsicSize.Max).widthIn(min = 180.dp).cardSurface(shape, opaque = true).padding(vertical = 4.dp)) {
+            if (a.effectiveStatus() != AlertStatus.ENDED) {
+                AlertMenuRow(if (a.paused) SymbolIcons.PlayArrow else SymbolIcons.Pause, if (a.paused) "Resume" else "Pause", t.text) { onDismiss(); onSetPaused(a.id, !a.paused) }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(t.hairline))
+            }
+            AlertMenuRow(SymbolIcons.Delete, "Delete", Contrast.ensure(t.failure, t.card.compositeOver(t.bg))) { onDismiss(); onDelete(a.id) }
         }
+    }
+}
+
+@Composable
+private fun AlertMenuRow(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+        Text(label, color = color, fontSize = 15.sp, maxLines = 1)
     }
 }
 
@@ -680,15 +703,17 @@ private fun Hero(
     }
 }
 
+/** One picked seat: every mark is the same 34 dp rounded square (the seat map's corner shape, scaled up), the label centred on one line, tinted with the accent. */
 @Composable
 private fun SeatCrumb(id: String, description: String? = null) {
     val t = LocalSeatCueTokens.current
     val color = Contrast.ensure(t.accent, t.bg)
-    Text(
-        id, Modifier.testTag("seat-crumb").then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier).border(2.dp, color, RoundedCornerShape(topStart = 6.7.dp, topEnd = 6.7.dp, bottomStart = 2.7.dp, bottomEnd = 2.7.dp))
-            .padding(horizontal = 6.7.dp, vertical = 2.7.dp),
-        color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-    )
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        Modifier.testTag("seat-crumb").then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+            .size(34.dp).background(color.copy(alpha = 0.14f), shape).border(1.5.dp, color, shape),
+        contentAlignment = Alignment.Center,
+    ) { Text(id, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, textAlign = TextAlign.Center) }
 }
 
 /** A grid tile: the whole 2:3 poster (14 dp corners) with the pill on its top-left, then the title (up to two lines) below it. Tiles in a row share a height. */
