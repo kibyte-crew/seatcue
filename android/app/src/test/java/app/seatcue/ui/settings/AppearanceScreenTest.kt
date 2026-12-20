@@ -122,8 +122,8 @@ class AppearanceScreenTest {
             node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
             val density = rule.density.density
             val baseline = name.top.value + results.single().getLineBaseline(0) / density
-            assertEquals("$label left gap", 14f, (name.left - tile.left).value, 0.5f)
-            assertEquals("$label baseline gap equals left gap", (name.left - tile.left).value, tile.bottom.value - baseline, 0.5f)
+            assertEquals("$label left padding is the inset minus the 1 dp side bearing of the capital", 13f, (name.left - tile.left).value, 0.5f)
+            assertEquals("$label baseline gap is 14 dp, the same as the visible left gap", 14f, tile.bottom.value - baseline, 0.5f)
         }
     }
 
