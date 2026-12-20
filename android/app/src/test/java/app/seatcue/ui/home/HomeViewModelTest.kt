@@ -88,9 +88,9 @@ class HomeViewModelTest {
         assertEquals("Your alerts", s.gridLabel)
     }
 
-    @Test fun oneActiveStillHealthy() {
+    @Test fun oneActiveWithTwoEndedSaysHowManyAreWatching() {
         val s = build(alertView(1, endedAt = NOW), alertView(2), alertView(3, endedAt = NOW))
-        assertEquals("3 alerts · all healthy", s.subtitle)
+        assertEquals("3 alerts · 1 watching · 2 ended", s.subtitle)
         assertEquals(2L, s.spotlight!!.id)
         assertNull(s.calm); assertNull(s.gridLabel)
     }
@@ -252,6 +252,14 @@ class HomeViewModelTest {
         assertEquals(listOf("Battery restricted"), riskLabels(listOf(battery)))
         assertEquals(listOf("Battery restricted", "Notifications off"), riskLabels(listOf(notif, battery)))
         assertTrue(riskLabels(listOf(SetupItemFixture.battery(ok = true))).isEmpty())
+    }
+
+    @Test fun subtitleSaysHowManyAreWatchingWhenSomeEndedOrPaused() {
+        val list = listOf(alertView(1), alertView(2, AlertStatus.ENDED), alertView(3, AlertStatus.ENDED), alertView(4, AlertStatus.PAUSED))
+        assertEquals("4 alerts · 1 watching · 1 paused · 2 ended", buildHomeState(list, false, NOW).subtitle)
+        assertEquals("4 alerts · 1 watching · 1 paused · 2 ended · 1 issue", buildHomeState(list, true, NOW).subtitle)
+        assertEquals("2 alerts · 1 watching · 1 ended", buildHomeState(listOf(alertView(1), alertView(2, AlertStatus.ENDED)), false, NOW).subtitle)
+        assertEquals("2 alerts · all healthy", buildHomeState(listOf(alertView(1), alertView(2)), false, NOW).subtitle)
     }
 
     @Test fun subtitleCountsSetupIssues() {

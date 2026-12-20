@@ -98,8 +98,13 @@ fun buildHomeState(alerts: List<AlertView>, atRisk: Boolean, now: Long, riskIssu
     )
     val calm = alerts.isNotEmpty() && active.isEmpty()
     val allEnded = alerts.all { it.effectiveStatus() == AlertStatus.ENDED }
+    val ended = alerts.count { it.effectiveStatus() == AlertStatus.ENDED }
+    val paused = alerts.count { it.effectiveStatus() == AlertStatus.PAUSED }
+    // With some alerts ended or paused, "all healthy" would count them as watched: say how many are actually watching instead.
+    val mix = if (!calm && (ended > 0 || paused > 0)) listOfNotNull("${active.size} watching", paused.takeIf { it > 0 }?.let { "$it paused" }, ended.takeIf { it > 0 }?.let { "$it ended" }) else emptyList()
     val status = when {
         calm -> listOf("none watching") + problems
+        mix.isNotEmpty() -> mix + problems
         problems.isEmpty() -> listOf("all healthy")
         else -> problems
     }
