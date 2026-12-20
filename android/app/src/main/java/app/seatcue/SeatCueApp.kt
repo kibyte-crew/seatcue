@@ -5,12 +5,9 @@ import app.seatcue.alert.Channels
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
-import coil3.disk.DiskCache
-import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
-import okio.Path.Companion.toOkioPath
 import app.seatcue.ui.settings.AppIcons
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -19,10 +16,8 @@ import kotlinx.coroutines.launch
 open class SeatCueApp : Application(), SingletonImageLoader.Factory {
     val graph: AppGraph by lazy { createGraph() }
 
-    /** The one image loader: a 100 MB disk cache so posters seen before come back without the network (the CDN's own headers allow a year), and a memory cache of a fifth of the app's heap. */
+    /** Coil's default loader (its own disk and memory caches; posters are cached by URL until evicted, since its default strategy ignores Cache-Control) with a network client that lets a screen of posters load at once. */
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
-        .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.20).build() }
-        .diskCache { DiskCache.Builder().directory(cacheDir.resolve("image_cache").toOkioPath()).maxSizeBytes(100L * 1024 * 1024).build() }
         .components { add(OkHttpNetworkFetcherFactory(callFactory = { imageHttpClient() })) }
         .build()
 

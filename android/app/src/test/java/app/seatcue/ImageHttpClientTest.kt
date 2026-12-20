@@ -13,15 +13,15 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 class ImageHttpClientTest {
-    @Test fun tenPostersToOneHostAreInFlightTogether() {
+    @Test fun sixteenPostersToOneHostAreInFlightTogether() {
         val inFlight = AtomicInteger(); val peak = AtomicInteger()
-        val allArrived = CountDownLatch(10)
+        val allArrived = CountDownLatch(IMAGE_MAX_PER_HOST)
         val server = MockWebServer().apply {
             dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     peak.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
                     allArrived.countDown()
-                    allArrived.await(5, TimeUnit.SECONDS)   // hold every request until ten are open at once
+                    allArrived.await(5, TimeUnit.SECONDS)   // hold every request until 16 are open at once
                     inFlight.decrementAndGet()
                     return MockResponse.Builder().body("x").build()
                 }
@@ -31,15 +31,15 @@ class ImageHttpClientTest {
         try {
             val client = imageHttpClient()
             assertEquals(IMAGE_MAX_PER_HOST, client.dispatcher.maxRequestsPerHost)
-            val done = CountDownLatch(10)
-            repeat(10) {
+            val done = CountDownLatch(IMAGE_MAX_PER_HOST)
+            repeat(IMAGE_MAX_PER_HOST) {
                 client.newCall(Request.Builder().url(server.url("/p$it.jpg")).build()).enqueue(object : okhttp3.Callback {
                     override fun onFailure(call: okhttp3.Call, e: java.io.IOException) = done.countDown()
                     override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) { response.close(); done.countDown() }
                 })
             }
             assertTrue(done.await(10, TimeUnit.SECONDS))
-            assertEquals(10, peak.get())
+            assertEquals(IMAGE_MAX_PER_HOST, peak.get())
         } finally { server.close() }
     }
 }
