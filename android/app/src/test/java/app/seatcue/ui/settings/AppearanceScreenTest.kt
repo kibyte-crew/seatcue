@@ -110,6 +110,16 @@ class AppearanceScreenTest {
         assertTrue("button ${button.top} must sit below the tile's bottom ${tile.bottom}", button.top >= tile.bottom)
     }
 
+    @Test fun themeNameSitsEquallyFarFromLeftAndBottomEdges() {
+        show(Appearance())
+        for (label in listOf("Frost", "Material You")) {
+            val tile = rule.onNodeWithTag("theme-$label").performScrollTo().getUnclippedBoundsInRoot()
+            val name = rule.onNodeWithTag("theme-name-$label", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            assertEquals("$label left inset", 14f, (name.left - tile.left).value, 0.1f)
+            assertEquals("$label bottom inset", (name.left - tile.left).value, (tile.bottom - name.bottom).value, 0.1f)
+        }
+    }
+
     @Test fun choosingAThemeWritesAppearance() {
         show(Appearance())
         rule.onNodeWithTag("theme-Frost").performScrollTo().performClick()

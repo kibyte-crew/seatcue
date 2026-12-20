@@ -240,6 +240,9 @@ private val THEME_TILES = listOf(
     },
 )
 
+/** The theme name sits this far from the tile's left and bottom edges, the same on both. */
+private val THEME_NAME_INSET = 14.dp
+
 /** Two theme tiles in a row; the chosen one gets a 2.9 dp ring in the accent colour. */
 @Composable
 private fun ThemeTiles(a: Appearance, onChange: (Appearance) -> Unit) {
@@ -252,9 +255,9 @@ private fun ThemeTiles(a: Appearance, onChange: (Appearance) -> Unit) {
             Box(
                 Modifier.weight(1f).height(101.dp).testTag("theme-${tile.label}").clip(shape).drawBehind(tile.paint)
                     .border(if (on) 2.9.dp else 1.dp, if (on) t.accent else t.hairline, shape)
-                    .selectable(on, role = Role.RadioButton) { Haptics.tick(view); onChange(a.copy(theme = tile.theme)) }.padding(8.6.dp),
+                    .selectable(on, role = Role.RadioButton) { Haptics.tick(view); onChange(a.copy(theme = tile.theme)) }.padding(THEME_NAME_INSET),
                 contentAlignment = Alignment.BottomStart,
-            ) { Text(tile.label, color = tile.labelColor, fontSize = 12.2.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+            ) { Text(tile.label, Modifier.testTag("theme-name-${tile.label}"), color = tile.labelColor, fontSize = 12.2.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
         }
     }
 }
