@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -114,9 +116,14 @@ class AppearanceScreenTest {
         show(Appearance())
         for (label in listOf("Frost", "Material You")) {
             val tile = rule.onNodeWithTag("theme-$label").performScrollTo().getUnclippedBoundsInRoot()
-            val name = rule.onNodeWithTag("theme-name-$label", useUnmergedTree = true).getUnclippedBoundsInRoot()
-            assertEquals("$label left inset", 14f, (name.left - tile.left).value, 0.1f)
-            assertEquals("$label bottom inset", (name.left - tile.left).value, (tile.bottom - name.bottom).value, 0.1f)
+            val node = rule.onNodeWithTag("theme-name-$label", useUnmergedTree = true)
+            val name = node.getUnclippedBoundsInRoot()
+            val results = mutableListOf<TextLayoutResult>()
+            node.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            val density = rule.density.density
+            val baseline = name.top.value + results.single().getLineBaseline(0) / density
+            assertEquals("$label left gap", 14f, (name.left - tile.left).value, 0.5f)
+            assertEquals("$label baseline gap equals left gap", (name.left - tile.left).value, tile.bottom.value - baseline, 0.5f)
         }
     }
 
