@@ -2,6 +2,7 @@ package app.seatcue.core.bms
 
 import app.seatcue.core.model.FatalBmsException
 import app.seatcue.core.model.TransientBmsException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -478,6 +479,157 @@ class LookupApiTest {
         serve("/explore/upcoming-movies-hyderabad", "", 500)
         val l = api().listings(hyd)!!
         assertTrue(l.nowShowing.isNotEmpty()); assertTrue(l.comingSoon.isEmpty())
+    }
+
+    private val newNowPage = """<script type="application/ld+json">{"@type":"ItemList","itemListElement":[
+        {"@type":"ListItem","url":"https://in.bookmyshow.com/hyderabad/movies/new/ET00000009","name":"New"}]}</script>"""
+
+    @Test fun listingsOneFailingPageKeepsItsSavedCopyAndShowsTheFreshOtherPage() = runBlocking {
+        serveFixtures()
+        val a = api()
+        val first = a.listings(hyd)!!
+        now += LISTINGS_BACKGROUND_MAX_MS + 1
+        serve("/explore/movies-hyderabad", newNowPage)
+        serve("/explore/upcoming-movies-hyderabad", "", 500)
+        val l = a.listings(hyd)!!
+        assertEquals(listOf("ET00000009"), l.nowShowing.map { it.eventCode })
+        assertTrue(first.comingSoon.isNotEmpty())
+        assertEquals("the failed page comes from the saved copy", first.comingSoon, l.comingSoon)
+    }
+
+    @Test fun aMergedListingStaysStaleSoTheNextCallRefreshesIt() = runBlocking {
+        serveFixtures()
+        val a = api()
+        val first = a.listings(hyd)!!
+        now += LISTINGS_BACKGROUND_MAX_MS + 1
+        serve("/explore/movies-hyderabad", newNowPage)
+        serve("/explore/upcoming-movies-hyderabad", "", 500)
+        a.listings(hyd)
+        val hitsAfterMerge = exploreHits()
+        serveFixtures()
+        assertEquals("the failed page is fetched again at once", first, a.listings(hyd))
+        assertEquals(hitsAfterMerge + 2, exploreHits())
+        a.listings(hyd)
+        assertEquals("now both pages are fresh", hitsAfterMerge + 2, exploreHits())
+    }
+
+    @Test fun aMergedListingSurvivesBothPagesFailingLater() = runBlocking {
+        serveFixtures()
+        val a = api()
+        a.listings(hyd)
+        now += LISTINGS_BACKGROUND_MAX_MS + 1
+        serve("/explore/movies-hyderabad", newNowPage)
+        serve("/explore/upcoming-movies-hyderabad", "", 500)
+        val merged = a.listings(hyd)!!
+        serve("/explore/movies-hyderabad", "", 500)
+        assertEquals(merged, a.listings(hyd))
+    }
+
+    @Test fun aFailedPageWithNoSavedCopyIsNotCachedAsFresh() = runBlocking {
+        serveFixtures()
+        serve("/explore/upcoming-movies-hyderabad", "", 500)
+        val a = api()
+        val l = a.listings(hyd)!!
+        assertTrue(l.nowShowing.isNotEmpty()); assertTrue(l.comingSoon.isEmpty())
+        val before = exploreHits()
+        serveFixtures()
+        assertTrue(a.listings(hyd)!!.comingSoon.isNotEmpty())
+        assertEquals("fetched again, not served from cache", before + 2, exploreHits())
+    }
+
+    @Test fun anOldListingFileWithoutPerPageTimesStillLoads() = runBlocking {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        dir.resolve("listings-hyderabad.json").writeText("""{"fetchedAt":$now,"now":[["Old","ET00000001"]],"soon":[["Soon","ET00000002"]]}""")
+        val l = api(dir).listings(hyd)!!
+        assertEquals(listOf("ET00000001"), l.nowShowing.map { it.eventCode })
+        assertEquals(listOf("ET00000002"), l.comingSoon.map { it.eventCode })
+        assertEquals(0, exploreHits())
+    }
+
+    /** A scope whose job can be swapped, to launch into a cancelled one and then a live one with the same LookupApi. */
+    private class SwitchScope(var job: kotlinx.coroutines.Job) : kotlinx.coroutines.CoroutineScope {
+        override val coroutineContext get() = job + kotlinx.coroutines.Dispatchers.Default
+    }
+    private suspend fun kotlinx.coroutines.Job.joinChildren() = children.toList().forEach { it.join() }
+    private fun staleApi(refreshScope: kotlinx.coroutines.CoroutineScope, clock: () -> Long = { now }): LookupApi = runBlocking {
+        serveFixtures()
+        val a = LookupApi(BmsHttp(OkHttpClient(), queue), server.url("/"), null, clock, refreshScope)
+        a.listings(hyd)
+        now += LISTINGS_FRESH_MS + 1
+        a
+    }
+
+    @Test fun aFailedBackgroundRefreshDoesNotBlockTheNextOne() = runBlocking {
+        val job = kotlinx.coroutines.Job()
+        val a = staleApi(SwitchScope(job))
+        serve("/explore/movies-hyderabad", "", 500)
+        serve("/explore/upcoming-movies-hyderabad", "", 500)
+        val base = exploreHits()
+        a.listings(hyd); job.joinChildren()
+        assertEquals(base + 2, exploreHits())
+        a.listings(hyd); job.joinChildren()
+        assertEquals("a new refresh started after the failed one", base + 4, exploreHits())
+        job.cancel()
+    }
+
+    @Test fun aCancelledRefreshScopeDoesNotLeaveTheRefreshFlagSet() = runBlocking {
+        val dead = kotlinx.coroutines.Job().also { it.cancel() }
+        val live = kotlinx.coroutines.Job()
+        val scope = SwitchScope(dead)
+        val a = staleApi(scope)
+        val base = exploreHits()
+        a.listings(hyd)
+        assertEquals("nothing ran in the cancelled scope", base, exploreHits())
+        scope.job = live
+        // the cancelled launch releases the flag asynchronously, so retry until a call gets to start the refresh
+        val deadline = System.currentTimeMillis() + 5_000
+        while (exploreHits() == base && System.currentTimeMillis() < deadline) { a.listings(hyd); live.joinChildren(); Thread.sleep(10) }
+        assertEquals("a later call refreshes", base + 2, exploreHits())
+        live.cancel()
+    }
+
+    @Test fun anUnexpectedExceptionInTheBackgroundRefreshIsSwallowed() = runBlocking {
+        val uncaught = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val job = kotlinx.coroutines.Job()
+        val scope = kotlinx.coroutines.CoroutineScope(job + kotlinx.coroutines.Dispatchers.Default + kotlinx.coroutines.CoroutineExceptionHandler { _, e -> uncaught += e })
+        val testThread = Thread.currentThread()
+        var armed = false
+        val a = staleApi(scope, clock = { if (armed && Thread.currentThread() != testThread) throw IllegalStateException("boom") else now })
+        armed = true
+        val base = exploreHits()
+        a.listings(hyd); job.joinChildren()
+        assertTrue("nothing escaped the refresh: $uncaught", uncaught.isEmpty())
+        armed = false
+        a.listings(hyd); job.joinChildren()
+        assertEquals("the flag was reset, so the next call refreshes", base + 2, exploreHits())
+        job.cancel()
+    }
+
+    @Test fun twoConcurrentCallsOnAStaleEntryStartOneRefresh() = runBlocking {
+        val job = kotlinx.coroutines.Job()
+        val a = staleApi(SwitchScope(job))
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val base = exploreHits()
+        for (p in listOf("movies", "upcoming-movies")) {
+            val body = fx("$p-hyderabad.html")
+            routes["/explore/$p-hyderabad"] = { gate.await(); MockResponse.Builder().code(200).body(body).build() }
+        }
+        try {
+            val calls = (1..2).map { async(kotlinx.coroutines.Dispatchers.Default) { a.listings(hyd) } }
+            calls.forEach { it.await() }
+        } finally { gate.countDown() }
+        job.joinChildren()
+        assertEquals("one refresh of both pages", base + 2, exploreHits())
+        job.cancel()
+    }
+
+    @Test fun listingsAreWrittenThroughAUniqueTempFile() = runBlocking {
+        serveFixtures()
+        val dir = tmp.newFolder()
+        assertTrue(dir.resolve("listings-hyderabad.json.tmp").mkdir()) // a fixed temp name would collide with this
+        api(dir).listings(hyd)
+        assertTrue(dir.resolve("listings-hyderabad.json").isFile)
+        assertEquals("no stray temp file", listOf("listings-hyderabad.json", "listings-hyderabad.json.tmp"), dir.list()!!.filter { it.startsWith("listings-") }.sorted())
     }
 
     @Test fun listingsNullWhenUnavailable() = runBlocking {

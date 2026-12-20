@@ -398,7 +398,12 @@ class LookupApi(
         page(url(path), ::parseItemList)
     } catch (e: TransientBmsException) { null } catch (e: FatalBmsException) { null }
 
-    private class ListingsEntry(val fetchedAt: Long, val now: List<Pair<String, String>>, val soon: List<Pair<String, String>>)
+    /** Each page keeps its own fetch time, so a page that failed to refresh stays as old as its saved copy; [fetchedAt] is the older of the two. */
+    private class ListingsEntry(
+        val nowAt: Long, val soonAt: Long, val now: List<Pair<String, String>>, val soon: List<Pair<String, String>>,
+    ) {
+        val fetchedAt get() = minOf(nowAt, soonAt)
+    }
 
     private val listingsCache = ConcurrentHashMap<String, ListingsEntry>()
     private val refreshing = ConcurrentHashMap<String, AtomicBoolean>()
@@ -410,7 +415,9 @@ class LookupApi(
             try {
                 val o = Json.parseToJsonElement(f.readText()).obj()!!
                 fun pairs(k: String) = o[k].arr()!!.map { e -> e.arr()!!.let { it[0].str()!! to it[1].str()!! } }
-                ListingsEntry((o["fetchedAt"] as JsonPrimitive).content.toLong(), pairs("now"), pairs("soon")).also { listingsCache[city.slug] = it }
+                val at = (o["fetchedAt"] as JsonPrimitive).content.toLong()
+                fun at(k: String) = (o[k] as? JsonPrimitive)?.content?.toLongOrNull() ?: at
+                ListingsEntry(at("nowAt"), at("soonAt"), pairs("now"), pairs("soon")).also { listingsCache[city.slug] = it }
             } catch (_: Exception) { null }
         }
 
@@ -420,9 +427,9 @@ class LookupApi(
         try {
             f.parentFile?.mkdirs()
             fun pairs(l: List<Pair<String, String>>) = JsonArray(l.map { JsonArray(listOf(JsonPrimitive(it.first), JsonPrimitive(it.second))) })
-            val tmp = File(f.parentFile, f.name + ".tmp")
+            val tmp = File.createTempFile(f.name, ".tmp", f.parentFile) // unique, so concurrent writers cannot interleave
             tmp.writeText(buildJsonObject {
-                put("fetchedAt", entry.fetchedAt); put("now", pairs(entry.now)); put("soon", pairs(entry.soon))
+                put("fetchedAt", entry.fetchedAt); put("nowAt", entry.nowAt); put("soonAt", entry.soonAt); put("now", pairs(entry.now)); put("soon", pairs(entry.soon))
             }.toString())
             if (!tmp.renameTo(f)) tmp.delete()
         } catch (_: Exception) { /* the cache is best effort */ }
@@ -433,14 +440,28 @@ class LookupApi(
 
     private suspend fun toListings(e: ListingsEntry) = withContext(ioDispatcher) { Listings(movies(e.now), movies(e.soon)) }
 
-    /** Both explore pages fetched together; null when neither is usable. Stored only when both are, so a half result is never served as fresh. */
+    /**
+     * Both explore pages fetched together; null when neither is usable. A page that failed is taken from the saved entry
+     * (up to [LISTINGS_MAX_STALE_MS] old) with its old fetch time, and the merge is stored, so it still counts as stale and
+     * is retried on the next call. A failed page with no saved copy is returned empty and the result is not stored.
+     */
     private suspend fun fetchListings(city: City): ListingsEntry? = withContext(ioDispatcher) {
         coroutineScope {
             val now = async { listing("explore/movies-${city.slug}") }
             val soon = async { listing("explore/upcoming-movies-${city.slug}") }
             val n = now.await(); val s = soon.await()
-            if (n == null && s == null) null
-            else ListingsEntry(clock(), n.orEmpty(), s.orEmpty()).also { if (n != null && s != null) storeListings(city, it) }
+            if (n == null && s == null) return@coroutineScope null
+            val t = clock()
+            val saved = cachedListings(city)
+            fun usable(at: Long) = t - at in 0 until LISTINGS_MAX_STALE_MS
+            val oldNow = saved?.takeIf { n == null && usable(it.nowAt) }
+            val oldSoon = saved?.takeIf { s == null && usable(it.soonAt) }
+            val entry = ListingsEntry(
+                if (n != null) t else oldNow?.nowAt ?: t, if (s != null) t else oldSoon?.soonAt ?: t,
+                n ?: oldNow?.now.orEmpty(), s ?: oldSoon?.soon.orEmpty(),
+            )
+            if ((n != null || oldNow != null) && (s != null || oldSoon != null)) storeListings(city, entry)
+            entry
         }
     }
 
