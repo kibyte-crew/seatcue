@@ -63,6 +63,7 @@ import app.seatcue.ui.kit.OutlinedKitButton
 import app.seatcue.ui.kit.icons.SymbolIcons
 import app.seatcue.ui.kit.SidePad
 import app.seatcue.ui.kit.topFadeEdge
+import app.seatcue.ui.kit.opticalCentred
 import app.seatcue.ui.motion.SkeletonCard
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
@@ -215,12 +216,12 @@ private fun Freshness(line: Freshness, now: Long, onRetry: () -> Unit) {
     Column(
         Modifier.padding(start = SidePad, end = SidePad, bottom = 12.dp).fillMaxWidth().testTag("freshness")
             .background(t.warning.copy(alpha = 0.08f), RoundedCornerShape(15.dp)).border(1.dp, t.warning.copy(alpha = 0.2f), RoundedCornerShape(15.dp))
-            .padding(horizontal = 13.7.dp, vertical = 9.dp),
+            .padding(start = 13.7.dp, end = 13.7.dp, top = 12.dp, bottom = if (line.failed && !line.retrying) 6.dp else 12.dp),
     ) {
-        Text(line.text(now), color = colour, fontSize = 13.7.sp)
-        if (line.retrying) Text("Re-checking…", Modifier.testTag("retrying").padding(vertical = 6.dp), color = colour, fontSize = 13.7.sp, fontWeight = FontWeight.Bold)
+        Text(line.text(now), Modifier.opticalCentred(13.7.sp), color = colour, fontSize = 13.7.sp)
+        if (line.retrying) Text("Re-checking…", Modifier.testTag("retrying").padding(top = 12.dp).opticalCentred(13.7.sp), color = colour, fontSize = 13.7.sp, fontWeight = FontWeight.Bold)
         else if (line.failed) Text(
-            "Retry", Modifier.testTag("retry").clickable(role = Role.Button, onClick = onRetry).padding(top = 6.dp, bottom = 6.dp, end = 12.dp),
+            "Retry", Modifier.testTag("retry").clickable(role = Role.Button, onClick = onRetry).padding(top = 12.dp, bottom = 6.dp, end = 12.dp).opticalCentred(13.7.sp),
             color = colour, fontSize = 13.7.sp, fontWeight = FontWeight.Bold,
         )
     }
