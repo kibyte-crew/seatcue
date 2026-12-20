@@ -5,6 +5,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
@@ -59,6 +62,17 @@ class SetupValueRowTest {
         show()
         val rights = ids.map { value(it).getUnclippedBoundsInRoot().right.value }
         rights.forEachIndexed { i, r -> assertEquals("${ids[i]} value right edge", rights[0], r, 1f) }
+    }
+
+    @Test fun wrappedRowLabelHasTightLineHeight() {
+        show(1.5f)
+        val r = mutableListOf<TextLayoutResult>()
+        val label = rule.onAllNodes(hasTestTag("row-label") and hasAnyAncestor(hasTestTag("setup-brand")), useUnmergedTree = true).onFirst()
+        label.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(r) }
+        val layout = r.single()
+        assertTrue("label wraps at 1.5x font", layout.lineCount >= 2)
+        val style = layout.layoutInput.style
+        assertTrue("line height ${style.lineHeight} <= 1.3x font ${style.fontSize}", style.lineHeight.value <= 1.3f * style.fontSize.value)
     }
 
     @Test fun showMeStaysOneLine() { show(1f); assertEquals(1, lines("brand")) }

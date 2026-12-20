@@ -282,7 +282,7 @@ fun ValueRow(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (leadingIcon != null) Icon(leadingIcon, contentDescription = null, tint = t.text, modifier = Modifier.size(20.dp).testTag("row-icon"))
-                    Text(label, color = t.text, fontSize = 15.3.sp)
+                    Text(label, Modifier.testTag("row-label"), color = t.text, fontSize = 15.3.sp, lineHeight = 19.sp)
                 }
             }
             Box(
