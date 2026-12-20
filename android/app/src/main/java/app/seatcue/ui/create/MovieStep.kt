@@ -1,5 +1,6 @@
 package app.seatcue.ui.create
 
+import app.seatcue.ui.kit.opticalCentred
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -150,7 +151,7 @@ internal fun monogramPaletteIndex(title: String): Int = Math.floorMod(title.trim
 @Composable
 internal fun MonogramTile(title: String, modifier: Modifier = Modifier, textSize: Int = 14) {
     Box(modifier.background(CssAngleGradient(165f, Placeholders[monogramPaletteIndex(title)]))) {
-        Text(monogramInitials(title), Modifier.align(Alignment.Center).testTag("monogram-initials"), color = Color(0xFFF4F1EC), fontWeight = FontWeight.Bold, fontSize = textSize.sp, maxLines = 1)
+        Text(monogramInitials(title), Modifier.align(Alignment.Center).testTag("monogram-initials").opticalCentred(textSize.sp), color = Color(0xFFF4F1EC), fontWeight = FontWeight.Bold, fontSize = textSize.sp, maxLines = 1)
         Icon(SymbolIcons.Movie, contentDescription = null, tint = Color(0xB3F4F1EC), modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).size(12.dp))
     }
 }

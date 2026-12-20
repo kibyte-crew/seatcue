@@ -1,5 +1,7 @@
 package app.seatcue.ui.create
 
+import app.seatcue.ui.kit.opticalPadding
+import app.seatcue.ui.kit.opticalCentred
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -21,7 +23,7 @@ import app.seatcue.ui.theme.LocalSeatCueTokens
 @Composable
 fun Notice(text: String, modifier: Modifier = Modifier) {
     val t = LocalSeatCueTokens.current
-    Text(text, modifier.padding(vertical = 6.dp), color = t.warning, fontSize = 13.sp)
+    Text(text, modifier.opticalPadding(top = 9.dp, bottom = 9.dp, fontSize = 13.sp), color = t.warning, fontSize = 13.sp)
 }
 
 /** The gradient primary action. Disabled: dimmed and inert. */
@@ -32,7 +34,7 @@ fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modif
         modifier.heightIn(min = 52.dp).alpha(if (enabled) 1f else 0.4f).clip(RoundedCornerShape(50)).background(t.primaryBrush)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 28.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, color = t.onPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+    ) { Text(label, Modifier.opticalCentred(16.sp), color = t.onPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
 }
 
 /** Step 2's crumbs: the movie and its languages only (design 5.7). */

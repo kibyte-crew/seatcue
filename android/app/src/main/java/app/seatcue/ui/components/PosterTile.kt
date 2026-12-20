@@ -1,5 +1,6 @@
 package app.seatcue.ui.components
 
+import app.seatcue.ui.kit.opticalCentred
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -94,10 +95,10 @@ private fun TitleCard(title: String, hero: Boolean, titleModifier: Modifier) {
         Modifier.fillMaxSize().background(Brush.linearGradient(listOf(tint.compositeOver(t.bg), tint2.compositeOver(t.bg), t.bg))).padding(16.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val style = if (hero) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge
         Text(
-            title, color = t.text, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis,
-            style = if (hero) MaterialTheme.typography.displaySmall else MaterialTheme.typography.titleLarge,
-            modifier = titleModifier.padding(bottom = 36.dp),
+            title, color = t.text, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis, style = style,
+            modifier = titleModifier.padding(bottom = 36.dp).opticalCentred(style.fontSize),
         )
     }
 }

@@ -1,5 +1,6 @@
 package app.seatcue.ui.alert
 
+import app.seatcue.ui.kit.opticalCentred
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -275,11 +276,11 @@ private fun Pill(a: AlertView) {
     val (bg, fg) = pillColours(t, a.detailsKind())
     Row(
         Modifier.padding(horizontal = SidePad).testTag("status-pill").clearAndSetSemantics { contentDescription = a.detailsPillSpoken() }
-            .clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 12.dp, vertical = 6.dp),
+            .clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 12.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(fg))
-        Text(a.detailsPill(), Modifier.testTag("pill-text"), color = fg, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.9.sp, maxLines = 1)
+        Text(a.detailsPill(), Modifier.testTag("pill-text").opticalCentred(11.5.sp), color = fg, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.9.sp, maxLines = 1)
     }
 }
 

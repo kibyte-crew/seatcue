@@ -1,5 +1,6 @@
 package app.seatcue.ui.create
 
+import app.seatcue.ui.kit.opticalCentred
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
@@ -168,7 +169,7 @@ private fun CityChip(name: String?, onClick: () -> Unit) {
         Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).testTag("city-chip").padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(name ?: "Choose city", color = color, fontSize = 18.sp, maxLines = 1)
+        Text(name ?: "Choose city", Modifier.opticalCentred(18.sp), color = color, fontSize = 18.sp, maxLines = 1)
         Canvas(Modifier.size(width = 13.dp, height = 8.dp)) {
             drawPath(Path().apply { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2, size.height); close() }, color)
         }

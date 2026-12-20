@@ -1,5 +1,6 @@
 package app.seatcue.ui.create
 
+import app.seatcue.ui.kit.opticalCentred
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -247,7 +248,7 @@ private fun SegmentedSwitch(groups: List<PresetGroup>, shown: PresetGroup, onSel
                 val on = g == shown
                 Box(Modifier.weight(1f).fillMaxHeight().testTag(g.tag).selectable(on, role = Role.Tab) { onSelect(g) }, contentAlignment = Alignment.Center) {
                     Text(
-                        g.label, color = if (on) (if (ink) t.onPrimary else Contrast.ensure(t.accent, tint.compositeOver(t.bg))) else chipTextColor(t, false), fontSize = 14.5.sp,
+                        g.label, Modifier.opticalCentred(14.5.sp), color = if (on) (if (ink) t.onPrimary else Contrast.ensure(t.accent, tint.compositeOver(t.bg))) else chipTextColor(t, false), fontSize = 14.5.sp,
                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
                     )
                 }

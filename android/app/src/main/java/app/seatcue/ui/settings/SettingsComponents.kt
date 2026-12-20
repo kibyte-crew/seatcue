@@ -1,5 +1,7 @@
 package app.seatcue.ui.settings
 
+import app.seatcue.ui.kit.opticalPadding
+import app.seatcue.ui.kit.opticalCentred
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -135,7 +137,7 @@ fun RowLabel(title: String, subtitle: String?, reason: String?, modifier: Modifi
     Column(modifier) {
         Text(title, color = t.text, fontSize = 15.1.sp, fontWeight = FontWeight.Medium)
         val line = reason ?: subtitle
-        if (line != null) Text(line, color = Contrast.ensure(t.muted, t.bg), fontSize = 12.2.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 1.dp).testTag("row-subtitle"))
+        if (line != null) Text(line, color = Contrast.ensure(t.muted, t.bg), fontSize = 12.2.sp, lineHeight = 16.sp, modifier = Modifier.opticalPadding(top = 8.dp, bottom = 3.5.dp, fontSize = 12.2.sp).testTag("row-subtitle"))
     }
 }
 
@@ -213,10 +215,9 @@ fun <T> ChoiceRow(
 fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
     val view = LocalView.current
-    Text(
-        text,
+    Box(
         modifier.alpha(if (enabled) 1f else 0.45f).clip(RoundedCornerShape(50)).background(t.primaryBrush)
-            .clickable(enabled, role = Role.Button) { Haptics.tick(view); onClick() }.padding(horizontal = 22.dp, vertical = 12.dp),
-        color = t.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-    )
+            .clickable(enabled, role = Role.Button) { Haptics.tick(view); onClick() }.padding(horizontal = 22.dp, vertical = 15.5.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, Modifier.opticalCentred(14.sp), color = t.onPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
 }
