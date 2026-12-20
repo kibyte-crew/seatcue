@@ -31,15 +31,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -49,7 +46,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -72,7 +71,9 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.atan2
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlinx.coroutines.delay
 
 /** Show times are theatre-local; BookMyShow's cities are all in India. */
@@ -122,17 +123,56 @@ fun rememberMinuteClock(): () -> Instant {
 /** Time to the next whole minute (at least 1 ms, so a loop on it cannot spin). */
 internal fun msUntilNextMinute(nowMs: Long): Long = 60_000L - nowMs.mod(60_000L)
 
-/** The ticket outline: a rounded rectangle with a half-circle bitten out of the top and bottom edges at [dividerX] (px). */
-internal class TicketShape(val dividerX: () -> Float, val notchRadius: Float, val corner: Float) : Shape {
-    constructor(dividerX: Float, notchRadius: Float, corner: Float) : this({ dividerX }, notchRadius, corner)
+/** The stub notch: a half-circle of this radius, joined to the straight edge by a fillet of [NOTCH_FILLET]. */
+private val NOTCH_RADIUS = 11.5.dp
+private val NOTCH_FILLET = 4.5.dp
 
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val body = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner))) }
-        val notches = Path().apply {
-            for (y in listOf(0f, size.height)) addOval(Rect(Offset(dividerX(), y), notchRadius))
-        }
-        return Outline.Generic(Path.combine(PathOperation.Difference, body, notches))
+/** The notch radius actually cut: [notchRadius], but never more than a quarter of the ticket's [height]. */
+internal fun effectiveNotchRadius(notchRadius: Float, height: Float): Float = minOf(notchRadius, height / 4f)
+
+/**
+ * The ticket outline as one path (all values px): a rounded rectangle with a half-circle of [notchRadius] bitten out of the top and bottom edges,
+ * centred on [centerX]. Where the straight edge meets the notch the corner is rounded by a fillet arc of radius [fillet] (tangent to the edge and to
+ * the notch circle), so the outline has no sharp point. The notch is capped at a quarter of the height; the fillet at half the notch.
+ */
+internal fun ticketPath(size: Size, centerX: Float, notchRadius: Float, fillet: Float, corner: Float): Path {
+    val w = size.width
+    val h = size.height
+    val r = effectiveNotchRadius(notchRadius, h)
+    val f = minOf(fillet, r / 2f)
+    val dx = sqrt(r * r + 2f * r * f)      // fillet centre's horizontal distance from the notch centre
+    val phi = Math.toDegrees(atan2(f, dx).toDouble()).toFloat()   // the fillet centre's elevation seen from the notch centre
+    val fillSweep = 90f - phi
+    val notchSweep = -(180f - 2f * phi)
+    fun arc(path: Path, cx: Float, cy: Float, rad: Float, start: Float, sweep: Float) = path.arcTo(Rect(Offset(cx, cy), rad), start, sweep, false)
+    return Path().apply {
+        moveTo(corner, 0f)
+        lineTo(centerX - dx, 0f)
+        arc(this, centerX - dx, f, f, -90f, fillSweep)                 // fillet into the top notch
+        arc(this, centerX, 0f, r, 180f - phi, notchSweep)              // the top notch, through its lowest point
+        arc(this, centerX + dx, f, f, -180f + phi, fillSweep)          // fillet out of it
+        lineTo(w - corner, 0f)
+        arc(this, w - corner, corner, corner, -90f, 90f)
+        lineTo(w, h - corner)
+        arc(this, w - corner, h - corner, corner, 0f, 90f)
+        lineTo(centerX + dx, h)
+        arc(this, centerX + dx, h - f, f, 90f, fillSweep)              // bottom notch, right to left
+        arc(this, centerX, h, r, -phi, notchSweep)
+        arc(this, centerX - dx, h - f, f, phi, fillSweep)
+        lineTo(corner, h)
+        arc(this, corner, h - corner, corner, 90f, 90f)
+        lineTo(0f, corner)
+        arc(this, corner, corner, corner, 180f, 90f)
+        close()
     }
+}
+
+/** The ticket outline: a rounded rectangle with a filleted half-circle bitten out of the top and bottom edges at [dividerX] (px); see [ticketPath]. */
+internal class TicketShape(val dividerX: () -> Float, val notchRadius: Float, val corner: Float, val fillet: Float = 0f) : Shape {
+    constructor(dividerX: Float, notchRadius: Float, corner: Float, fillet: Float = 0f) : this({ dividerX }, notchRadius, corner, fillet)
+
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Generic(ticketPath(size, dividerX(), notchRadius, fillet, corner))
 }
 
 /**
@@ -172,8 +212,8 @@ internal fun TicketFrame(
     var stubWidth by remember { mutableIntStateOf(0) }
     // The divider sits right after the stub; its middle is the notch centre.
     // Read when the outline is drawn, after the layout that measured the stub: right in the first frame, no recomposition.
-    val notchR = with(density) { 8.dp.toPx() }
-    val shape = TicketShape({ stubWidth + with(density) { 0.75.dp.toPx() } }, notchR, with(density) { 12.dp.toPx() })
+    val notchR = with(density) { NOTCH_RADIUS.toPx() }
+    val shape = TicketShape({ stubWidth + with(density) { 0.75.dp.toPx() } }, notchR, with(density) { 12.dp.toPx() }, with(density) { NOTCH_FILLET.toPx() })
     val second = t.primaryStops.lastOrNull() ?: t.accent
     val line = t.accent.copy(alpha = 0.22f)
     val pad = if (compact) PaddingValues(horizontal = 12.dp, vertical = 8.dp) else PaddingValues(horizontal = 15.dp, vertical = 12.dp)
@@ -190,7 +230,7 @@ internal fun TicketFrame(
         Box(Modifier.width(1.5.dp).drawBehind {
             val x = size.width / 2f
             // Stops short of the notches at both ends.
-            drawLine(line.copy(alpha = 0.35f), Offset(x, notchR), Offset(x, size.height - notchR), strokeWidth = size.width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
+            drawLine(line.copy(alpha = 0.35f), Offset(x, effectiveNotchRadius(notchR, size.height)), Offset(x, size.height - effectiveNotchRadius(notchR, size.height)), strokeWidth = size.width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
         })
         Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(4.dp), content = right)
     }
@@ -241,7 +281,8 @@ fun ShowTicket(startsAt: Instant, venueName: String, screen: String, format: Str
 
 /**
  * The format as a small pill: its logo followed by what the name adds to it ("HDR BY BARCO" -> Barco logo, "HDR"), else its display name. The words wrap
- * under the logo (up to two lines) when the pill is narrower than both; on one line they share the logo's baseline.
+ * wrap under the logo (up to two lines) when the pill is narrower than both; on one line logo and words share one centre line, with equal padding
+ * above and below, so the pill is the same height whatever the parts.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -255,10 +296,12 @@ internal fun FormatBadge(text: String, raw: String) {
         pill.clearAndSetSemantics { contentDescription = text; testTag = "ticket-format" }.padding(horizontal = 7.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        if (name.isEmpty()) FormatMarkAtHeight(raw, ink, if (stacked) 18.dp else 13.dp)
-        else FormatMark(raw, ink, capHeightOf(11.5.sp), tileHeight = 13.dp, minHeight = if (stacked) 18.dp else 0.dp)
+        // Both parts sit on the row's centre line (no baseline alignment: the logo's caption hangs below its baseline and pushed the words off-centre).
+        if (name.isEmpty()) FormatMarkAtHeight(raw, ink, if (stacked) 18.dp else 13.dp, Modifier.testTag("ticket-format-mark"))
+        else FormatMark(raw, ink, capHeightOf(11.5.sp), Modifier.testTag("ticket-format-mark"), tileHeight = 13.dp, minHeight = if (stacked) 18.dp else 0.dp, centered = true)
         if (name.isNotEmpty()) Text(
-            name, Modifier.alignByBaseline().testTag("ticket-format-text"), color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
+            name, Modifier.testTag("ticket-format-text"), color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
+            lineHeight = 14.sp, style = TextStyle(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)),
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }

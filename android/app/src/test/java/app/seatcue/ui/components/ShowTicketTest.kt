@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import android.graphics.Region
 import androidx.compose.ui.Modifier
@@ -160,13 +161,14 @@ class ShowTicketTest {
         assertEquals(listOf("7:30 PM, Saturday 13 December, in 2 hours, ALLU Kokapet, Screen 1, Dolby Cinema"), d)
     }
 
-    private fun ticketOutline() = TicketShape(dividerX = 90f, notchRadius = 8f, corner = 12f)
+    private fun ticketOutline() = TicketShape(dividerX = 90f, notchRadius = 11.5f, corner = 12f, fillet = 4.5f)
         .createOutline(Size(300f, 100f), LayoutDirection.Ltr, Density(1f))
 
     @Test fun ticketShapeIsGenericPathSpanningTheTicket() {
         val outline = ticketOutline()
         assertTrue(outline is Outline.Generic)
-        assertEquals(Rect(0f, 0f, 300f, 100f), (outline as Outline.Generic).path.getBounds())
+        val b = (outline as Outline.Generic).path.getBounds()
+        assertEquals(listOf(0f, 0f, 300f, 100f), listOf(b.left, b.top, b.right, b.bottom).map { Math.round(it).toFloat() })
     }
 
     @Test fun ticketShapeNotchesAreCutOut() {
@@ -190,7 +192,59 @@ class ShowTicketTest {
         fun at(x: Float) = img[x.toInt(), 1]
         assertEquals("notch cut at stub edge", backdrop, at(dividerPx))
         assertEquals("notch cut 0.5 dp to the left", backdrop, at(dividerPx - 0.5f * density))
-        assertTrue("body drawn right of the notch", at(dividerPx + 9f * density) != backdrop)
-        assertTrue("body drawn left of the notch", at(dividerPx - 9f * density) != backdrop)
+        assertTrue("body drawn right of the notch", at(dividerPx + 17f * density) != backdrop)
+        assertTrue("body drawn left of the notch", at(dividerPx - 17f * density) != backdrop)
+    }
+
+    @Test fun ticketNotchIsAHalfCircleOfTheGivenRadius() {
+        val path = (ticketOutline() as Outline.Generic).path.asAndroidPath()
+        val region = Region().apply { setPath(path, Region(0, 0, 300, 100)) }
+        assertTrue("inside the circle at its depth", !region.contains(90, 10))
+        assertTrue("just below the circle is solid", region.contains(90, 13))
+        assertTrue("bottom notch mirrors it", !region.contains(90, 89) && region.contains(90, 86))
+        assertTrue("wide of the fillet is solid at the edge", region.contains(90 - 18, 1) && region.contains(90 + 18, 1))
+    }
+
+    @Test fun ticketNotchRadiusIsCappedAtAQuarterOfTheHeight() {
+        assertEquals(11.5f, effectiveNotchRadius(11.5f, 100f), 0f)
+        assertEquals(10f, effectiveNotchRadius(11.5f, 40f), 0f)
+        val bounds = ticketPath(Size(300f, 40f), 90f, 11.5f, 4.5f, 12f).getBounds()
+        assertEquals(listOf(0f, 0f, 300f, 40f), listOf(bounds.left, bounds.top, bounds.right, bounds.bottom).map { Math.round(it).toFloat() })
+    }
+
+    private fun sharpestTurn(shape: TicketShape): Double {
+        val path = (shape.createOutline(Size(300f, 100f), LayoutDirection.Ltr, Density(1f)) as Outline.Generic).path.asAndroidPath()
+        val measure = android.graphics.PathMeasure(path, true)
+        val pos = FloatArray(2)
+        val tan = FloatArray(2)
+        var prev = 0.0
+        var worst = 0.0
+        var d = 0f
+        while (d <= measure.length) {
+            measure.getPosTan(d, pos, tan)
+            val a = Math.toDegrees(kotlin.math.atan2(tan[1].toDouble(), tan[0].toDouble()))
+            if (d > 0f) worst = maxOf(worst, Math.abs(((a - prev + 540) % 360) - 180))
+            prev = a
+            d += 0.25f
+        }
+        return worst
+    }
+
+    @Test fun ticketOutlineHasNoSharpPointWhereTheNotchMeetsTheEdge() {
+        // A fillet of r turns by step / r radians per step (3.2 degrees at r = 4.5, step = 0.25); a sharp 90 degree corner turns all at once.
+        val rounded = sharpestTurn(TicketShape(dividerX = 90f, notchRadius = 11.5f, corner = 12f, fillet = 4.5f))
+        assertTrue("sharpest turn per step: $rounded degrees", rounded < 8.0)
+        assertTrue("without the fillet the join is sharp", sharpestTurn(TicketShape(dividerX = 90f, notchRadius = 11.5f, corner = 12f, fillet = 0f)) > 45.0)
+    }
+
+    @Test fun twoPartFormatBadgeCentresBothPartsVerticallyInTheBadge() {
+        compose.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { Box(Modifier.width(360.dp)) { FormatBadge("Dolby Atmos Barco Flagship", "DOLBY ATMOS BARCO FLAGSHIP") } } }
+        val badge = text("ticket-format").getUnclippedBoundsInRoot()
+        for (tag in listOf("ticket-format-mark", "ticket-format-text")) {
+            val part = text(tag).getUnclippedBoundsInRoot()
+            val above = part.top - badge.top
+            val below = badge.bottom - part.bottom
+            assertTrue("$tag gaps: above $above, below $below", kotlin.math.abs((above - below).value) <= 1f)
+        }
     }
 }
