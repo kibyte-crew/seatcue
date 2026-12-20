@@ -131,6 +131,8 @@ import app.seatcue.ui.city.CityListState
 import app.seatcue.ui.city.CityPickerSheet
 import app.seatcue.ui.components.cardSurface
 import app.seatcue.ui.kit.chipTextColor
+import app.seatcue.ui.kit.opticalCentred
+import app.seatcue.ui.kit.opticalPadding
 import app.seatcue.ui.motion.AuroraBackground
 import app.seatcue.ui.motion.SkeletonCard
 import app.seatcue.ui.motion.springDropIn
@@ -340,7 +342,7 @@ private fun CityChip(name: String?, onClick: () -> Unit) {
         ) {
             Icon(SymbolIcons.LocationOnFilled, contentDescription = null, tint = ink, modifier = Modifier.size(pinSize).testTag("city-pin"))
             Text(
-                name ?: "Choose city", Modifier.weight(1f, fill = false).padding(start = 6.dp), color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                name ?: "Choose city", Modifier.weight(1f, fill = false).padding(start = 6.dp).opticalCentred(14.sp), color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Icon(SymbolIcons.ExpandMore, contentDescription = null, tint = ink.copy(alpha = 0.8f), modifier = Modifier.size(chevronSize))
@@ -393,9 +395,9 @@ private fun RiskPill(issues: List<String>, onOpenSetup: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.padding(horizontal = 4.dp).size(8.dp).drawBehind { drawCircle(Amber.copy(alpha = 0.2f), radius = size.width / 2 + 4.dp.toPx()) }.background(Amber, CircleShape))
-            Text(label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).opticalCentred(12.5.sp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Fix", color = Amber, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("Fix", Modifier.opticalCentred(12.5.sp), color = Amber, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Canvas(Modifier.size(14.dp)) { scale(size.width / 24f, pivot = Offset.Zero) { drawPath(ArrowPath, Amber) } }
             }
         }
@@ -413,7 +415,7 @@ internal fun UndoBar(data: SnackbarData) {
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(data.visuals.message, Modifier.weight(1f).padding(vertical = 12.dp), color = t.text, fontSize = 14.sp)
+        Text(data.visuals.message, Modifier.weight(1f).opticalPadding(top = 15.dp, bottom = 15.dp, fontSize = 14.sp), color = t.text, fontSize = 14.sp)
         data.visuals.actionLabel?.let { label ->
             Row(
                 Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button) { data.performAction() }.padding(horizontal = 12.dp),
@@ -602,8 +604,13 @@ private fun HomePill(text: String, status: AlertStatus, compact: Boolean = false
         AlertStatus.FAILING, AlertStatus.STOPPED -> t.failure.copy(alpha = 0.16f).compositeOver(t.bg).let { Modifier.background(it, shape) to Contrast.ensure(t.failure, it) }
         else -> t.pillSecondaryBg.compositeOver(t.bg).let { Modifier.background(it, shape) to Contrast.ensure(t.pillSecondaryText, it) }
     }
-    if (compact) Text(text, bg.padding(horizontal = 6.dp, vertical = 3.dp), color = fg, fontSize = 9.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, maxLines = 1)
-    else Text(text, bg.padding(horizontal = 9.3.dp, vertical = 4.dp), color = fg, fontSize = 11.3.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, maxLines = 1)
+    val fontSize = if (compact) 9.sp else 11.3.sp
+    // The Box carries the padding so the pill (tag "home-pill") and its text ("home-pill-text") are separate boxes: 5.5 / 6.5 dp of visible space above the capitals and below the baseline.
+    Box(bg.padding(horizontal = if (compact) 6.dp else 9.3.dp, vertical = if (compact) 5.5.dp else 6.5.dp).testTag("home-pill")) {
+        Text(
+            text, Modifier.testTag("home-pill-text").opticalCentred(fontSize), color = fg, fontSize = fontSize, fontWeight = FontWeight.Bold, letterSpacing = if (compact) 0.4.sp else 0.5.sp, maxLines = 1,
+        )
+    }
 }
 
 /** Tap opens the alert, long-press offers Pause / Resume / Delete. */

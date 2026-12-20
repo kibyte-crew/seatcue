@@ -1,5 +1,7 @@
 package app.seatcue.ui.home
 
+import app.seatcue.ui.kit.assertOpticallyCentredText
+import app.seatcue.ui.kit.assertOpticallyCentred
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -600,6 +602,14 @@ class HomeScreenTest {
         val node = rule.onNodeWithTag("risk-banner")
         node.assert(hasClickAction())
         assertTrue("height ${node.getUnclippedBoundsInRoot().let { it.bottom - it.top }}", node.getUnclippedBoundsInRoot().let { it.bottom - it.top } >= 48.dp)
+    }
+
+    @Test fun homePillRiskPillAndCityChipHaveEqualVisibleGapsAboveAndBelow() {
+        show(buildHomeState(listOf(alertView(1)), true, NOW, listOf("Battery restricted")))
+        rule.assertOpticallyCentred("home-pill", "home-pill-text")
+        rule.assertOpticallyCentredText("risk-banner", "Battery restricted")
+        rule.assertOpticallyCentredText("city-pill", "Hyderabad")
+        rule.assertOpticallyCentredText("city-chip", "Hyderabad")
     }
 
     @Test fun riskPillOpensSetup() {
