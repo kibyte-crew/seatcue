@@ -137,6 +137,8 @@ class HomeViewModel(
     cityHolder: CityListHolder? = null,
     /** Outlives this ViewModel: commits a pending delete if the screen goes away inside the undo window. */
     private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    /** The poster URL of one now-showing movie, for collage tiles whose list entry had none (nothing cached yet); may throw: that tile stays a monogram. */
+    private val fetchPoster: suspend (City, Movie) -> String? = { _, _ -> null },
 ) : ViewModel() {
     private val atRisk = MutableStateFlow<List<String>>(emptyList())
     private val requested = HashSet<String>()
@@ -164,6 +166,13 @@ class HomeViewModel(
                 val movies = fetchNowShowing(city)
                 // A slow answer for a city the user has since left must not replace the current city's list.
                 if (nowShowingCity == city) nowShowing.value = movies
+                // A cold cache lists movies with no poster URL; the collage shows three, so fill those in (a failed lookup leaves the monogram).
+                movies.take(COLLAGE_TILES).filter { it.posterUrl == null }.forEach { m ->
+                    launch {
+                        val url = try { fetchPoster(city, m) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } ?: return@launch
+                        if (nowShowingCity == city) nowShowing.value = nowShowing.value.map { if (it.eventCode == m.eventCode) it.copy(posterUrl = url) else it }
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -257,6 +266,7 @@ class HomeViewModel(
     companion object {
         const val UNDO_MS = 5_000L
         const val POSTER_RETRY_MS = 60_000L
+        private const val COLLAGE_TILES = 3
 
         fun factory(context: Context): ViewModelProvider.Factory = viewModelFactory {
             initializer {
@@ -276,6 +286,7 @@ class HomeViewModel(
                     loadCities = { graph.lookupApi.cities() },
                     setDefaultCity = { graph.prefs.setDefaultCity(it) },
                     fetchNowShowing = { graph.lookupApi.listings(it)?.nowShowing.orEmpty() },
+                    fetchPoster = { city, movie -> graph.lookupApi.movieDetails(city, movie.eventCode).posterUrl },
                     cityHolder = graph.cityList,
                     appScope = graph.appScope,
                 )

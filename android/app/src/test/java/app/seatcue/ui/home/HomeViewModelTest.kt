@@ -283,6 +283,21 @@ class HomeViewModelTest {
         assertEquals(listOf("bengaluru"), vm.nowShowing.value.map { it.eventCode })
     }
 
+    @Test fun collageFillsInPostersTheListingLackedAndSurvivesAFailedLookup() {
+        val vm = HomeViewModel(
+            MutableStateFlow(emptyList()), { emptyList() }, { null }, { NOW }, { _, _ -> }, {},
+            fetchNowShowing = { listOf(movie("a"), movie("b"), movie("c"), movie("d")) },
+            fetchPoster = { _, m -> if (m.eventCode == "b") throw java.io.IOException("offline") else "https://img/${m.eventCode}.jpg" },
+        )
+        kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch { vm.state.collect { } }
+        vm.loadNowShowing(hyd)
+        val byCode = vm.nowShowing.value.associate { it.eventCode to it.posterUrl }
+        assertEquals("https://img/a.jpg", byCode["a"])
+        assertEquals(null, byCode["b"])
+        assertEquals("https://img/c.jpg", byCode["c"])
+        assertEquals("only the three collage tiles are looked up", null, byCode["d"])
+    }
+
     @Test fun nowShowingNotLoadedWhenAlertsExist() {
         var calls = 0
         val vm = vm(listOf(alertView(1))) { calls++; listOf(movie("a")) }
