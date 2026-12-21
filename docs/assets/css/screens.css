@@ -229,3 +229,7 @@
 .a-radio__t b{font-weight:400;font-size:16px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .a-radio__t small{margin-top:3px;font-size:13px;line-height:1.3;color:var(--muted)}
 .a-radio__t b{white-space:normal}
+
+/* A phone showing a real screenshot (the alarm chapter) instead of the HTML replica */
+.ph.has-shot::before,.ph.has-shot::after{display:none}
+.ph.has-shot>img{position:absolute;inset:0;z-index:1;width:100%;height:100%;object-fit:cover;display:block}
