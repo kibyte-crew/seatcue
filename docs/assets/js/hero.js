@@ -4,7 +4,6 @@ import { isPaused, onMotionChange } from './motion.js';
 import { addTask } from './ticker.js';
 import { buildRoom, makeSprites, blit, setDpr, bakeBackdrop, strokeScreenEdge, glowSprite, readPalette, rgba, smooth, GLOW } from './auditorium.js';
 
-try { const p = new URLSearchParams(location.search).get('palette'); if (p) document.documentElement.dataset.palette = p; } catch { /* no query access */ }
 
 const TAU = Math.PI * 2;
 const MARGIN = 32;      // seats / lens / toast stay this far from clear zones (brief: 30)
@@ -270,7 +269,7 @@ function init(hero) {
     if (!phone) return;
     const q = (sel) => phone.querySelector(sel);
     const set = (sel, text) => { const el = q(sel); if (el) el.textContent = text; };
-    set('.hp-ttime', b.slot[1]); set('.hp-tdate', b.slot[2]); set('.hp-tag', b.slot[3]);
+    { const t = q('.hp-ttime'); if (t) { const [hm, ap = ''] = b.slot[1].split(' '); t.innerHTML = `${hm}<small>${ap}</small>`; } } set('.hp-tdate', b.slot[2]); set('.hp-tag', b.slot[3]);
     const seats = q('.hp-seats'); if (seats) seats.innerHTML = `<span>${b.la}</span><span>${b.lb}</span>`;
     set('.hp-count', '2');
     const logo = LOGOS[b.fmt], svg = q('.hp-fmt svg');   // the format badge shows the logo only (FormatBadge: chipText is empty for these)

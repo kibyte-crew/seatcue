@@ -330,7 +330,7 @@ main:focus{outline:none}
 .dgm__phone{display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--ink)}
 .dgm__dev{position:relative;width:176px;height:272px;padding:6px;border-radius:26px;background:var(--phone-bezel);box-shadow:0 0 0 1px var(--line-strong),0 18px 40px color-mix(in oklab,var(--bg-deep) 70%,transparent)}
 .dgm__scr{position:relative;width:100%;height:100%;border-radius:20px;overflow:hidden;background:var(--bg);padding:14px 11px;display:flex;flex-direction:column;gap:7px;font-family:"Inter",var(--font-body)}
-.dgm__scr::before{content:"";position:absolute;inset:0;background:radial-gradient(circle 120px at 15% 0%,color-mix(in oklab,var(--app-glow-a) 22%,transparent),transparent),radial-gradient(circle 110px at 95% 10%,color-mix(in oklab,var(--app-glow-b) 16%,transparent),transparent)}
+.dgm__scr::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 130px 70px at 90% 0%,color-mix(in oklab,var(--app-glow-a) 55%,transparent),transparent),radial-gradient(ellipse 90px 70px at 0% 45%,color-mix(in oklab,var(--app-glow-b) 45%,transparent),transparent),radial-gradient(ellipse 130px 70px at 100% 100%,color-mix(in oklab,var(--app-glow-c) 50%,transparent),transparent)}
 .dgm__scr>*{position:relative}
 .dgm__scr .pill{align-self:flex-start;padding:3px 8px;font-size:9.5px}
 .dgm__scr b{font:800 15.5px/1.2 var(--font-wordmark);letter-spacing:-.2px;color:var(--ink)}
@@ -402,13 +402,16 @@ main:focus{outline:none}
 
 /* mini phone: the real "WATCHING SEATS IN" list with a compact ShowTicket (AlertDetailsScreen) */
 .dgm__sec{margin-top:auto;font-size:8.6px;font-weight:700;letter-spacing:1.1px;color:var(--muted)}
-.dgm__tk{display:flex;margin-bottom:6px;border-radius:9px;background:linear-gradient(135deg,color-mix(in oklab,var(--mint) 12%,transparent),color-mix(in oklab,var(--lilac) 10%,transparent));border:1px solid color-mix(in oklab,var(--mint) 22%,transparent)}
-.dgm__tk .st{flex:none;padding:6px 8px;display:flex;flex-direction:column}
-.dgm__tk .st b{font:800 13px/1.2 var(--font-wordmark);color:var(--mint);white-space:nowrap}
-.dgm__tk .st i{font-style:normal;font-size:8.6px;line-height:1.3;color:var(--ink);white-space:nowrap}
-.dgm__tk .pf{flex:none;width:1px;background:repeating-linear-gradient(to bottom,color-mix(in oklab,var(--mint) 30%,transparent) 0 3px,transparent 3px 5px)}
-.dgm__tk .rt{flex:1;min-width:0;padding:6px 8px;display:flex;flex-direction:column;gap:2px}
+.dgm__tk{position:relative;display:grid;grid-template-columns:30% 70%;margin-bottom:6px}
+.dgm__tk::before{content:"";position:absolute;inset:0;border-radius:9px;background:var(--glass);border:1px solid var(--glass-edge);-webkit-mask:radial-gradient(circle 3.5px at 30% 0,#0000 97%,#000),radial-gradient(circle 3.5px at 30% 100%,#0000 97%,#000);-webkit-mask-composite:source-in;mask:radial-gradient(circle 3.5px at 30% 0,#0000 97%,#000),radial-gradient(circle 3.5px at 30% 100%,#0000 97%,#000);mask-composite:intersect}
+.dgm__tk::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 30% 0,transparent 3px,var(--glass-edge) 3.2px,var(--glass-edge) 4px,transparent 4.2px),radial-gradient(circle at 30% 100%,transparent 3px,var(--glass-edge) 3.2px,var(--glass-edge) 4px,transparent 4.2px)}
+.dgm__tk .st{position:relative;min-width:0;padding:6px 3px 6px 6px;display:flex;flex-direction:column}
+.dgm__tk .st b{font:700 11px/1.3 var(--font-wordmark);color:var(--ink);white-space:nowrap}
+.dgm__tk .st b small{margin-left:1px;font-size:6px;color:var(--muted)}
+.dgm__tk .st i{font-style:normal;font-size:7px;line-height:1.3;color:var(--ink);white-space:nowrap}
+.dgm__tk .pf{position:absolute;left:30%;top:8px;bottom:8px;width:1.5px;margin-left:-.75px;background:radial-gradient(circle,rgba(255,255,255,.4) .75px,transparent .9px) 0 0/1.5px 4.5px repeat-y}
+.dgm__tk .rt{position:relative;min-width:0;padding:6px 6px 6px 9px;display:flex;flex-direction:column;justify-content:center;gap:2px}
 .dgm__tk .v{display:flex;align-items:center;gap:3px;font-size:9.4px;line-height:1.3;color:var(--ink);white-space:nowrap}
-.dgm__tk .v svg{flex:none;width:9px;height:9px;color:var(--mint)}
+.dgm__tk .v svg{flex:none;width:9px;height:9px;color:var(--ink)}
 .dgm__tk .s{font-size:8.6px;line-height:1.3;color:var(--app-soft)}
 .dgm__tk .s .ck{display:block;font-variant-numeric:tabular-nums}
