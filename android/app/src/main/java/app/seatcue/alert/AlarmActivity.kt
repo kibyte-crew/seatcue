@@ -48,6 +48,9 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import app.seatcue.ui.kit.opticalPadding
+import app.seatcue.ui.kit.opticalCentred
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -174,7 +177,7 @@ internal fun AlarmScreen(
             Column(Modifier.testTag("alarm-scroll").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = haloReach()), horizontalAlignment = Alignment.CenterHorizontally) {
                 val ring = if (themed) t.accent else Color.White
                 Box(Modifier.size(120.dp).testTag("alarm-ring").drawBehind { ringHalo(ring) }.border(3.dp, t.accent, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("${c.count}", Modifier.testTag("alarm-count"), color = t.accent, fontSize = 39.7.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("${c.count}", Modifier.testTag("alarm-count").opticalCentred(39.7.sp), color = t.accent, fontSize = 39.7.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Spacer(Modifier.height(28.dp))
                 Text(
@@ -182,20 +185,23 @@ internal fun AlarmScreen(
                     fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(9.dp))
-                Text(c.movieLine, color = soft, fontSize = 16.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+                Text(c.movieLine, color = soft, fontSize = 16.sp, textAlign = TextAlign.Center)
                 // The ticket follows the alarm's own tokens (high contrast included) and sits on the alarm's own background.
                 if (c.startsAtMs > 0) CompositionLocalProvider(LocalSeatCueTokens provides t) {
-                    ShowTicket(Instant.ofEpochMilli(c.startsAtMs), c.venueName, c.screen, c.format, now, Modifier.padding(top = 12.dp))
+                    ShowTicket(Instant.ofEpochMilli(c.startsAtMs), c.venueName, c.screen, c.format, now, Modifier.padding(top = 12.dp), stubScale = 1.2f)
                 }
                 FlowRow(
                     Modifier.padding(vertical = 21.dp), horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    SeatSelection.sortedIds(c.seatIds).take(6).forEach {
-                        Text(
-                            it, Modifier.testTag("seat-chip").clip(RoundedCornerShape(15.dp, 15.dp, 7.6.dp, 7.6.dp)).background(t.accent).padding(horizontal = 15.dp, vertical = 9.dp),
-                            color = chipText, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
-                        )
+                    SeatSelection.sortedIds(c.seatIds).forEach {
+                        // 47.9 dp tall as before (9 dp + a 1.3 x 23 sp line + 9 dp); the 15.6 dp above the capitals and below the baseline are visible gaps.
+                        Box(Modifier.testTag("seat-chip").semantics(mergeDescendants = true) {}.clip(RoundedCornerShape(15.dp, 15.dp, 7.6.dp, 7.6.dp)).background(t.accent)) {
+                            Text(
+                                it, Modifier.opticalPadding(top = 15.6.dp, bottom = 15.6.dp, fontSize = 23.sp, start = 15.dp, end = 15.dp).testTag("seat-chip-text"),
+                                color = chipText, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                            )
+                        }
                     }
                 }
                 if (c.areaLine.isNotEmpty()) Text(c.areaLine, Modifier.testTag("alarm-area"), color = t.muted, fontSize = 14.5.sp, textAlign = TextAlign.Center)
@@ -207,7 +213,7 @@ internal fun AlarmScreen(
                 actionLabel = "Book on BookMyShow", glow = themed,
             )
             // Wraps (the second link drops to its own line) when large text leaves no room for both side by side.
-            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.padding(top = 8.dp).testTag("alarm-links"), horizontalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AlarmLink("See seats first", t.muted, onSeeSeats)
                     Text("·", color = t.muted, fontSize = 15.3.sp)
@@ -220,10 +226,9 @@ internal fun AlarmScreen(
 
 @androidx.compose.runtime.Composable
 private fun AlarmLink(label: String, color: Color, onClick: () -> Unit) {
-    Text(
-        label, Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp).wrapContentHeight(Alignment.CenterVertically),
-        color = color, fontSize = 15.3.sp, textAlign = TextAlign.Center,
-    )
+    Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        Text(label, Modifier.testTag("alarm-link-text").opticalCentred(15.3.sp), color = color, fontSize = 15.3.sp, textAlign = TextAlign.Center)
+    }
 }
 
 /** Mock glow overlay: radial 70% x 45% at (50%, 38%) in the accent at .35, and 90% x 40% at (50%, 100%) in the second colour at .25; each clear by 70%. */

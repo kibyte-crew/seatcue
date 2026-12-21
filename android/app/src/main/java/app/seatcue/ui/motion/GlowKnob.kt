@@ -34,6 +34,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import app.seatcue.ui.kit.opticalCentred
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -74,7 +75,7 @@ fun GlowTrailKnob(
         val spring = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
         var armed by remember { mutableFloatStateOf(0f) }                     // 1 once past the commit point (for the single tick)
         Row(Modifier.align(Alignment.CenterStart).padding(start = knob + 16.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f, fill = false), color = muted, fontSize = labelSize, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, Modifier.weight(1f, fill = false).testTag("slide-label").opticalCentred(labelSize), color = muted, fontSize = labelSize, maxLines = 1, overflow = TextOverflow.Ellipsis)
             listOf(0.6f, 0.4f, 0.2f).forEach { Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(16.dp), tint = muted.copy(alpha = it)) }
         }
         // Trail and halo are drawn once into fixed brushes (drawWithCache, rebuilt only on size/colour change) and moved with a
