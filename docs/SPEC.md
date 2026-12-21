@@ -1,6 +1,6 @@
-# SeatCue for Android: product and technical spec (v0.2.0)
+# SeatCue for Android: product and technical spec (v0.3.0)
 
-This document describes the app as built at v0.2.0. It is the single design reference for contributors: what the app does, how each screen behaves, how watching and ringing work, and the rules that are easy to get wrong. Where this document and the code disagree, the code wins and this document has a bug. Section 9 lists what is planned but not built.
+This document describes the app as built at v0.3.0. It is the single design reference for contributors: what the app does, how each screen behaves, how watching and ringing work, and the rules that are easy to get wrong. Where this document and the code disagree, the code wins and this document has a bug. Section 9 lists what is planned but not built.
 
 Contents
 
@@ -112,7 +112,7 @@ All BookMyShow requests go through one `RequestQueue`:
 
 | Build | Application id | Notes |
 |---|---|---|
-| release | `app.seatcue` | R8 and resource shrinking, signed with the release key from a git-ignored `keystore.properties`. Version 0.2.0 (code 2). No debug code. |
+| release | `app.seatcue` | R8 and resource shrinking, signed with the release key from a git-ignored `keystore.properties`. Version 0.3.0 (code 3). No debug code. |
 | debug | `app.seatcue.debug` ("SeatCue dev") | Installs beside release. Has `DebugReceiver` (seed an alert, ring a debug alarm, clear alerts, switch appearance) and Compose test tags exposed as resource ids for the e2e flows. |
 | bench | `app.seatcue.bench` | Release-like (R8, not debuggable), signed with the debug key. For smoothness measurement (section 6.6). |
 | baseline | `app.seatcue.baseline` | Used only by the `:baselineprofile` module to generate the baseline profile shipped in release and bench. A `.baseline` suffix is forced on every profile variant, and the build fails otherwise, so profile runs can never touch the real app. |
