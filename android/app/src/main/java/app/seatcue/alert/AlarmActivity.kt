@@ -163,6 +163,9 @@ internal fun haloReach() = 20.dp
 
 private const val PULSE_SCALE = 1.55f
 
+/** The alarm's full-screen aurora is a still frame: it rings for minutes with the screen held on, so only the (cheap, ~30 fps) pulse rings move. */
+internal const val ALARM_AURORA_MOVING = false
+
 /** How far the pulse rings reach past the ring's edge (the ring is 120 dp, so 0.55 x 60 dp, rounded up): the scroll area pads by it so they are not cut flat. */
 internal fun pulseReach() = 34.dp
 
@@ -184,7 +187,7 @@ internal fun AlarmScreen(
     // The ripples and the halo take the palette's first colour at full strength, so the ring glows in the app's colour while the ink stays white.
     val ringTint = if (aurora) t.glow.firstOrNull()?.color?.copy(alpha = 1f) ?: t.accent else if (themed) t.accent else Color.White
     Box(Modifier.fillMaxSize().background(bg).then(if (themed && !aurora) Modifier.drawBehind { alarmGlow(t.accent, second) } else Modifier)) {
-    if (aurora) AuroraBackground(t.glow, emptyList(), Ambience.OFF, LocalAppearance.current.movingBackground, Modifier.fillMaxSize())
+    if (aurora) AuroraBackground(t.glow, emptyList(), Ambience.OFF, ALARM_AURORA_MOVING, Modifier.fillMaxSize())
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         // The content is centred in the space above the slider; when it does not fit (large text) it scrolls.
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -25,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** A 0..1 phase that loops forever while motion is enabled; a constant [staticValue] otherwise (no infinite transition exists). */
@@ -49,23 +51,36 @@ fun BreathingDot(color: Color, modifier: Modifier = Modifier, diameter: Dp = 7.d
     Canvas(modifier.size(diameter).breathing()) { drawCircle(color) }
 }
 
+/** The pulse's loop phase snapped down to [fps] steps per second of a [periodMs] loop, so a 120 Hz display redraws the rings only ~30 times a second. */
+internal fun quantisePhase(phase: Float, periodMs: Int, fps: Int = 30): Float {
+    val steps = (periodMs * fps / 1000).coerceAtLeast(1)
+    return floor(phase * steps) / steps
+}
+
+/** Reduced motion draws [STATIC_RING_COUNT] hairlines at these radius multiples, evenly spread up to (never beyond) [maxScale]. */
+internal const val STATIC_RING_COUNT = 2
+internal fun staticRingScales(count: Int, maxScale: Float): List<Float> = List(count) { i -> 1f + (maxScale - 1f) * (i + 1) / count }
+
 /**
  * [count] rings expanding from the centre of the box and fading, staggered evenly (emphasis, 2.4 s loop). Rings may be larger than
- * the layout size (draw is not clipped), so put them in a small box and let them spill. Reduced motion: [count] static hairline rings.
+ * the layout size (draw is not clipped), so put them in a small box and let them spill. Reduced motion: two static hairline rings within [maxScale].
  */
 @Composable
 fun PulseRings(count: Int, color: Color, modifier: Modifier = Modifier, maxScale: Float = 2.6f) {
     val enabled = rememberMotionRunning()
-    val phase = rememberLoopPhase(2400)
+    val loop = rememberLoopPhase(2400)
+    val phase = remember(loop) { derivedStateOf { quantisePhase(loop.value, 2400) } }
     Canvas(modifier) {
         val base = size.minDimension / 2f
         val stroke = Stroke(2.dp.toPx())
+        if (!enabled) {
+            staticRingScales(STATIC_RING_COUNT, maxScale).forEachIndexed { i, k -> drawCircle(color.copy(alpha = 0.3f / (i + 1)), base * k, style = Stroke(1.dp.toPx())) }
+            return@Canvas
+        }
         for (i in 0 until count) {
-            if (enabled) {
-                var p = phase.value + i.toFloat() / count
-                if (p >= 1f) p -= 1f
-                drawCircle(color.copy(alpha = 0.55f * (1f - p)), base * (1f + (maxScale - 1f) * p), style = stroke)
-            } else drawCircle(color.copy(alpha = 0.3f / (i + 1)), base * (1f + 0.45f * (i + 1)), style = Stroke(1.dp.toPx()))
+            var p = phase.value + i.toFloat() / count
+            if (p >= 1f) p -= 1f
+            drawCircle(color.copy(alpha = 0.55f * (1f - p)), base * (1f + (maxScale - 1f) * p), style = stroke)
         }
     }
 }

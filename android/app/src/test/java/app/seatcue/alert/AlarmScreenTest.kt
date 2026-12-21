@@ -185,6 +185,29 @@ class AlarmScreenTest {
         assertTrue("room above ring ${ring.top - box.top}", ring.top - box.top >= pulseReach())
     }
 
+    @Test fun reducedMotionStaticRingsStayWithinThePulseReach() {
+        show(AlarmStyle.THEME, Motion.REDUCED)
+        val pulse = rule.onNodeWithTag("alarm-pulse", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val radius = (pulse.right.value - pulse.left.value) / 2f
+        val scales = app.seatcue.ui.motion.staticRingScales(app.seatcue.ui.motion.STATIC_RING_COUNT, 1.55f)
+        assertEquals(2, scales.size)
+        scales.forEach { assertTrue("ring $it", radius * (it - 1f) <= pulseReach().value + 0.01f) }
+        assertEquals(1.55f, scales.max(), 0.001f)
+    }
+
+    @Test fun pulsePhaseIsQuantisedToThirtyFps() {
+        // 2.4 s loop at 30 fps = 72 steps; phases inside one step collapse to its start, the end of the loop stays below 1.
+        assertEquals(0f, app.seatcue.ui.motion.quantisePhase(0.01f, 2400), 0f)
+        assertEquals(app.seatcue.ui.motion.quantisePhase(0.5f, 2400), app.seatcue.ui.motion.quantisePhase(0.5f + 0.5f / 72, 2400), 0f)
+        assertTrue(app.seatcue.ui.motion.quantisePhase(0.999f, 2400) < 1f)
+        val distinct = (0..1000).map { app.seatcue.ui.motion.quantisePhase(it / 1000f, 2400) }.toSet().size
+        assertTrue("steps $distinct", distinct in 72..73)
+    }
+
+    @Test fun alarmAuroraIsStatic() {
+        assertEquals(false, ALARM_AURORA_MOVING)
+    }
+
     @Test fun haloWithin20dp() {
         assertTrue(haloReach() <= 20.dp)
     }
