@@ -63,6 +63,7 @@ import app.seatcue.ui.components.ShowTicket
 import app.seatcue.ui.components.rememberMinuteClock
 import app.seatcue.ui.create.SeatSelection
 import app.seatcue.ui.motion.GlowTrailKnob
+import app.seatcue.ui.motion.PulseRings
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
 import app.seatcue.ui.theme.SeatCueTheme
@@ -157,7 +158,12 @@ private fun SeatCueTokens.forAlarm(style: AlarmStyle): SeatCueTokens = when (sty
 /** Longest the ring's glow reaches past its edge: it stays clear of the title. */
 internal fun haloReach() = 20.dp
 
-/** Mock "Screen 6 - Alarm": the glow is two static radials (the pulse is parked), the ring a drawn halo. */
+private const val PULSE_SCALE = 1.55f
+
+/** How far the pulse rings reach past the ring's edge (the ring is 120 dp, so 0.55 x 60 dp, rounded up): the scroll area pads by it so they are not cut flat. */
+internal fun pulseReach() = 34.dp
+
+/** Mock "Screen 6 - Alarm": the glow is two static radials, the ring a drawn halo with pulse rings rippling out of it while motion is on. */
 @OptIn(ExperimentalLayoutApi::class)
 @androidx.compose.runtime.Composable
 internal fun AlarmScreen(
@@ -174,9 +180,11 @@ internal fun AlarmScreen(
         // The content is centred in the space above the slider; when it does not fit (large text) it scrolls.
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             // Padding of the halo's reach: the scroll container clips, and must not cut the glow flat at the ring's edge.
-            Column(Modifier.testTag("alarm-scroll").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = haloReach()), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.testTag("alarm-scroll").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = pulseReach()), horizontalAlignment = Alignment.CenterHorizontally) {
                 val ring = if (themed) t.accent else Color.White
                 Box(Modifier.size(120.dp).testTag("alarm-ring").drawBehind { ringHalo(ring) }.border(3.dp, t.accent, CircleShape), contentAlignment = Alignment.Center) {
+                    // Rings ripple out of the circle while motion is on (two static hairlines under reduced motion); they spill into the halo's reach.
+                    PulseRings(3, ring, Modifier.matchParentSize().testTag("alarm-pulse"), maxScale = PULSE_SCALE)
                     Text("${c.count}", Modifier.testTag("alarm-count").opticalCentred(39.7.sp), color = t.accent, fontSize = 39.7.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Spacer(Modifier.height(28.dp))

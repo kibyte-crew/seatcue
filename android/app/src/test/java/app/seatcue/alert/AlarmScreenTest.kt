@@ -176,6 +176,15 @@ class AlarmScreenTest {
         rule.onNodeWithTag("alarm-ring").assertHeightIsEqualTo(120.dp)
     }
 
+    @Test fun pulseRingsSitAroundTheRingAndHaveRoomToSpill() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        val ring = rule.onNodeWithTag("alarm-ring").getUnclippedBoundsInRoot()
+        val pulse = rule.onNodeWithTag("alarm-pulse", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals("pulse box is the ring's box", ring.right.value - ring.left.value, pulse.right.value - pulse.left.value, 0.5f)
+        val box = rule.onNodeWithTag("alarm-scroll").getUnclippedBoundsInRoot()
+        assertTrue("room above ring ${ring.top - box.top}", ring.top - box.top >= pulseReach())
+    }
+
     @Test fun haloWithin20dp() {
         assertTrue(haloReach() <= 20.dp)
     }
