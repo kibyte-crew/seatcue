@@ -1,5 +1,6 @@
 package app.seatcue.ui.create
 
+import app.seatcue.ui.kit.assertTouchTargetAtLeast
 import app.seatcue.ui.kit.assertOpticallyCentredText
 import android.content.Context
 import android.view.accessibility.AccessibilityManager as PlatformAccessibilityManager
@@ -1861,5 +1862,22 @@ class CreateScreenTest {
         val vm = reviewOnAluc(together = false) { l -> listOf(l.twoNextToEachOther("G")[0], l.twoNextToEachOther("H")[0]) }
         assertFalse(vm.state.value.draft.together)
         compose.onAllNodesWithTag("review-together-hint").assertCountEquals(0)
+    }
+
+    @Test fun theStepRetryLinksHave48dpTouchTargets() {
+        setScreen(FakeBackend().apply { failListings = true })
+        compose.onNodeWithTag("movies-retry").assertTouchTargetAtLeast(label = "movies-retry")
+    }
+
+    @Test fun theTheatresRetryLinkHasA48dpTouchTarget() {
+        toStep2(FakeBackend().apply { failTheatres = true })
+        compose.onNodeWithTag("theatres-retry").assertTouchTargetAtLeast(label = "theatres-retry")
+    }
+
+    @Test fun theListedShowsRetryLinkHasA48dpTouchTarget() {
+        val vm = toStep2(FakeBackend().apply { failDays = true })
+        vm.toggleTheatre("A"); vm.toggleDate(SAT); compose.waitForIdle()
+        click("next")
+        compose.onNodeWithTag("listed-retry").assertTouchTargetAtLeast(label = "listed-retry")
     }
 }

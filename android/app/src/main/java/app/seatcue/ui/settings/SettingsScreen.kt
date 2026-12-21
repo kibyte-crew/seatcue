@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -156,7 +157,7 @@ fun AboutScreen(
         GroupCard {
             row {
                 Row(
-                    Modifier.fillMaxWidth().testTag("about-version").clickable(role = Role.Button, onClickLabel = "Copy version") { copyVersion("SeatCue $version") }.padding(horizontal = 15.8.dp, vertical = 13.dp),
+                    Modifier.fillMaxWidth().testTag("about-version").heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Copy version") { copyVersion("SeatCue $version") }.padding(horizontal = 15.8.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text("Version", color = t.text, fontSize = 16.sp, modifier = Modifier.weight(1f))

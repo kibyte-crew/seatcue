@@ -1,5 +1,6 @@
 package app.seatcue.ui.settings
 
+import app.seatcue.ui.kit.assertTouchTargetAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -7,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import app.seatcue.data.Appearance
 import app.seatcue.data.Motion
@@ -95,5 +97,10 @@ class NtfyScreenTest {
         rule.mainClock.advanceTimeBy(1_000)
         rule.waitForIdle()
         assertEquals(listOf<NtfyConfig?>(null), saves)
+    }
+
+    @Test fun theNtfyLinkHasA48dpTouchTarget() {
+        show(null)
+        rule.onNodeWithTag("ntfy-link").performScrollTo().assertTouchTargetAtLeast(label = "What is ntfy?")
     }
 }

@@ -1,5 +1,6 @@
 package app.seatcue.ui.settings
 
+import app.seatcue.ui.kit.assertTouchTargetAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -40,5 +41,10 @@ class IntervalsScreenTest {
         rule.onNodeWithTag("show-plus").performClick()
         assertEquals(listOf(65_000L), seat)
         assertEquals(listOf(360_000L), show)
+    }
+
+    @Test fun theStepButtonsHave48dpTouchTargets() {
+        show(Intervals(60_000, 300_000))
+        for (tag in listOf("seat-minus", "seat-plus", "show-minus", "show-plus")) rule.onNodeWithTag(tag).assertTouchTargetAtLeast(label = tag)
     }
 }

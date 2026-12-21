@@ -1,5 +1,6 @@
 package app.seatcue.ui.match
 
+import app.seatcue.ui.kit.assertTouchTargetAtLeast
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
@@ -204,6 +205,11 @@ class MatchScreenTest {
         compose.onAllNodesWithText("BookMyShow reported", substring = true).assertCountEquals(0)
         compose.onNodeWithTag("seat-chips").assertExists()
         compose.onNodeWithText("G10").assertExists(); compose.onNodeWithText("G11").assertExists()
+    }
+
+    @Test fun theRetryLinkHave48dpTouchTargets() {
+        show(failed)
+        compose.onNodeWithTag("retry").performScrollTo().assertTouchTargetAtLeast(label = "Retry")
     }
 
     @Test fun matchRetryRechecks() {

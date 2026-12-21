@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -217,7 +218,7 @@ private fun TheatresFailed(onRetry: () -> Unit) {
     Column(Modifier.padding(horizontal = SidePad)) {
         Text("Couldn't load theatres", color = t.warning, fontSize = 16.sp)
         Text(
-            "Retry", Modifier.testTag("theatres-retry").clickable(role = Role.Button, onClick = onRetry).padding(top = 9.dp, bottom = 12.dp, end = 24.dp),
+            "Retry", Modifier.testTag("theatres-retry").heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onRetry).wrapContentHeight(Alignment.CenterVertically).padding(end = 24.dp),
             color = Contrast.ensure(t.accent, t.bg), fontSize = 16.sp, fontWeight = FontWeight.Bold,
         )
     }

@@ -258,4 +258,9 @@ class MockKitTest {
         rule.setContent { SeatCueTheme(Appearance(theme = ThemeId.MATERIAL_YOU)) { MockChip("On", true, {}) } }
         assertEquals(0, rule.onAllNodesWithTag("chip-tick", useUnmergedTree = true).fetchSemanticsNodes().size)
     }
+
+    @Test fun theCheckRowSubtitleLinkHasA48dpTouchTarget() {
+        rule.setContent { SeatCueTheme(Appearance()) { CheckRow("Cinema", "Couldn't check formats. Retry", true, {}, subtitleTag = "sub", onSubtitleClick = {}) } }
+        rule.onNodeWithTag("sub").assertTouchTargetAtLeast(label = "subtitle link")
+    }
 }

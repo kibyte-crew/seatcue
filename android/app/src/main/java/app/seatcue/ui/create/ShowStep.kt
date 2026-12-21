@@ -2,6 +2,8 @@ package app.seatcue.ui.create
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -77,7 +79,7 @@ fun ShowStep(state: CreateState, vm: CreateViewModel) {
         state.listedFailed -> Column(Modifier.padding(horizontal = SidePad)) {
             Text("Couldn't check listed shows", color = Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, modifier = Modifier.testTag("listed-failed"))
             Text(
-                "Retry", Modifier.testTag("listed-retry").clickable(role = Role.Button, onClick = vm::retryListed).padding(top = 6.dp, bottom = 12.dp, end = 24.dp),
+                "Retry", Modifier.testTag("listed-retry").heightIn(min = 48.dp).clickable(role = Role.Button, onClick = vm::retryListed).wrapContentHeight(Alignment.CenterVertically).padding(end = 24.dp),
                 color = Contrast.ensure(t.accent, t.bg), fontSize = 16.sp, fontWeight = FontWeight.Bold,
             )
         }

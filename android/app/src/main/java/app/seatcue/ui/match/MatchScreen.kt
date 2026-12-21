@@ -3,6 +3,8 @@ package app.seatcue.ui.match
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -198,12 +200,13 @@ private fun Switcher(shows: List<Show>, current: Show?, onSelect: (String) -> Un
     Row(Modifier.horizontalScroll(rememberScrollState()).testTag("switcher"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         shows.forEach { s ->
             val on = s == current
-            Text(
-                "${s.venueName} · ${DAY_TIME.format(s.startsAt)}",
-                Modifier.clip(RoundedCornerShape(50)).background(if (on) t.accent else t.pillSecondaryBg).clickable { onSelect(showKey(s)) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                color = if (on) t.onPrimary else t.pillSecondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-            )
+            Box(Modifier.heightIn(min = 48.dp).clickable { onSelect(showKey(s)) }, contentAlignment = Alignment.Center) {
+                Text(
+                    "${s.venueName} · ${DAY_TIME.format(s.startsAt)}",
+                    Modifier.clip(RoundedCornerShape(50)).background(if (on) t.accent else t.pillSecondaryBg).padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = if (on) t.onPrimary else t.pillSecondaryText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }
@@ -216,12 +219,12 @@ private fun Freshness(line: Freshness, now: Long, onRetry: () -> Unit) {
     Column(
         Modifier.padding(start = SidePad, top = 12.dp, end = SidePad, bottom = 12.dp).fillMaxWidth().testTag("freshness")
             .background(t.warning.copy(alpha = 0.08f), RoundedCornerShape(15.dp)).border(1.dp, t.warning.copy(alpha = 0.2f), RoundedCornerShape(15.dp))
-            .padding(start = 13.7.dp, end = 13.7.dp, top = 12.dp, bottom = if (line.failed && !line.retrying) 6.dp else 12.dp),
+            .padding(start = 13.7.dp, end = 13.7.dp, top = 12.dp, bottom = if (line.failed && !line.retrying) 0.dp else 12.dp),
     ) {
         Text(line.text(now), Modifier.opticalCentred(13.7.sp), color = colour, fontSize = 13.7.sp)
         if (line.retrying) Text("Re-checking…", Modifier.testTag("retrying").padding(top = 12.dp).opticalCentred(13.7.sp), color = colour, fontSize = 13.7.sp, fontWeight = FontWeight.Bold)
         else if (line.failed) Text(
-            "Retry", Modifier.testTag("retry").clickable(role = Role.Button, onClick = onRetry).padding(top = 12.dp, bottom = 6.dp, end = 12.dp).opticalCentred(13.7.sp),
+            "Retry", Modifier.testTag("retry").heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onRetry).wrapContentHeight(Alignment.CenterVertically).padding(end = 12.dp).opticalCentred(13.7.sp),
             color = colour, fontSize = 13.7.sp, fontWeight = FontWeight.Bold,
         )
     }

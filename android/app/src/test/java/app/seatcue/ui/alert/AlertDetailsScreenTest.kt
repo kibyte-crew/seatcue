@@ -1,5 +1,6 @@
 package app.seatcue.ui.alert
 
+import app.seatcue.ui.kit.assertTouchTargetAtLeast
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -276,4 +277,9 @@ class AlertDetailsScreenTest {
 
     @Test fun missingAlertGoesBack() { show(null); compose.waitForIdle(); assertEquals(listOf("back"), events) }
     @Test fun loadingShowsNoActionsAndDoesNotLeave() { show(null, loading = true); compose.waitForIdle(); assertTrue(events.isEmpty()); assertTrue(!has("delete")) }
+
+    @Test fun theFixLinkHasA48dpTouchTarget() {
+        show(alert(AlertStatus.FAILING, stage1Failing = true), issues = listOf("Battery restricted"))
+        compose.onNodeWithTag("fix").performScrollTo().assertTouchTargetAtLeast(label = "Fix")
+    }
 }

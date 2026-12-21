@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
@@ -218,7 +219,7 @@ fun CheckRow(
         leading?.invoke()
         Column(Modifier.weight(1f)) {
             Text(title, color = t.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, color = subtitleColor ?: Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.5.dp).then(if (subtitleTag != null) Modifier.testTag(subtitleTag) else Modifier).then(if (onSubtitleClick != null) Modifier.clickable(role = Role.Button, onClick = onSubtitleClick).padding(vertical = 8.dp) else Modifier))
+            if (subtitle != null) Text(subtitle, color = subtitleColor ?: Contrast.ensure(t.muted, t.bg), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.5.dp).then(if (subtitleTag != null) Modifier.testTag(subtitleTag) else Modifier).then(if (onSubtitleClick != null) Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onSubtitleClick).wrapContentHeight(Alignment.CenterVertically) else Modifier))
         }
     }
 }
@@ -306,7 +307,7 @@ fun ValueRow(
         },
         modifier.fillMaxWidth().padding(start = SidePad, end = SidePad, bottom = 10.7.dp)
             .cardSurface(RowShape, edge = t.accentLine(0.10f))
-            .then(if (onClick != null && !split) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null && !split) Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(start = 15.3.dp, end = 15.3.dp, top = if (split) 0.dp else 17.5.dp, bottom = if (split) 0.dp else 17.5.dp),
     ) { ms, c ->
         val gap = 12.dp.roundToPx()
@@ -315,7 +316,7 @@ fun ValueRow(
         val value = ms[1].measure(Constraints(maxWidth = minOf(valueNat, (w * 0.45f).toInt())))
         val labelW = (w - value.width - gap).coerceAtLeast(0)
         val label = ms[0].measure(Constraints(minWidth = labelW, maxWidth = labelW))
-        val h = maxOf(label.height, value.height)
+        val h = maxOf(label.height, value.height, c.minHeight)
         layout(w, h) {
             label.placeRelative(0, (h - label.height) / 2)
             value.placeRelative(w - value.width, (h - value.height) / 2)

@@ -1,5 +1,6 @@
 package app.seatcue.ui.setup
 
+import app.seatcue.ui.kit.touchSizeDp
 import android.content.Intent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -101,4 +102,12 @@ class SetupValueRowTest {
     @Test fun valueRowAtLargeFont1_5() = checkLargeFont(1.5f)
 
     private val Float.dp get() = androidx.compose.ui.unit.Dp(this)
+
+    @Test fun anOkValueRowHasA48dpTouchTarget() {
+        show()
+        for (id in listOf("notifications", "city")) {
+            val (h, _) = rule.onNodeWithTag("setup-$id").touchSizeDp()
+            assertTrue("$id touch height $h dp", h >= 47.95f)
+        }
+    }
 }

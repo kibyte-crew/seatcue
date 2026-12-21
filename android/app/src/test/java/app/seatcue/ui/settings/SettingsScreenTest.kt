@@ -1,5 +1,6 @@
 package app.seatcue.ui.settings
 
+import app.seatcue.ui.kit.assertTouchTargetAtLeast
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -138,5 +139,10 @@ class SettingsScreenTest {
         rule.onNode(hasText("Copyright (c) 2013-present Cole Bemis", substring = true)).assertExists()
         rule.onNode(hasText("The MIT License (MIT)", substring = true)).assertExists()
         rule.onNode(hasText("Permission is hereby granted, free of charge", substring = true)).assertExists()
+    }
+
+    @Test fun theAboutVersionRowHasA48dpTouchTarget() {
+        rule.setContent { SeatCueTheme(Appearance(animations = Motion.REDUCED)) { AboutScreen(onBack = {}, copyVersion = {}) } }
+        rule.onNodeWithTag("about-version").assertTouchTargetAtLeast(label = "Version row")
     }
 }

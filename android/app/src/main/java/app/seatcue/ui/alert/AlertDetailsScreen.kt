@@ -4,6 +4,8 @@ import app.seatcue.ui.kit.opticalCentred
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -303,7 +305,7 @@ private fun AmberCard(text: String, fix: Boolean, onFix: () -> Unit) {
     ) {
         Text(text, Modifier.testTag("failing-card"), color = colour, fontSize = 14.sp, lineHeight = 20.sp)
         if (fix) Text(
-            "Fix", Modifier.testTag("fix").clickable(role = Role.Button, onClickLabel = "Open setup", onClick = onFix).padding(top = 10.dp, end = 16.dp, bottom = 6.dp),
+            "Fix", Modifier.testTag("fix").heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Open setup", onClick = onFix).wrapContentHeight(Alignment.CenterVertically).padding(end = 16.dp),
             color = colour, fontSize = 15.sp, fontWeight = FontWeight.Bold,
         )
     }

@@ -3,6 +3,7 @@ package app.seatcue.ui.settings
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -115,7 +116,7 @@ fun NtfyContent(saved: NtfyConfig?, onSave: (NtfyConfig?) -> Unit, onBack: () ->
             }
             val uri = LocalUriHandler.current   // runCatching below: no browser installed must not crash the tap
             Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp).testTag("ntfy-link").clickable(role = Role.Button) { runCatching { uri.openUri(DEFAULT_SERVER) } }.padding(vertical = 12.dp),
+                Modifier.fillMaxWidth().padding(top = 8.dp).testTag("ntfy-link").heightIn(min = 48.dp).clickable(role = Role.Button) { runCatching { uri.openUri(DEFAULT_SERVER) } },
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("What is ntfy?", color = t.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)

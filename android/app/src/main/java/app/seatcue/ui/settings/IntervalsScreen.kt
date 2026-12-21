@@ -2,6 +2,8 @@ package app.seatcue.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
@@ -88,9 +90,9 @@ private fun StepButton(label: String, description: String, enabled: Boolean, mod
     val view = LocalView.current
     Text(
         label,
-        modifier.alpha(if (enabled) 1f else 0.35f).clip(CircleShape).background(t.pillSecondaryBg)
+        modifier.alpha(if (enabled) 1f else 0.35f).heightIn(min = 48.dp).clip(CircleShape).background(t.pillSecondaryBg)
             .clickable(enabled, role = Role.Button) { Haptics.tick(view); onClick() }
-            .padding(horizontal = 20.dp, vertical = 8.dp).semantics { contentDescription = description },
+            .wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 20.dp).semantics { contentDescription = description },
         color = t.pillSecondaryText, fontSize = 22.sp,
     )
 }
