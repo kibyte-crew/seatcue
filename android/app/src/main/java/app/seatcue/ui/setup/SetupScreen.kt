@@ -90,18 +90,22 @@ fun SetupScreen(graph: AppGraph, onBack: () -> Unit) {
     SetupContent(items, city, cities, cityList::load, { c -> scope.launch { graph.prefs.setDefaultCity(c) } }, onFix = { launchFix(context, it) }, onDone = onBack)
 }
 
-/** Opens the system screen for [item]; falls back to the app's own details page when a phone has no such screen. */
+/** Opens the system screen for [item]; falls back (the battery-optimisation list for the brand tip, then the app's own details page) when a phone has no such screen. */
 private fun launchFix(context: Context, item: SetupItem) {
-    val intent = item.fixIntent ?: return
-    try {
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (e: ActivityNotFoundException) {
+    val first = item.fixIntent ?: return
+    val fallbacks = buildList {
+        if (item.id == "brand") add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+    }
+    for (intent in listOf(first) + fallbacks) {
         try {
-            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e2: ActivityNotFoundException) {
-            Toast.makeText(context, "Open Settings > Apps > SeatCue", Toast.LENGTH_LONG).show()
+            context.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: SecurityException) {   // a maker screen that is not exported on this version
         }
     }
+    Toast.makeText(context, "Open Settings > Apps > SeatCue", Toast.LENGTH_LONG).show()
 }
 
 /** The dialog's action for a row that is not OK. */
@@ -187,10 +191,9 @@ fun SetupContent(
             // The row's current state, not the one at the tap: a fix may have landed meanwhile.
             val item = items.firstOrNull { it.id == shown.id } ?: shown
             val canFix = !item.ok && item.id != "brand"
-            // The brand tip has no intent of its own: its primary opens the battery screen the checklist already fixes.
-            val battery = items.firstOrNull { it.id == "battery" }
+            // The brand tip's primary opens the maker's own battery page (not the battery-optimisation request, which does nothing once it is granted).
             val primary = when {
-                item.id == "brand" -> battery?.takeIf { it.fixIntent != null }?.let { "Open battery settings" to it }
+                item.id == "brand" -> item.takeIf { it.fixIntent != null }?.let { "Open battery settings" to it }
                 canFix -> fixLabel(item) to item
                 else -> null
             }

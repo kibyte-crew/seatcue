@@ -39,7 +39,7 @@ class SetupScreenTest {
         SetupItem("notifications", "Notifications allowed", true, Intent()),
         SetupItem("fullScreen", "Alarm can open over the lock screen", true, Intent()),
         SetupItem("battery", "Battery usage unrestricted", false, Intent()),
-        SetupItem("brand", advice, true, null),
+        SetupItem("brand", advice, true, Intent()),
         SetupItem("city", "Default city chosen", true, null),
     )
 

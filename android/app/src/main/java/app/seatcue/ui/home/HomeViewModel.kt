@@ -30,6 +30,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -264,7 +265,9 @@ class HomeViewModel(
             requested += code
             viewModelScope.launch {
                 try {
-                    posters.value = posters.value + (code to posterFor(a.spec))
+                    // Fetch first, then merge into the CURRENT map: reading the map before the (suspending) fetch let concurrent lookups overwrite each other.
+                    val art = posterFor(a.spec)
+                    posters.update { it + (code to art) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

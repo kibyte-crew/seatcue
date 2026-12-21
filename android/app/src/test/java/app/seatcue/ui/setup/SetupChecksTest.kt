@@ -35,6 +35,9 @@ class SetupChecksTest {
             assertNotNull(b, item)
             assertTrue(b, item!!.ok)                                    // informational: never counts as at risk
         }
+        // Samsung opens Device Care's Battery page (one tap from "Background usage limits"); the others open Android's battery-optimisation list.
+        assertEquals("com.samsung.android.lool", checks("samsung").item("brand")!!.fixIntent!!.component!!.packageName)
+        assertEquals(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, checks("Xiaomi").item("brand")!!.fixIntent!!.action)
         assertNull(checks("Google").item("brand"))
         assertNull(checks("motorola").item("brand"))
     }

@@ -119,6 +119,23 @@ class HomeViewModelTest {
         assertTrue(vm.state.value.atRisk)
     }
 
+    @Test fun postersThatArriveOutOfOrderAreAllKept() = runTest(UnconfinedTestDispatcher()) {
+        val d1 = kotlinx.coroutines.CompletableDeferred<PosterArt?>()
+        val d2 = kotlinx.coroutines.CompletableDeferred<PosterArt?>()
+        val a1 = alertView(1).let { it.copy(spec = it.spec.copy(eventCode = "ET1")) }
+        val a2 = alertView(2).let { it.copy(spec = it.spec.copy(eventCode = "ET2")) }
+        val vm = HomeViewModel(
+            MutableStateFlow(listOf(a1, a2)), { emptyList() }, posterFor = { spec -> if (spec.eventCode == "ET1") d1.await() else d2.await() },
+            now = { NOW }, pauseAlert = { _, _ -> }, deleteAlert = {},
+        )
+        backgroundScope.launch { vm.state.collect {} }
+        // Both lookups are in flight; the second finishes first. The first must not wipe the second out when it lands.
+        d2.complete(PosterArt(null, "http://p/2.jpg"))
+        d1.complete(PosterArt(null, "http://p/1.jpg"))
+        assertEquals(PosterArt(null, "http://p/1.jpg"), vm.posters.value["ET1"])
+        assertEquals(PosterArt(null, "http://p/2.jpg"), vm.posters.value["ET2"])
+    }
+
     @Test fun posterFailureIsRetriedLater() = runTest(UnconfinedTestDispatcher()) {
         val calls = mutableListOf<String?>()
         var clock = NOW

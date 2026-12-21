@@ -47,7 +47,7 @@ class SetupChecks(
                 Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkgUri)))
         }
 
-        brandStep(manufacturer)?.let { add(SetupItem("brand", it, ok = true, fixIntent = null)) }
+        brandStep(manufacturer)?.let { add(SetupItem("brand", it, ok = true, fixIntent = brandSettingsIntent(manufacturer))) }
 
         add(SetupItem("city", "Default city chosen", citySet(), null))
     }
@@ -55,6 +55,12 @@ class SetupChecks(
     companion object {
         /** Missing any of these makes the watch unreliable or the alarm silent: the home screen shows its warning banner. */
         val CRITICAL = setOf("notifications", "battery", "fullScreen")
+
+        /** The maker's own battery page when it has a known one (Samsung's Device Care > Battery, one tap from "Background usage limits"), else Android's battery-optimisation list. */
+        internal fun brandSettingsIntent(manufacturer: String): Intent = when (manufacturer.trim().lowercase()) {
+            "samsung" -> Intent().setClassName("com.samsung.android.lool", "com.samsung.android.sm.battery.ui.BatteryActivity")
+            else -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        }
 
         /** Informational text for makers whose own battery manager kills background apps beyond stock Android; null for the rest. */
         internal fun brandStep(manufacturer: String): String? = when (manufacturer.trim().lowercase()) {
