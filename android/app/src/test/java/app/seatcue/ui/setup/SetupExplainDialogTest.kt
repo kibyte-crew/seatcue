@@ -67,9 +67,9 @@ class SetupExplainDialogTest {
         rule.onNodeWithTag("explain-close").assertExists()
     }
 
-    @Test fun brandPrimaryOpensTheBatteryFixFromTheScreen() {
+    @Test fun brandPrimaryOpensTheMakersOwnBatteryPage() {
         val fixes = mutableListOf<String>()
-        val list = listOf(SetupItem("battery", "Battery usage unrestricted", true, Intent()), brand)
+        val list = listOf(SetupItem("battery", "Battery usage unrestricted", true, Intent()), brand.copy(fixIntent = Intent()))
         rule.setContent {
             SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
                 SetupContent(list, app.seatcue.core.bms.City("Hyderabad", "hyderabad", "HYD"), app.seatcue.ui.city.CityListState.Ready(emptyList()), {}, {}, { fixes += it.id }, {})
@@ -77,6 +77,6 @@ class SetupExplainDialogTest {
         }
         rule.onNodeWithTag("setup-brand-why").performClick()
         rule.onNodeWithTag("fix-brand").performScrollTo().performClick()
-        assertEquals(listOf("battery"), fixes)
+        assertEquals("the tip fires its own intent, not the battery-optimisation request", listOf("brand"), fixes)
     }
 }
