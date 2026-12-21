@@ -108,6 +108,20 @@ class AlertTicketTest {
 
     private fun description() = compose.onNodeWithTag("alert-ticket").fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
 
+    @Test fun fifteenPickedSeatsAreFifteenPillsNoneTruncated() {
+        val ids = (1..15).map { "G$it" }.toSet()
+        show(ticketSpec(seats = SeatPreference(15, false, null, false, null, ids, true)))
+        compose.onAllNodesWithTag("seat-crumb", useUnmergedTree = true).assertCountEquals(15)
+        (1..15).forEach { compose.onNodeWithText("G$it", useUnmergedTree = true).assertExists() }
+        assertTrue("one description", description()!!.endsWith("G1, G2, G3, G4, G5, G6, G7, G8, G9, G10, G11, G12, G13, G14, G15"))
+    }
+
+    @Test fun nonPickedSeatsKeepTheirText() {
+        show(ticketSpec())
+        compose.onAllNodesWithTag("seat-crumb", useUnmergedTree = true).assertCountEquals(0)
+        assertEquals("2 together", compose.onNodeWithTag("ticket-seats", useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.joinToString())
+    }
+
     @Test fun ticketsReadAsOneDescription() {
         show(ticketSpec())
         assertEquals("Saturday 19 December to Sunday 20 December, Evening, ALLU Kokapet and PVR Nexus Mall, Dolby Cinema, 2 together", description())

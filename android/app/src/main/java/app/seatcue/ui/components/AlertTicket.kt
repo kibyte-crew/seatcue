@@ -141,6 +141,7 @@ fun seatsBadge(spec: AlertSpec): String {
 }
 
 /** What an alert watches as one ticket (alert details): dates and time window on the stub; theatres, format and seats on the right. One TalkBack description. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AlertTicket(
     spec: AlertSpec, theatreNames: Map<String, String>, modifier: Modifier = Modifier, muted: Boolean = false,
@@ -157,6 +158,7 @@ fun AlertTicket(
     val format = spec.format?.takeIf { it.isNotBlank() }
     val formatText = format?.let(FormatLogos::displayName)
     val seats = seatsBadge(spec)
+    val pickedSeats = spec.seats.takeIf { it.watchSeats }?.pickedSeatIds?.takeIf { it.isNotEmpty() && SeatSelection.isExact(it, spec.seats.count) }?.let(SeatSelection::sortedIds)
     val venuesSpoken = when { venues.size == 2 -> "${venues[0]} and ${venues[1]}"; venues.size > 2 -> "${venues[0]} and ${venues.size - 1} more"; else -> first }
     val description = listOf(
         datesSpoken(dates) + yearSpoken(dates, today), if (window == "Any time") "any time" else window.replace("–", " to "), venuesSpoken, formatText.orEmpty(), seats,
@@ -176,7 +178,12 @@ fun AlertTicket(
             LabelledLine("Seats", muted = Contrast.ensure(t.muted, t.bg)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Icon(painterResource(R.drawable.ic_seat), null, Modifier.size(15.dp), tint = accent)
-                    Text(seats, Modifier.testTag("ticket-seats"), color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, overflow = TextOverflow.Ellipsis, maxLines = 2)
+                    if (pickedSeats != null) {
+                        // Every picked seat as a pill in a wrapping row with no row limit, never an ellipsis.
+                        FlowRow(Modifier.testTag("ticket-seats"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pickedSeats.forEach { SeatPill(it) }
+                        }
+                    } else Text(seats, Modifier.testTag("ticket-seats"), color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, overflow = TextOverflow.Ellipsis, maxLines = 2)
                 }
             }
         }
