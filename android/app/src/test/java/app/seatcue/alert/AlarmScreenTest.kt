@@ -29,6 +29,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
+import app.seatcue.ui.kit.assertOpticallyCentred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -229,5 +234,88 @@ class AlarmScreenTest {
         show(AlarmStyle.THEME, Motion.FULL, onBook = { booked++ })
         rule.onNodeWithContentDescription("Slide to book").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(1, booked)
+    }
+
+    @Test fun ringCountIsOpticallyCentred() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        rule.assertOpticallyCentred("alarm-ring", "alarm-count")
+    }
+
+    @Test fun slideLabelIsOpticallyCentredInTheTrack() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        rule.assertOpticallyCentred("slide-track", "slide-label")
+    }
+
+    @Test fun linkLabelsAreOpticallyCentredIn48dpTargets() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        for (t in listOf("See seats first", "Dismiss")) {
+            val link = rule.onNodeWithText(t); link.assertHeightIsAtLeast(48.dp)
+            val box = link.fetchSemanticsNode(); val d = rule.density.density
+            val text = rule.onAllNodes(hasText(t) and hasTestTag("alarm-link-text"), useUnmergedTree = true).onFirst().fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>(); text.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+            val top = (text.positionInRoot.y - box.positionInRoot.y) / d
+            val bottom = (box.positionInRoot.y + box.size.height - (text.positionInRoot.y + text.size.height)) / d
+            assertEquals("$t top vs bottom", top, bottom, 0.75f + 1f / d)
+        }
+    }
+
+    @Test fun ticketStubIsThirtyPercentAndItsTextIs1_2xTheListTicketsAtAlarm() {
+        // A plain ticket (the list's, stubScale 1) composed after the alarm: index 0 of each tag is the alarm's, 1 the plain one.
+        rule.setContent {
+            SeatCueTheme(Appearance(animations = Motion.REDUCED, alarmStyle = AlarmStyle.THEME).forAlarm()) {
+                androidx.compose.foundation.layout.Column {
+                    AlarmScreen(content, AlarmStyle.THEME, {}, {}, {}, now = { start.minusSeconds(2 * 3600 + 600) })
+                    app.seatcue.ui.components.ShowTicket(start, "ALLU Cinemas: Kokapet", "SCREEN 1", "DOLBY CINEMA", { start.minusSeconds(2 * 3600 + 600) })
+                }
+            }
+        }
+        val ticket = rule.onAllNodesWithTag("ticket", useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot.width
+        val stub = rule.onAllNodesWithTag("ticket-stub", useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot.width
+        assertEquals(0.30f, stub / ticket, 0.01f)
+        fun size(i: Int): Float {
+            val r = mutableListOf<TextLayoutResult>()
+            rule.runOnUiThread { rule.onAllNodesWithTag("ticket-time", useUnmergedTree = true)[i].fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(r) }
+            return r.single().layoutInput.style.fontSize.value
+        }
+        assertEquals(1.2f, size(0) / size(1), 0.01f)
+    }
+
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-xxhdpi")
+    @Test fun seatChipGapsAboveCapsAndBelowBaselineAreEqual() {
+        show(AlarmStyle.THEME, Motion.FULL, c = content.copy(seatIds = listOf("G10", "G11", "F2")))
+        val gaps = rule.assertOpticallyCentred("seat-chip", "seat-chip-text")
+        rule.onAllNodesWithTag("seat-chip").assertCountEquals(3)
+        for (i in 0 until 3) rule.onAllNodesWithTag("seat-chip")[i].assertHeightIsEqualTo(47.9.dp)
+        assertTrue("gap ${gaps.top}", gaps.top > 14f)
+    }
+
+    private val fifteen = listOf("A1", "A2", "A3", "A4", "B10", "B11", "B12", "C1", "C2", "D10", "D11", "E1", "E2", "F12", "F13")
+
+    private fun assertFifteenWrapUnclipped(scale: Float) {
+        show(AlarmStyle.THEME, Motion.FULL, c = content.copy(seatIds = fifteen), fontScale = scale)
+        val root = rule.onRoot().getUnclippedBoundsInRoot()
+        val chips = rule.onAllNodesWithTag("seat-chip")
+        chips.assertCountEquals(15)
+        for (i in 0 until 15) {
+            val b = chips[i].getUnclippedBoundsInRoot()
+            assertTrue("chip $i horizontally inside at $scale: $b", b.left >= root.left && b.right <= root.right)
+            assertTrue("chip $i not clipped", chips[i].fetchSemanticsNode().size.height > 0 && b.bottom - b.top >= 47.dp)
+        }
+        assertTrue("wrapped to several rows", chips[0].getUnclippedBoundsInRoot().top < chips[14].getUnclippedBoundsInRoot().top)
+    }
+
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-xxhdpi")
+    @Test fun fifteenSeatsWrapWithoutClippingAt360dp() = assertFifteenWrapUnclipped(1f)
+
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-xxhdpi")
+    @Test fun fifteenSeatsWrapWithoutClippingAtFontScale1_3() = assertFifteenWrapUnclipped(1.3f)
+
+    @Test fun movieLineUsesTheThemeLineHeight() {
+        show(AlarmStyle.THEME, Motion.FULL)
+        val results = mutableListOf<TextLayoutResult>()
+        rule.runOnUiThread { rule.onNodeWithText("Monsoon Static").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results) }
+        val l = results.single()
+        assertEquals(1.3f, l.layoutInput.style.lineHeight.value, 0.001f)
+        assertTrue(l.layoutInput.style.lineHeight.isEm)
     }
 }
