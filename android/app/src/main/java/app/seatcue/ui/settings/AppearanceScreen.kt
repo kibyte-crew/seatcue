@@ -110,7 +110,7 @@ fun AppearanceContent(appearance: Appearance, onChange: (Appearance) -> Unit, on
         GroupCard {
             row {
                 ChoiceRow("Mode", null, listOf(Mode.SYSTEM to "System", Mode.DARK to "Dark", Mode.LIGHT to "Light"), appearance.mode,
-                    { onChange(appearance.copy(mode = it, trueBlack = appearance.trueBlack || it == Mode.DARK)) }, "mode")
+                    { onChange(if (it == appearance.mode) appearance else appearance.copy(mode = it, trueBlack = appearance.trueBlack || it == Mode.DARK || (it == Mode.SYSTEM && systemDark))) }, "mode")
             }
             row {
                 ToggleRow("True black", "Pure black in dark mode, saves OLED battery", appearance.trueBlack,

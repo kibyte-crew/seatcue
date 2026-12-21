@@ -103,6 +103,31 @@ class AppearanceScreenTest {
         assertTrue(!appearance.trueBlack)
     }
 
+    @Config(sdk = [34], qualifiers = "night")
+    @Test fun lightToSystemTurnsTrueBlackOnWhenThePhoneIsDark() {
+        show(Appearance(mode = Mode.LIGHT, trueBlack = false))
+        rule.onNodeWithTag("mode-System").performScrollTo().performClick()
+        assertTrue(appearance.trueBlack)
+    }
+
+    @Test fun lightToSystemLeavesTrueBlackWhenThePhoneIsLight() {
+        show(Appearance(mode = Mode.LIGHT, trueBlack = false))
+        rule.onNodeWithTag("mode-System").performScrollTo().performClick()
+        assertTrue(!appearance.trueBlack)
+    }
+
+    @Test fun lightToDarkTurnsTrueBlackOn() {
+        show(Appearance(mode = Mode.LIGHT, trueBlack = false))
+        rule.onNodeWithTag("mode-Dark").performScrollTo().performClick()
+        assertTrue(appearance.trueBlack)
+    }
+
+    @Test fun tappingTheSelectedDarkChangesNothing() {
+        show(Appearance(mode = Mode.DARK, trueBlack = false))
+        rule.onNodeWithTag("mode-Dark").performScrollTo().performClick()
+        assertTrue(!appearance.trueBlack)
+    }
+
     @Test fun previewButtonNotInsideTile() {
         show(Appearance())
         rule.onNodeWithTag("preview-create-alert").assertExists()
