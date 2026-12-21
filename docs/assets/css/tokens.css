@@ -8,8 +8,8 @@
 @font-face { font-family: "Manrope"; src: url("../fonts/manrope-wght.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
 
 /* Palette "Velvet" (chosen 2026-12-17): warm theatre black, crimson velvet seats,
-   projector-white light, mint as the one "seat open" signal. Phone screens use their own
-   teal mock palette via .app-theme (below); the app itself no longer has a Borealis theme. ?palette=borealis restores the old page palette. */
+   projector-white light, mint as the one "seat open" signal. Phone screens use the app's own
+   Frost dark look via .app-theme (below). */
 :root {
   color-scheme: dark;
 
@@ -115,88 +115,45 @@
   --hero-phone-edge: rgba(243, 236, 228, .16);
 }
 
-/* The landing page's own teal palette for the phone mockups (the class name is historical: the app's Borealis theme was removed). Put .app-theme on every phone (story phones and .hero-phone)
-   so the mock screens look alike, whatever the page palette is. */
+/* The phone mockups show the app's default look: Frost palette 1 in dark mode with True black, glass cards and a near-white primary.
+   Put .app-theme on every phone (story phones, .hero-phone, feature-card visuals) so the mock screens look alike, whatever the page palette is.
+   The token names (--mint, --lilac, --grad) are historical: here --mint is the near-white primary, --lilac the soft blue accent. */
 .app-theme {
-  --bg: #0A0F0E;
-  --bg-deep: #050807;
-  --ink: #E6EEEB;
-  --muted: #8FA39D;
-  --line: rgba(230, 238, 235, .08);
-  --line-strong: rgba(159, 227, 207, .18);
-  --surface: rgba(230, 238, 235, .035);
-  --card: color-mix(in oklab, var(--bg) 91%, transparent);
-  --mint: #9FE3CF;
-  --lilac: #B9A8F5;
-  --grad: linear-gradient(90deg, #9FE3CF, #B9A8F5);
-  --on-grad: #08120F;
-  --amber: #F5C38B;
-  --seat-free-stroke: rgba(159, 227, 207, .55);
-  --seat-booked-fill: rgba(230, 238, 235, .13);
-  --seat-wanted-fill: rgba(185, 168, 245, .25);
-  --seat-wanted-stroke: #B9A8F5;
-  --seat-matched-fill: #9FE3CF;
-  --seat-matched-glow: 0 0 8px rgba(159, 227, 207, .9);
-  --hero-phone-body: #050807;
-  --hero-phone-edge: rgba(230, 238, 235, .16);
+  --bg: #000000;
+  --bg-deep: #000000;
+  --ink: #F2F3F7;
+  --muted: #A0A6B3;
+  --line: rgba(255, 255, 255, .15);
+  --line-strong: rgba(255, 255, 255, .22);
+  --surface: rgba(24, 27, 34, .4);
+  --card: rgba(24, 27, 34, .4);
+  --mint: #F2F3F7;
+  --lilac: #8FB0E8;
+  --grad: linear-gradient(#F2F3F7, #F2F3F7);
+  --on-grad: #0B0D12;
+  --amber: #F2B24C;
+  --seat-free-stroke: rgba(255, 255, 255, .5);
+  --seat-booked-fill: rgba(255, 255, 255, .13);
+  --seat-wanted-fill: rgba(255, 255, 255, .3);
+  --seat-wanted-stroke: #FFFFFF;
+  --seat-matched-fill: #FFFFFF;
+  --seat-matched-glow: 0 0 8px rgba(255, 255, 255, .8);
+  --hero-phone-body: #050507;
+  --hero-phone-edge: rgba(255, 255, 255, .16);
   color: var(--ink);
-}
-
-/* Old page palette, for comparison only: ?palette=borealis */
-[data-palette="borealis"] {
-  --bg: #0A0F0E;
-  --bg-deep: #050807;
-  --ink: #E6EEEB;
-  --muted: #8FA39D;
-  --line: rgba(230, 238, 235, .08);
-  --line-strong: rgba(159, 227, 207, .18);
-  --surface: rgba(230, 238, 235, .035);
-  --card: color-mix(in oklab, var(--bg) 91%, transparent);
-  --mint: #9FE3CF;
-  --lilac: #B9A8F5;
-  --grad: linear-gradient(90deg, #9FE3CF, #B9A8F5);
-  --on-grad: #08120F;
-  --amber: #F5C38B;
-  --seat-free-stroke: rgba(159, 227, 207, .55);
-  --seat-booked-fill: rgba(230, 238, 235, .13);
-  --seat-wanted-fill: rgba(185, 168, 245, .25);
-  --seat-wanted-stroke: #B9A8F5;
-  --seat-matched-fill: #9FE3CF;
-  --seat-matched-glow: 0 0 8px rgba(159, 227, 207, .9);
-  --hero-phone-body: #050807;
-  --hero-phone-edge: rgba(230, 238, 235, .16);
-  --aurora-a: #9FE3CF;
-  --aurora-b: #B9A8F5;
-  --aurora-c: #9FE3CF;
-  --house-lift: #131D1A;
-  --noise-ink: #FFFFFF;
-  --hero-screen-edge: #9FE3CF;
-  --hero-screen-a: #9FE3CF;
-  --hero-screen-b: #B9A8F5;
-  --hero-cone-a: #9FE3CF;
-  --hero-cone-b: #B9A8F5;
-  --hero-tread: #9FE3CF;
-  --hero-dust: #CFEFE5;
-  --hero-pool: #9FE3CF;
-  --hero-ripple: #9FE3CF;
-  --hero-seat-free-fill: rgba(159, 227, 207, .05);
-  --hero-seat-booked-strike: rgba(230, 238, 235, .3);
-  --hero-lens-fringe-a: #9FE3CF;
-  --hero-lens-fringe-b: #B9A8F5;
-  --hero-exit: #F5C38B;
-  --hero-toast-bg: rgba(10, 15, 14, .88);
-  --hero-toast-border: rgba(159, 227, 207, .3);
-  --hero-toast-dot: #9FE3CF;
 }
 
 /* app screen tokens (site.css phone screens, feature cards). The app's own glow, soft text and failure colours. */
 @font-face { font-family: "Inter"; src: url("../fonts/inter-wght.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
 .app-theme {
-  --app-glow-a: #5EEAD4;
-  --app-glow-b: #A78BFA;
-  --app-soft: #CFE0DA;
-  --app-failure: #FF9A9A;
-  --app-scrim: #0A0F0E;
+  --app-glow-a: #4179C8;   /* Frost aurora mesh: blue, violet, teal */
+  --app-glow-b: #6B51B8;
+  --app-glow-c: #4EA9BC;
+  --app-soft: #D5D9E2;
+  --app-failure: #FF8A8A;
+  --app-scrim: #000000;
+  --glass: rgba(40, 44, 54, .5);       /* glass card: dark tint + 1 dp white hairline */
+  --glass-edge: rgba(255, 255, 255, .15);
 }
 :root {
   --tile-frost: #E9ECF0;

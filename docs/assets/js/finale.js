@@ -4,7 +4,6 @@ import { isPaused, onMotionChange } from './motion.js';
 import { addTask } from './ticker.js';
 import { buildRoom, makeSprites, blit, bakeBackdrop, strokeScreenEdge, readPalette, smooth, GLOW } from './auditorium.js';
 
-try { const p = new URLSearchParams(location.search).get('palette'); if (p) document.documentElement.dataset.palette = p; } catch { /* no query access */ }
 
 const stage = document.querySelector('.finale__stage');
 const canvas = stage && stage.querySelector('.finale__canvas');

@@ -1,7 +1,4 @@
 // SeatCue page script. Self-initialising; each part guards for elements that don't exist (privacy.html).
-const pal = new URLSearchParams(location.search).get('palette');
-if (pal) document.documentElement.dataset.palette = pal;
-
 import { isPaused, setPaused, onMotionChange } from './motion.js';
 import { addTask } from './ticker.js';
 import { onScrollFrame, ease } from './scroll.js';
