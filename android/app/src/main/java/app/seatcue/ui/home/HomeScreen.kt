@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -136,6 +135,7 @@ import app.seatcue.ui.kit.opticalPadding
 import app.seatcue.ui.motion.AuroraBackground
 import app.seatcue.ui.motion.SkeletonCard
 import app.seatcue.ui.motion.springDropIn
+import app.seatcue.ui.components.SeatPillRows
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.theme.LocalSeatCueTokens
@@ -695,7 +695,6 @@ internal fun Modifier.outerGlow(shape: Shape, color: Color, radius: Dp): Modifie
     }
 }
 
-/** The spotlight: a card with the 2:3 poster on the left (a third of the width) and, bottom-aligned beside it, the pill, title, date line and venue line; seat crumbs under the details. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Hero(
@@ -730,39 +729,18 @@ private fun Hero(
                     if (whereLine != null) Text(whereLine, color = muted, fontSize = 12.7.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val seats = a.heroSeats()
                     if (seats.isNotEmpty()) {
-                        // More than ten: the first ten and a muted "+N" pill, so the column never grows without bound.
-                        val shown = seats.take(MAX_SEAT_PILLS)
-                        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            shown.forEach { SeatCrumb(it) }
-                            if (shown.size < seats.size) (seats.size - shown.size).let { n -> SeatCrumb("+$n", if (n == 1) "1 more seat" else "$n more seats", muted = true) }
+                        // A leading seat icon, then at most two rows of pills; what does not fit becomes a muted "+N" that takes the last pill's place.
+                        val accent = Contrast.ensure(t.accent, t.bg)
+                        Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.height(24.dp).testTag("seat-icon"), contentAlignment = Alignment.Center) {
+                                Icon(painterResource(R.drawable.ic_seat), null, Modifier.size(16.dp), tint = accent)
+                            }
+                            SeatPillRows(seats, Modifier.weight(1f))
                         }
                     }
                 }
             }
         }
-    }
-}
-
-private const val MAX_SEAT_PILLS = 10
-
-/**
- * One picked seat: a 24 dp pill as wide as its label plus 10 dp each side, the 12 sp label centred on one line, accent tinted with a 1 dp accent border.
- * The overflow pill ([muted]) has a hairline border and no tint.
- */
-@Composable
-private fun SeatCrumb(id: String, description: String? = null, muted: Boolean = false) {
-    val t = LocalSeatCueTokens.current
-    val color = if (muted) t.cardMuted() else Contrast.ensure(t.accent, t.bg)
-    Box(
-        Modifier.testTag("seat-crumb").then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
-            .height(24.dp).then(if (muted) Modifier else Modifier.background(color.copy(alpha = 0.14f), CircleShape))
-            .border(1.dp, if (muted) t.hairline else color.copy(alpha = 0.6f), CircleShape).padding(horizontal = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            id, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp, maxLines = 1, softWrap = false,
-            style = TextStyle(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)),
-        )
     }
 }
 

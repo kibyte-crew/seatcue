@@ -3,6 +3,7 @@ package app.seatcue.ui.home
 import app.seatcue.ui.kit.assertOpticallyCentredText
 import app.seatcue.ui.kit.assertOpticallyCentred
 import androidx.compose.runtime.CompositionLocalProvider
+import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,6 +11,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -160,9 +162,9 @@ class HomeScreenTest {
     }
 
     @Test fun spotlightManyCrumbsWrapInsideCard() {
-        val seats = (1..8).map { "G$it" }
+        val seats = (1..6).map { "G$it" }
         show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = seats)))
-        assertCrumbsInsideCard(8)
+        assertCrumbsInsideCard(6)
         val art = bounds("hero-art-1")
         assertEquals("poster keeps 2:3", 2f / 3f, art.width / art.height, 0.03f)
     }
@@ -527,28 +529,59 @@ class HomeScreenTest {
         assertTrue("wider label, wider pill: ${sizes.map { it.first }}", sizes[1].first > sizes[2].first && sizes[2].first > sizes[0].first)
     }
 
-    @Test fun twelveSeatsShowTenPillsAndAPlusTwo() {
-        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = (1..12).map { "G$it" })))
-        rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true).assertCountEquals(11)
-        rule.onNodeWithText("+2", useUnmergedTree = true).assertExists()
-        rule.onNodeWithContentDescription("2 more seats", useUnmergedTree = true).assertExists()
-        assertEquals(24f, crumbDp(10).second, 0.1f)
+    private fun showSeats(n: Int, fontScale: Float = 1f) {
+        state = loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = (1..n).map { "G$it" }))
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                    HomeContent(
+                        state, posters = emptyMap(), now = NOW, city = HYD, cities = { cityList }, onOpen = {}, onCreate = {}, onSetPaused = { _, _ -> },
+                        onDelete = {}, onUndoDelete = {}, onOpenSetup = {}, onOpenSettings = {}, onLoadCities = {}, onPickCity = {}, onOpenDetails = {},
+                    )
+                }
+            }
+        }
     }
 
-    @Test fun exactlyTenSeatsShowTenPillsAndNoPlus() {
-        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = (1..10).map { "G$it" })))
-        rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true).assertCountEquals(10)
+    /** The seat pills actually laid out (FlowRow keeps the overflowed ones composed but unplaced, with NaN bounds), as (top dp, width dp, height dp, description). */
+    private fun placedPills() = rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true).fetchSemanticsNodes()
+        .filter { !it.boundsInRoot.left.isNaN() && it.boundsInRoot.width > 0f }
+        .map { it.boundsInRoot.let { b -> listOf(b.top, b.right - b.left, b.bottom - b.top) } to it.config.getOrNull(SemanticsProperties.ContentDescription)?.singleOrNull() }
+
+    /** Asserts at most two rows of pills and that the shown pills plus the "+N" indicator account for all [n] seats. */
+    private fun assertTwoRowsAddUp(n: Int) {
+        val pills = placedPills()
+        val rows = pills.map { it.first[0].roundToInt() }.distinct().size
+        assertTrue("at most two rows, got $rows", rows <= 2)
+        val indicator = pills.mapNotNull { it.second }.singleOrNull()
+        if (indicator == null) { assertEquals(n, pills.size); return }
+        val more = indicator.substringBefore(" more").toInt()
+        assertEquals("shown pills + indicator number", n, (pills.size - 1) + more)
+        rule.onNodeWithText("+$more", useUnmergedTree = true).assertExists()
+        assertEquals(1, pills.map { it.first[2].roundToInt() }.distinct().size)
     }
 
-    @Test fun twentyFiveSeatsShowTenPillsAndAPlusFifteen() {
-        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = (1..25).map { "G$it" })))
-        rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true).assertCountEquals(11)
-        rule.onNodeWithText("+15", useUnmergedTree = true).assertExists()
+    @Test fun threeSeatsShowThreePillsAndNoIndicator() {
+        showSeats(3)
+        assertTwoRowsAddUp(3)
+        assertEquals(3, placedPills().size)
     }
 
-    @Test fun elevenSeatsDescribeTheOverflowInTheSingular() {
-        show(loaded(alertView(1, AlertStatus.MATCH_FOUND, matchAt = NOW - 5_000, matchSeats = (1..11).map { "G$it" })))
-        rule.onNodeWithContentDescription("1 more seat", useUnmergedTree = true).assertExists()
+    @Test fun fifteenSeatsFitTwoRowsWithAnIndicatorThatAddsUp() {
+        showSeats(15)
+        assertTwoRowsAddUp(15)
+        assertTrue("overflowed into an indicator", placedPills().any { it.second != null })
+    }
+
+    @Test fun fifteenSeatsAtLargeFontStillFitTwoRowsAndAddUp() {
+        showSeats(15, fontScale = 1.5f)
+        assertTwoRowsAddUp(15)
+    }
+
+    @Test fun seatIconSitsOnceBeforeTheFirstPill() {
+        showSeats(15)
+        rule.onAllNodesWithTag("seat-icon", useUnmergedTree = true).assertCountEquals(1)
+        assertTrue("icon before first pill", bounds("seat-icon").right <= rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true)[0].getUnclippedBoundsInRoot().left)
     }
 
     @Test fun pausedAlertOffersResume() {
