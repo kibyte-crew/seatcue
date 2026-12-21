@@ -35,6 +35,7 @@ class ReviewKvRowTest {
         "Seat alert" to "Alarm, rings until dismissed",
         "Format alert" to "Notification",
         "Right now" to "4 shows live",
+        "Then watching seats" to "every 60 s · up to 5 shows at a time while any of them still has seats to pick",
     )
 
     @Test fun reviewValuesShareTheRightEdge() {
@@ -57,15 +58,19 @@ class ReviewKvRowTest {
             for (line in 0 until layout.lineCount)
                 assertEquals("row $i line $line ends at the edge", edge, b.left.value + layout.getLineRight(line) / density, 1f)
         }
+        assertTrue("the long row must wrap, or the balance check below tests nothing", wrapped >= 1)
+        var balancedChecked = 0
         // A value that wraps never leaves a lone short last word ("up to 5 / shows"): lines are balanced.
         rows.indices.forEach { i ->
             val results = mutableListOf<TextLayoutResult>()
             rule.onNodeWithTag("value-$i").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
             val l = results.single()
             if (l.lineCount > 1) {
+                balancedChecked++
                 val widths = (0 until l.lineCount).map { l.getLineRight(it) - l.getLineLeft(it) }
                 assertTrue("row $i last line is not a lone word: $widths", widths.last() >= 0.4f * widths.max())
             }
         }
+        assertEquals("balance check ran for every wrapped row", wrapped, balancedChecked)
     }
 }
