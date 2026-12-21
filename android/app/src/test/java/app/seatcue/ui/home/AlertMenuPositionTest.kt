@@ -44,4 +44,12 @@ class AlertMenuPositionTest {
         val tall = IntSize(540, 2300)   // fits neither below nor above
         assertEquals(36, at(IntOffset(400, 50), a, tall).y)
     }
+
+    @Test fun rightToLeftMirrorsThePlacementAndItsClamps() {
+        val rtl = { touch: IntOffset -> alertMenuPosition(anchor, touch, window, popup, gap = 24, margin = 36, leftOverhang = 48, bottomReserved = 130, rtl = true) }
+        // finger at window x = 840: the menu's right edge is 48 px right of it
+        assertEquals(840 + 48 - 540, rtl(IntOffset(800, 100)).x)
+        assertEquals(36, rtl(IntOffset(0, 100)).x)
+        assertEquals(1080 - 540 - 36, rtl(IntOffset(990, 100)).x)
+    }
 }
