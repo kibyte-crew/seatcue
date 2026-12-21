@@ -63,6 +63,9 @@ import app.seatcue.ui.components.ShowTicket
 import app.seatcue.ui.components.rememberMinuteClock
 import app.seatcue.ui.create.SeatSelection
 import app.seatcue.ui.motion.GlowTrailKnob
+import app.seatcue.ui.motion.AuroraBackground
+import app.seatcue.data.Ambience
+import app.seatcue.ui.theme.LocalAppearance
 import app.seatcue.ui.motion.PulseRings
 import app.seatcue.ui.theme.Contrast
 import app.seatcue.ui.theme.LocalSeatCueTokens
@@ -176,12 +179,18 @@ internal fun AlarmScreen(
     val bg = if (themed && t.isDark) lerp(t.bg, Color.Black, 0.5f) else t.bg
     val soft = if (t.isDark) Color(0xFFCFE0DA) else t.text
     val second = t.primaryStops.lastOrNull() ?: t.accent
-    Column(Modifier.fillMaxSize().background(bg).then(if (themed) Modifier.drawBehind { alarmGlow(t.accent, second) } else Modifier).statusBarsPadding()) {
+    // Frost: the palette's aurora behind the alarm (its white-ink emphasis leaves the colour to the backdrop); other themes keep the two radial glows.
+    val aurora = themed && t.isGlass
+    // The ripples and the halo take the palette's first colour at full strength, so the ring glows in the app's colour while the ink stays white.
+    val ringTint = if (aurora) t.glow.firstOrNull()?.color?.copy(alpha = 1f) ?: t.accent else if (themed) t.accent else Color.White
+    Box(Modifier.fillMaxSize().background(bg).then(if (themed && !aurora) Modifier.drawBehind { alarmGlow(t.accent, second) } else Modifier)) {
+    if (aurora) AuroraBackground(t.glow, emptyList(), Ambience.OFF, LocalAppearance.current.movingBackground, Modifier.fillMaxSize())
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         // The content is centred in the space above the slider; when it does not fit (large text) it scrolls.
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             // Padding of the halo's reach: the scroll container clips, and must not cut the glow flat at the ring's edge.
             Column(Modifier.testTag("alarm-scroll").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = pulseReach()), horizontalAlignment = Alignment.CenterHorizontally) {
-                val ring = if (themed) t.accent else Color.White
+                val ring = ringTint
                 Box(Modifier.size(120.dp).testTag("alarm-ring").drawBehind { ringHalo(ring) }.border(3.dp, t.accent, CircleShape), contentAlignment = Alignment.Center) {
                     // Rings ripple out of the circle while motion is on (two static hairlines under reduced motion); they spill into the halo's reach.
                     PulseRings(3, ring, Modifier.matchParentSize().testTag("alarm-pulse"), maxScale = PULSE_SCALE)
@@ -229,6 +238,7 @@ internal fun AlarmScreen(
                 AlarmLink("Dismiss", t.muted, onDismiss)
             }
         }
+    }
     }
 }
 
