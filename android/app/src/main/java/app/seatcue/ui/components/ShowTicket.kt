@@ -17,10 +17,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.semantics.getTextLayoutResult
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
@@ -270,7 +279,7 @@ internal fun TicketFrame(
 /**
  * The show as a cinema ticket (mock `show-info-options.html` option B plus the owner's pin and "in N" tag): time, date and the
  * amber tag on the stub; a perforated divider; pin + venue, screen and the format on the right. One TalkBack description.
- * [compact] is the small row of alert details: a smaller time, no "in N" tag and no format badge, and [note] ("checked 40 s ago")
+ * [compact] is the small row of alert details: no "in N" tag and no format badge, and [note] ("checked 40 s ago")
  * after the screen. The stub is always [STUB_SHARE] of the ticket; [stubScale] sizes its text (the match screen's big ticket). [clearOfTick] (step 3 only)
  * keeps the venue line clear of the selected tick.
  */
@@ -321,25 +330,55 @@ internal const val STUB_SHARE = 0.30f
 
 /**
  * Stub text in the narrow stub: wraps at spaces and, when a single word (or a one-line [oneLine] tag) is still wider than the stub, shrinks in 6 % steps
- * (down to 60 %) instead of clipping. [build] makes the text for the current shrink factor, so spans scale with it.
+ * (down to exactly 60 %) instead of clipping. [build] makes the text for the current shrink factor, so spans scale with it. The factor is chosen in one
+ * measure pass (the largest that fits the width it is given), so the first frame is already right and it grows back when the room or the text allows.
  */
 @Composable
 private fun FitStubText(
     build: (Float) -> AnnotatedString, modifier: Modifier, baseSize: TextUnit, color: Color, fontFamily: FontFamily? = null, fontWeight: FontWeight? = null,
     letterSpacing: TextUnit = TextUnit.Unspecified, oneLine: Boolean = false,
 ) {
-    var k by remember { mutableFloatStateOf(1f) }
-    Text(
-        build(k), modifier, color = color, fontSize = baseSize * k, fontFamily = fontFamily, fontWeight = fontWeight, letterSpacing = letterSpacing,
-        softWrap = !oneLine, maxLines = if (oneLine) 1 else 2, onTextLayout = { if (k > 0.6f && it.breaksAWord()) k *= 0.94f },
-    )
+    val measurer = rememberTextMeasurer()
+    val base = LocalTextStyle.current.merge(TextStyle(color = color, fontFamily = fontFamily, fontWeight = fontWeight, letterSpacing = letterSpacing))
+    var laidOut by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val plain = build(1f).text
+    Layout(
+        modifier.semantics { text = AnnotatedString(plain); getTextLayoutResult { r -> laidOut?.let { r.add(it) } != null } }
+            .drawBehind { laidOut?.let { drawText(it, color) } },
+    ) { _, c ->
+        val fitted = stubFitFactors().firstNotNullOfOrNull { k ->
+            measurer.measure(
+                build(k), base.copy(fontSize = baseSize * k), softWrap = !oneLine, maxLines = if (oneLine) 1 else 2, constraints = Constraints(maxWidth = c.maxWidth),
+            ).takeIf { !it.breaksAWord() }
+        } ?: measurer.measure(
+            build(STUB_FIT_FLOOR), base.copy(fontSize = baseSize * STUB_FIT_FLOOR), softWrap = !oneLine, maxLines = if (oneLine) 1 else 2, constraints = Constraints(maxWidth = c.maxWidth),
+        )
+        // Assigned on placement only: intrinsic queries run this block too, with other widths, and must not leave their layout behind.
+        layout(
+            c.constrainWidth(fitted.size.width), c.constrainHeight(fitted.size.height),
+            mapOf(FirstBaseline to fitted.firstBaseline.roundToInt(), LastBaseline to fitted.lastBaseline.roundToInt()),
+        ) { laidOut = fitted }
+    }
 }
+
+private const val STUB_FIT_FLOOR = 0.6f
+
+/** The shrink factors tried in order: 1, then 6 % smaller each step, ending exactly at [STUB_FIT_FLOOR]. */
+internal fun stubFitFactors(): Sequence<Float> = generateSequence(1f) { if (it <= STUB_FIT_FLOOR) null else maxOf(STUB_FIT_FLOOR, it * 0.94f) }
 
 /** True when the text does not fit as it is: wider than its box, clipped below, or a line broken inside a word (a break not at a space). */
 private fun TextLayoutResult.breaksAWord(): Boolean {
     val s = layoutInput.text.text
     return didOverflowWidth || didOverflowHeight || (0 until lineCount - 1).any { i -> getLineEnd(i).let { it < s.length && s[it - 1] != ' ' && s[it] != ' ' } }
 }
+
+/** A baseline of this placeable, or its height when the line is [AlignmentLine.Unspecified] (intrinsic / natural-size queries): never Int.MIN_VALUE in the maths. */
+private fun Placeable.baselineOr(line: AlignmentLine): Int = this[line].let { if (it == AlignmentLine.Unspecified) height else it }
+
+/** The words' text style: the theme's current style (font family, line height) with only the line-height trim and alignment changed. */
+@Composable
+@ReadOnlyComposable
+internal fun formatWordsStyle(): TextStyle = LocalTextStyle.current.copy(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both))
 
 /** The gap from the badge's top to the top of its first row's visible glyphs, and from its last row's baseline to its bottom: equal. */
 private val FORMAT_BADGE_INK_GAP = 7.dp
@@ -367,7 +406,7 @@ internal fun FormatBadge(text: String, raw: String) {
                 FormatMarkAtHeight(raw, ink, markHeight, Modifier.testTag("ticket-format-mark"))
                 if (name.isNotEmpty()) Text(
                     name, Modifier.testTag("ticket-format-text"), color = ink, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
-                    lineHeight = 14.sp, style = TextStyle(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)),
+                    lineHeight = 14.sp, style = formatWordsStyle(),
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
             },
@@ -391,7 +430,7 @@ internal fun FormatBadge(text: String, raw: String) {
             if (words == null) {
                 inkTop = markInkTop; lastBase = markBase; bottomMin = mark.height
             } else {
-                val wordsCapTop = words[FirstBaseline] - capHeight.roundToPx()
+                val wordsCapTop = words.baselineOr(FirstBaseline) - capHeight.roundToPx()
                 if (mark.width + gap + words.width <= constraints.maxWidth) {
                     val rowH = maxOf(mark.height, words.height)
                     markY = (rowH - mark.height) / 2; wordsY = (rowH - words.height) / 2
@@ -403,7 +442,7 @@ internal fun FormatBadge(text: String, raw: String) {
                     inkTop = markInkTop
                     width = maxOf(mark.width, words.width)
                 }
-                lastBase = wordsY + words[LastBaseline]
+                lastBase = wordsY + words.baselineOr(LastBaseline)
             }
             val top = edge - inkTop
             val height = maxOf(top + lastBase + edge, top + bottomMin)

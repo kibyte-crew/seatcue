@@ -584,8 +584,8 @@ class CreateScreenTest {
         compose.onNodeWithTag("ticket-time", useUnmergedTree = true).assertTextEquals("12:35 PM")
         val r = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag("ticket-time", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
-        // The clock itself is never split; only the AM/PM suffix may drop to a second line.
-        assertTrue("clock split: ${r.single().getLineEnd(0)}", r.single().getLineEnd(0) >= "12:35 ".length)
+        // The time is one line that fits (it shrinks instead of wrapping or overflowing).
+        assertTrue("time wrapped (${r.single().lineCount} lines) or overflows", r.single().lineCount == 1 && !r.single().didOverflowWidth)
     }
 
     @Test fun screenlessShowHasNoScreenLine() {

@@ -13,11 +13,13 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import android.graphics.Region
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.captureToImage
@@ -154,10 +156,10 @@ class ShowTicketTest {
 
     @Test fun ticketTimeNeverWraps() {
         show(fontScale = 1.5f, width = 360)
-        // The clock itself is never split; only the AM/PM suffix may drop to a second line.
+        // The time is one line that fits (it shrinks instead of wrapping or overflowing).
         val r = mutableListOf<TextLayoutResult>()
         text("ticket-time").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
-        assertTrue("clock split: ${r.single().getLineEnd(0)}", r.single().getLineEnd(0) >= "7:30 ".length)
+        assertTrue("time wrapped (${r.single().lineCount} lines) or overflows", r.single().lineCount == 1 && !r.single().didOverflowWidth)
         text("ticket-time").assertTextEquals("7:30 PM")
     }
 
@@ -208,6 +210,62 @@ class ShowTicketTest {
             text("ticket-date").assertTextEquals("Mon 21 Dec")
             text("ticket-tag").assertTextEquals("in 5 h")
         }
+    }
+
+    @Test fun stubFitFactorsStepSixPercentToExactlyTheFloor() {
+        val f = stubFitFactors().toList()
+        assertEquals(1f, f.first(), 0f)
+        assertEquals(0.94f, f[1], 0.0001f)
+        assertEquals(0.6f, f.last(), 0f)
+        assertEquals(1, f.count { it <= 0.6f })
+        assertTrue(f.zipWithNext().all { (a, b) -> b < a })
+    }
+
+    @Test fun stubTimeGrowsBackWhenThereIsRoomAgain() {
+        var w by mutableFloatStateOf(220f)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.5f)) {
+                SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                    ShowTicket(start, "ALLU Kokapet", "Screen 1", null, { at(Duration.ofHours(30)) }, Modifier.width(w.dp))
+                }
+            }
+        }
+        fun size(): Float {
+            val r = mutableListOf<TextLayoutResult>()
+            text("ticket-time").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+            return r.single().layoutInput.style.fontSize.value
+        }
+        val narrow = size()
+        compose.runOnIdle { w = 318f }
+        compose.waitForIdle()
+        assertTrue("grew back from $narrow to ${size()}", size() > narrow)
+    }
+
+    @Test fun formatBadgeSurvivesANaturalSizeParent() {
+        compose.setContent {
+            SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                androidx.compose.foundation.layout.Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                    FormatBadge("HDR", "HDR BY BARCO")
+                    FormatBadge("IMAX", "IMAX")
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onAllNodes(hasTestTag("ticket-format"), useUnmergedTree = true).assertCountEquals(2)
+    }
+
+    @Test fun formatBadgeWordsKeepTheThemeTextStyle() {
+        compose.setContent {
+            SeatCueTheme(Appearance(animations = Motion.REDUCED)) {
+                androidx.compose.material3.MaterialTheme(typography = androidx.compose.material3.Typography(bodyLarge = androidx.compose.ui.text.TextStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Serif))) {
+                    FormatBadge("HDR", "HDR BY BARCO")
+                }
+            }
+        }
+        val r = mutableListOf<TextLayoutResult>()
+        text("ticket-format-text").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(r)
+        assertEquals(androidx.compose.ui.text.font.FontFamily.Serif, r.single().layoutInput.style.fontFamily)
+        assertEquals(androidx.compose.ui.text.style.LineHeightStyle.Trim.Both, r.single().layoutInput.style.lineHeightStyle?.trim)
     }
 
     @Test fun ticketOneTalkBackDescription() {
