@@ -31,12 +31,13 @@ An Android app that watches BookMyShow in the background and rings a full-screen
   <img src="docs/screenshots/movie.png" alt="Pick a movie" width="160">
   <img src="docs/screenshots/theatres.png" alt="Theatres, formats and dates" width="160">
   <img src="docs/screenshots/show.png" alt="Which show" width="160">
+  <img src="docs/screenshots/seats.png" alt="Seat map" width="160">
 </p>
 <p align="center">
-  <img src="docs/screenshots/seats.png" alt="Seat map" width="160">
   <img src="docs/screenshots/review.png" alt="Review" width="160">
   <img src="docs/screenshots/alert-details.png" alt="Alert details" width="160">
   <img src="docs/screenshots/match.png" alt="Seats found" width="160">
+  <img src="docs/screenshots/alarm.png" alt="The alarm" width="160">
   <img src="docs/screenshots/appearance.png" alt="Appearance" width="160">
 </p>
 
