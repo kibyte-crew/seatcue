@@ -8,7 +8,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 
 /**
  * Where the long-press menu's top-left goes (all px, window coordinates): [gap] below the press point [touch] (which is relative to [anchor]'s top-left),
- * its left edge [leftOverhang] left of the finger (its right edge that far right of it when [rtl]), kept [margin] inside the window sides. If it would not fit above [bottomReserved] (the navigation bar)
+ * its left edge [leftOverhang] left of the finger (its right edge that far right of it when [rtl]), kept [margin] inside the window sides. If it would not fit above [bottomReserved] (0 on a phone: the popup window already excludes the system bars, measured on a Samsung S25-class device: 2915 px of 3120)
  * it goes [gap] ABOVE the press point instead. Never above [margin] from the top.
  */
 internal fun alertMenuPosition(

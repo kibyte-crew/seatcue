@@ -120,7 +120,7 @@
 .is-live .a-slide .k{animation:nudge 2.4s var(--ease-in-out) infinite}
 @keyframes nudge{0%,60%,100%{transform:none}80%{transform:translateX(14px)}}
 .a-dismiss{margin-top:33px;padding:12px 0;text-align:center;font-size:15.3px;color:var(--muted)}
-.motion-paused .ph,.motion-paused .ph *,.motion-paused .ph *::after{animation:none!important}
+.motion-paused .ph,.motion-paused .ph *,.motion-paused .ph::before,.motion-paused .ph *::before,.motion-paused .ph *::after{animation:none!important}
 
 /* micro: ring (lock-screen alarm strip) */
 .f-ring .fcard__viz{width:100%}

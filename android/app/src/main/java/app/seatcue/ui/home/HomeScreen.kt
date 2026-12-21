@@ -644,7 +644,8 @@ private fun AlertMenu(a: AlertView, touch: IntOffset, onDismiss: () -> Unit, onS
     val shape = RoundedCornerShape(16.dp)
     val motion = rememberMotionEnabled()
     val density = LocalDensity.current
-    val bottomReserved = WindowInsets.navigationBars.getBottom(density)
+    // The popup window already excludes the navigation and status bars (measured on a device), so nothing more is reserved at the bottom.
+    val bottomReserved = 0
     val provider = remember(touch, density, bottomReserved) {
         with(density) { AlertMenuPositionProvider(touch, gap = 8.dp.roundToPx(), margin = 12.dp.roundToPx(), leftOverhang = 16.dp.roundToPx(), bottomReserved = bottomReserved) }
     }
