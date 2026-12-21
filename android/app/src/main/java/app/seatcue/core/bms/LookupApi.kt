@@ -424,15 +424,17 @@ class LookupApi(
     private fun storeListings(city: City, entry: ListingsEntry) {
         listingsCache[city.slug] = entry
         val f = listingsFile(city) ?: return
+        var tmp: File? = null
         try {
             f.parentFile?.mkdirs()
             fun pairs(l: List<Pair<String, String>>) = JsonArray(l.map { JsonArray(listOf(JsonPrimitive(it.first), JsonPrimitive(it.second))) })
-            val tmp = File.createTempFile(f.name, ".tmp", f.parentFile) // unique, so concurrent writers cannot interleave
+            tmp = File.createTempFile(f.name, ".tmp", f.parentFile) // unique, so concurrent writers cannot interleave
             tmp.writeText(buildJsonObject {
                 put("fetchedAt", entry.fetchedAt); put("nowAt", entry.nowAt); put("soonAt", entry.soonAt); put("now", pairs(entry.now)); put("soon", pairs(entry.soon))
             }.toString())
-            if (!tmp.renameTo(f)) tmp.delete()
+            tmp.renameTo(f)
         } catch (_: Exception) { /* the cache is best effort */ }
+        finally { tmp?.delete() }   // after a successful rename there is nothing left to delete; after a failed write or rename the unique temp file would otherwise stay
     }
 
     /** Posters come from the details cache at read time (any age), so a later poster lookup shows on the next read. */
