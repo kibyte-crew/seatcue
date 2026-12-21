@@ -109,6 +109,7 @@ class CreateScreenTest {
 
     /** The system font scale the screen is drawn at (a state, so a test can change it between checks). */
     private var fontScale by mutableStateOf(1f)
+    private var themeId = app.seatcue.data.ThemeId.FROST
 
     private fun setScreen(backend: FakeBackend, motion: Motion = Motion.REDUCED, accessibility: AccessibilityManager? = null): CreateViewModel {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -119,7 +120,7 @@ class CreateScreenTest {
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
                 LocalAccessibilityManager provides (accessibility ?: LocalAccessibilityManager.current),
             ) {
-                SeatCueTheme(Appearance(animations = motion, movingBackground = false)) {
+                SeatCueTheme(Appearance(theme = themeId, animations = motion, movingBackground = false)) {
                     themeTokens = app.seatcue.ui.theme.LocalSeatCueTokens.current
                     CreateContent(vm, Intervals(), null, onDone = {}, onExit = { exited++ }, today = TODAY)
                 }
@@ -713,6 +714,20 @@ class CreateScreenTest {
         compose.onNodeWithTag("step-title").assertTextEquals("Review")
         return vm
     }
+
+    private fun assertReviewValueKeepsTheme(id: app.seatcue.data.ThemeId) {
+        themeId = id
+        toReviewWithFormat(null)
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag("review-check", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(results)
+        val style = results.single().layoutInput.style
+        assertTrue("$id font family kept", style.fontFamily != null)
+        assertEquals("$id line height", 1.3f, style.lineHeight.value, 0.001f)
+        assertEquals("$id line height unit", androidx.compose.ui.unit.TextUnitType.Em, style.lineHeight.type)
+    }
+
+    @Test fun reviewValueTextKeepsTheFrostFontAndLineHeight() = assertReviewValueKeepsTheme(app.seatcue.data.ThemeId.FROST)
+    @Test fun reviewValueTextKeepsTheMaterialYouFontAndLineHeight() = assertReviewValueKeepsTheme(app.seatcue.data.ThemeId.MATERIAL_YOU)
 
     @Test fun reviewNamesTheatresWithoutFormat() {
         toReviewWithFormat("DOLBY CINEMA")

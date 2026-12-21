@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,7 +24,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
@@ -53,7 +53,7 @@ internal fun SeatPill(id: String, description: () -> String?, muted: Boolean = f
     ) {
         Text(
             id, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp, maxLines = 1, softWrap = false,
-            style = TextStyle(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)),
+            style = LocalTextStyle.current.copy(lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)),
         )
     }
 }
@@ -77,7 +77,7 @@ internal fun SeatPillRows(seats: List<String>, modifier: Modifier = Modifier, ma
     Box(modifier.onSizeChanged { avail = it.width }) {
         val gapPx = with(density) { gap.roundToPx() }
         val padPx = with(density) { 20.dp.roundToPx() + 1 }   // 10 dp each side, plus a pixel of safety against rounding
-        val style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp)
+        val style = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold, lineHeight = 14.sp)
         fun width(label: String) = measurer.measure(label, style, softWrap = false, maxLines = 1).size.width + padPx
         fun fits(widths: List<Int>): Boolean {
             var rows = 1; var used = 0
