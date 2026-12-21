@@ -19,7 +19,9 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -181,7 +183,7 @@ class HomeScreenTest {
                 }
             }
         }
-        assertCrumbsInsideCard(4)
+        assertCrumbsInsideCard(3)   // at 2x the pills carry the theme letter spacing and no longer fit two to a row: two pills plus "+2"
     }
 
     @Test fun deleteShowsThemedUndoBar() {
@@ -559,6 +561,16 @@ class HomeScreenTest {
         assertEquals("shown pills + indicator number", n, (pills.size - 1) + more)
         rule.onNodeWithText("+$more", useUnmergedTree = true).assertExists()
         assertEquals(1, pills.map { it.first[2].roundToInt() }.distinct().size)
+    }
+
+    @Test fun heroDetailsTallerThanThePosterStartAtTheCardPadding() {
+        showSeats(15)
+        val card = bounds("hero-1"); val art = bounds("hero-art-1")
+        val pill = rule.onAllNodes(hasTestTag("home-pill") and hasAnyAncestor(hasTestTag("hero-1")), useUnmergedTree = true).onFirst().getUnclippedBoundsInRoot()
+        val colBottom = rule.onAllNodesWithTag("seat-crumb", useUnmergedTree = true).fetchSemanticsNodes().maxOf { it.boundsInRoot.bottom.takeUnless { b -> b.isNaN() } ?: 0f }
+        assertTrue("details taller than the poster (art bottom ${art.bottom})", with(rule.density) { colBottom.toDp() } > art.bottom)
+        val gap = pill.top - (card.top + 16.dp)
+        assertTrue("empty space above the pill $gap must be <= 8 dp", gap <= 8.dp)
     }
 
     @Test fun threeSeatsShowThreePillsAndNoIndicator() {

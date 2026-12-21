@@ -326,7 +326,7 @@ private val CityChipMaxWidth = 164.dp
 @Composable
 private fun CityChip(name: String?, onClick: () -> Unit) {
     val t = LocalSeatCueTokens.current
-    val ink = Contrast.ensure(t.text, t.bg.compositeOver(t.card))
+    val ink = Contrast.ensure(t.text, t.card.compositeOver(t.bg))
     // The pin and chevron are sized in sp like the name (so they grow with the phone's font size) and are clearly larger than its capitals.
     val pinSize = with(LocalDensity.current) { 22.sp.toDp() }
     val chevronSize = with(LocalDensity.current) { 20.sp.toDp() }
@@ -715,11 +715,13 @@ private fun Hero(
             .cardSurface(shape, opaque = true),
     ) {
         Column(Modifier.padding(16.dp)) {
-            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.weight(1f).aspectRatio(2f / 3f).clip(RoundedCornerShape(18.dp)).testTag("hero-art-${a.id}")) {
+            // No IntrinsicSize here: opticalCentred text reports its untrimmed height to intrinsic queries, so the row came out taller than its content.
+            // The row is as tall as the taller of the poster and the details; the poster hangs from the top, the details sit on the bottom edge.
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.weight(1f).align(Alignment.Top).aspectRatio(2f / 3f).clip(RoundedCornerShape(18.dp)).testTag("hero-art-${a.id}")) {
                     PortraitArt(a.spec.eventCode?.let { posters[it] }, 0)
                 }
-                Column(Modifier.weight(2f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom) {
+                Column(Modifier.weight(2f).align(Alignment.Bottom)) {
                     HomePill(a.heroPill(now), a.effectiveStatus())
                     Text(
                         a.spec.movieTitle, Modifier.padding(top = 8.dp).testTag("hero-title-${a.id}"), color = t.text, fontFamily = t.titleFamily,
