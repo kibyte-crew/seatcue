@@ -276,6 +276,9 @@ class HomeViewModelTest {
         assertEquals("4 alerts · 1 watching · 1 paused · 2 ended", buildHomeState(list, false, NOW).subtitle)
         assertEquals("4 alerts · 1 watching · 1 paused · 2 ended · 1 issue", buildHomeState(list, true, NOW).subtitle)
         assertEquals("2 alerts · 1 watching · 1 ended", buildHomeState(listOf(alertView(1), alertView(2, AlertStatus.ENDED)), false, NOW).subtitle)
+        // failing and stopped alerts are not "watching"; the parts add up to the alert count
+        assertEquals("2 alerts · 1 ended · 1 stopped", buildHomeState(listOf(alertView(1, AlertStatus.STOPPED), alertView(2, AlertStatus.ENDED)), false, NOW).subtitle)
+        assertEquals("3 alerts · 1 watching · 1 ended · 1 failing", buildHomeState(listOf(alertView(1), alertView(2, AlertStatus.FAILING), alertView(3, AlertStatus.ENDED)), false, NOW).subtitle)
         assertEquals("2 alerts · all healthy", buildHomeState(listOf(alertView(1), alertView(2)), false, NOW).subtitle)
     }
 
