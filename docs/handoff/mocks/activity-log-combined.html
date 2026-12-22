@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>SeatCue: Activity &amp; issues, layout options</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+ body{margin:0;padding:24px;background:#141418;color:#e6e6ee;font-family:Inter,system-ui,sans-serif}
+ h2{font-size:20px;margin:0 0 4px}.subtitle{color:#a3a3ad;font-size:13px;margin:0 0 18px;max-width:1240px;line-height:1.5}
+ .row{display:flex;gap:22px;flex-wrap:wrap;justify-content:center;padding:18px;border-radius:18px;background:#0b0b0d}
+ .cap{width:290px;font-size:11px;color:#a3a3ad;margin-top:10px;line-height:1.45}.cap b{color:#e6e6ee;display:block;font-size:12.5px;margin-bottom:3px}
+ .cap .pick{color:#9FE3CF}
+ .ph{width:290px;height:640px;border-radius:36px;border:8px solid #040405;overflow:hidden;position:relative;background:#0A0F0E;color:#E6EEEB;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+ .ph::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(120% 35% at 15% 4%,rgba(94,234,212,.15),transparent 60%),radial-gradient(90% 30% at 95% 14%,rgba(167,139,250,.12),transparent 60%)}
+ .ph::after{content:"";position:absolute;left:0;right:0;bottom:0;height:46px;background:linear-gradient(transparent,#0A0F0E);z-index:3}
+ .ph>*{position:relative;z-index:1}
+ svg{display:block}
+ .sb{font-size:9px;padding:10px 18px 0;color:#8FA39D;display:flex;justify-content:space-between}
+ .nav{display:flex;align-items:center;justify-content:space-between;padding:9px 17px 0;font-size:10.5px;color:#8FA39D}
+ .nav .acts{display:flex;gap:15px}.nav svg{width:15px;height:15px;color:#cfe0da}
+ .ttl{padding:7px 17px 0;font-family:Manrope;font-weight:800;font-size:19px;letter-spacing:-.3px}
+ .st{padding:2px 17px 10px;font-size:9.5px;color:#8FA39D}
+ .lbl{padding:12px 17px 6px;font-size:8.5px;letter-spacing:1.1px;color:#8FA39D;font-weight:700;text-transform:uppercase;display:flex;justify-content:space-between}
+ .lbl span+span{letter-spacing:0;text-transform:none;font-weight:600}
+ /* chips + segmented */
+ .chips{display:flex;gap:6px;padding:0 13px 2px;overflow:hidden}
+ .chip{flex:none;font-size:9.5px;height:26px;padding:0 10px;display:inline-flex;align-items:center;gap:4px;border-radius:13px;border:1px solid rgba(159,227,207,.2);color:#8FA39D;white-space:nowrap}
+ .chip svg{width:10px;height:10px}
+ .chip.on{background:linear-gradient(90deg,#9FE3CF,#B9A8F5);border-color:transparent;color:#08120F;font-weight:700}
+ .seg{display:flex;margin:0 13px;padding:3px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(159,227,207,.12)}
+ .seg span{flex:1;text-align:center;font-size:9.5px;padding:6px 0;border-radius:11px;color:#8FA39D;white-space:nowrap}
+ .seg .on{background:linear-gradient(90deg,#9FE3CF,#B9A8F5);color:#08120F;font-weight:700}
+ /* groups and rows */
+ .grp{margin:0 13px;border-radius:17px;background:rgba(255,255,255,.035);border:1px solid rgba(159,227,207,.12);overflow:hidden}
+ .it{display:flex;gap:10px;padding:9px 12px;align-items:flex-start;border-top:1px solid rgba(159,227,207,.08)}
+ .it:first-child{border-top:0}
+ .tile{flex:none;width:26px;height:26px;border-radius:8px;display:grid;place-items:center}.tile svg{width:13px;height:13px}
+ .e{background:rgba(255,154,154,.13);color:#FF9A9A}.w{background:rgba(245,195,139,.12);color:#F5C38B}.i{background:rgba(159,227,207,.07);color:#8FA39D}
+ .body{flex:1;min-width:0}
+ .t1{font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px}
+ .t2{font-size:9.2px;color:#8FA39D;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .rt{flex:none;text-align:right;font-size:9.2px;color:#8FA39D;padding-top:1px}
+ .cnt{flex:none;font-size:8px;font-weight:700;padding:1px 5px;border-radius:6px;background:rgba(230,238,235,.09);color:#cfe0da}
+ .det{margin:7px 0 1px;padding:8px 9px;border-radius:10px;background:rgba(0,0,0,.28);font-size:8.8px;line-height:1.5;color:#d6e3df}
+ .kv{display:flex;gap:6px}.kv b{flex:none;width:34px;color:#8FA39D;font-weight:600}
+ .det .more{margin-top:5px;color:#9FE3CF;font-weight:600}
+ /* spec cards */
+ .card{margin:0 13px 8px;padding:12px 12px;border-radius:21px;background:rgba(255,255,255,.035);border:1px solid rgba(159,227,207,.12);display:flex;gap:11px;align-items:flex-start}
+ .card .tile{width:34px;height:34px;border-radius:11px}.card .tile svg{width:16px;height:16px}
+ .card .t1{font-size:11.5px}.card .t3{font-size:9.2px;color:#cfe0da;margin-top:5px}
+ .card .t3 u{text-decoration:none;color:#9FE3CF;font-weight:600}
+ /* B: health */
+ .verdict{margin:10px 13px 0;padding:11px 12px;border-radius:17px;background:rgba(245,195,139,.07);border:1px solid rgba(245,195,139,.24);display:flex;gap:10px;align-items:flex-start}
+ .verdict svg{width:17px;height:17px;color:#F5C38B;flex:none;margin-top:1px}
+ .verdict .v1{font-size:11.5px;font-weight:700;line-height:1.3}.verdict .v2{font-size:9.2px;color:#8FA39D;margin-top:3px}
+ .hr{display:flex;gap:9px;padding:8px 11px;align-items:center;border-top:1px solid rgba(159,227,207,.08)}
+ .hr:first-child{border-top:0}
+ .post{flex:none;width:22px;height:33px;border-radius:5px}
+ .hr .tile{width:22px;height:22px;border-radius:7px}.hr .tile svg{width:12px;height:12px}
+ .hr .t1{font-size:10.5px}.hr .t2{font-size:8.6px;margin-top:1px}
+ .strip{display:grid;grid-template-columns:repeat(24,1fr);gap:1.6px;margin-top:5px}
+ .strip i{height:12px;border-radius:2.5px;background:rgba(159,227,207,.45)}
+ .strip i.w{background:#F5C38B}.strip i.e{background:#FF9A9A}.strip i.n{background:rgba(230,238,235,.06)}
+ .strip i.g{background:transparent;box-shadow:inset 0 0 0 1px #F5C38B;background-image:repeating-linear-gradient(135deg,rgba(245,195,139,.35) 0 1.5px,transparent 1.5px 4px)}
+ .ticks{position:relative;height:10px;font-size:7.5px;color:#6f817b}.ticks span{position:absolute;top:0;transform:translateX(-50%)}
+ .legend{display:flex;flex-wrap:wrap;gap:4px 10px;padding:7px 17px 0;font-size:8px;color:#8FA39D}
+ .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+ /* C: inbox */
+ .cr{display:flex;gap:10px;padding:10px 12px;border-top:1px solid rgba(159,227,207,.08)}.cr:first-child{border-top:0}
+ .big{flex:none;text-align:right;font-family:Manrope;font-weight:800;font-size:13px;color:#E6EEEB;line-height:1}
+ .big small{display:block;font-family:Inter;font-weight:500;font-size:8px;color:#8FA39D;margin-top:3px}
+ .spark{display:flex;align-items:flex-end;gap:1.4px;height:13px;width:84px;margin-top:5px}
+ .spark i{flex:1;border-radius:1px;background:#F5C38B}.spark i.z{background:rgba(230,238,235,.1);height:1.5px!important}
+ .spark.e i{background:#FF9A9A}.spark.i i{background:#8FA39D}
+ .meta{display:flex;align-items:center;gap:7px}.meta .t2{margin-top:5px}
+ .pill{font-size:7.5px;font-weight:800;letter-spacing:.5px;padding:2px 6px;border-radius:7px;white-space:nowrap}
+ .pill.e{background:rgba(255,154,154,.14);color:#FF9A9A}
+ .act{margin-top:7px;display:inline-flex;font-size:9.2px;font-weight:700;color:#9FE3CF}
+ .health{margin:0 13px 2px;padding:10px 12px;border-radius:17px;display:flex;gap:10px;align-items:center;background:rgba(245,195,139,.07);border:1px solid rgba(245,195,139,.24)}
+ .health.ok{background:rgba(159,227,207,.06);border-color:rgba(159,227,207,.2)}
+ .health .ic svg{width:16px;height:16px;color:#F5C38B}.health.ok .ic svg{color:#9FE3CF}
+ .health .h1{font-size:10.8px;font-weight:700}.health .h2{font-size:8.6px;color:#8FA39D;margin-top:4px}
+ .health .go{flex:none;font-size:9px;font-weight:700;color:#9FE3CF;white-space:nowrap}
+ .mini{display:grid;grid-template-columns:repeat(24,1fr);gap:1px;margin-top:6px;width:100%}
+ .mini i{height:6px;border-radius:1px;background:rgba(159,227,207,.45)}
+ .mini i.g{background:transparent;box-shadow:inset 0 0 0 1px #F5C38B}
+ .strip i.sel{outline:1.5px solid #E6EEEB;outline-offset:1.5px}
+ .pop{margin-top:8px;padding:7px 9px;border-radius:10px;background:rgba(0,0,0,.3);border:1px solid rgba(245,195,139,.25);font-size:8.8px;line-height:1.5;color:#d6e3df}
+ .pop b{color:#F5C38B}
+ .calm{display:flex;gap:9px;align-items:center;padding:12px;font-size:10.5px;color:#cfe0da}.calm svg{width:15px;height:15px;color:#9FE3CF}
+</style></head><body>
+<h2>Activity &amp; issues: problem inbox first, hour-by-hour one tap away</h2>
+<p class="subtitle">The problem inbox (C) is the screen everyone sees. The hour-by-hour view (B) is for anyone who wants every detail. Phones 1 and 2 are two ways to link them. Phone 3 is the detailed screen they both open. Phone 4 is phone 1 on a day when nothing went wrong. Same made-up day as before. Category and alert filters are gone: grouped by problem, the list stays short, and the detailed view already splits by alert.</p>
+<div class="row">
+<script>
+const P={
+ wifi:'<line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>',
+ tix:'<path d="M3 9V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3a3 3 0 0 0 0 6v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a3 3 0 0 0 0-6z"/><path d="M15 5v2.5M15 10.75v2.5M15 16.5V19"/>',
+ send:'<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+ img:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+ stop:'<polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',
+ batt:'<rect x="1" y="6" width="18" height="12" rx="2"/><line x1="23" y1="13" x2="23" y2="11"/>',
+ bell:'<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+ sys:'<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+ share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+ more:'<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
+ warn:'<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+ chev:'<polyline points="6 9 12 15 18 9"/>'};
+const I=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`;
+const T=(n,s)=>`<div class="tile ${s}">${I(n)}</div>`;
+const head=sub=>`<div class="sb"><span>11:05</span><span>82%</span></div>
+ <div class="nav"><span>‹ Settings</span><span class="acts">${I('share')}${I('more')}</span></div>
+ <div class="ttl">Activity &amp; issues</div><div class="st">${sub}</div>`;
+const row=(n,s,t1,t2,rt,cnt='',extra='')=>`<div class="it">${T(n,s)}<div class="body"><div class="t1"><span style="overflow:hidden;text-overflow:ellipsis">${t1}</span>${cnt?`<span class="cnt">×${cnt}</span>`:''}</div><div class="t2">${t2}</div>${extra}</div><div class="rt">${rt}</div></div>`;
+
+P.check='<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>';
+const head2=(back,title,sub)=>`<div class="sb"><span>11:05</span><span>82%</span></div>
+ <div class="nav"><span>‹ ${back}</span><span class="acts">${I('share')}${I('more')}</span></div>
+ <div class="ttl">${title}</div><div class="st">${sub}</div>`;
+const hours=[11,12,13,14,15,16,17,18,19,20,21,22,23,0,1,2,3,4,5,6,7,8,9,10];
+const strip=(m,cls='strip',sel)=>`<div class="${cls}">${hours.map(h=>`<i class="${m[h]||''}${h===sel?' sel':''}"></i>`).join('')}</div>`;
+const tick=(i,l)=>`<span style="left:${(i+.5)/24*100}%">${l}</span>`;
+const hr=(lead,t1,t2,m,sel,extra='')=>`<div class="hr" style="align-items:flex-start">${lead}<div class="body"><div class="t1">${t1}</div><div class="t2">${t2}</div>${strip(m,'strip',sel)}${extra}</div></div>`;
+const pst=g=>`<div class="post" style="background:${g}"></div>`;
+const off={};for(const h of [11,12,13,14,15,16,17])off[h]='n';
+const sp=(v,s='')=>`<div class="spark ${s}">${v.map(x=>x?`<i style="height:${Math.max(2,x/15*13)}px"></i>`:'<i class="z"></i>').join('')}</div>`;
+const cr=(n,s,t1,t2,spark,meta,big,small,extra='')=>`<div class="cr">${T(n,s)}<div class="body"><div class="t1">${t1}</div><div class="t2">${t2}</div><div class="meta">${spark}<span class="t2">${meta}</span></div>${extra}</div><div class="big">${big}<small>${small}</small></div></div>`;
+const health=ok=>`<div class="health${ok?' ok':''}" style="align-items:flex-start"><span class="ic" style="margin-top:1px">${I(ok?'check':'warn')}</span><div class="body"><div class="h1">${ok?'Every alert watched, no gaps':'34 min not watched overnight'}</div>${strip(ok?{}:{2:'g'},'mini')}<div style="display:flex;justify-content:space-between;align-items:baseline"><div class="h2">Last 24 h · ${ok?'1,204 checks':'1,182 checks'}</div><span class="go">Hour by hour ›</span></div></div></div>`;
+
+const needs=cr('stop','e','Stopped watching a show','Night Ferry · AMB Gachibowli · Sat 7:30 PM',sp([0,0,0,0,0,0,0,0,0,0,0,0,0,15],'e'),'since 09:12','<span class="pill e">STOPPED</span>','won\'t retry',`<span class="act">Open alert ›</span>`);
+const rec=
+ cr('tix','w','BookMyShow is busy','Monsoon Static · ALLU Kokapet',sp([0,3,0,0,8,0,0,2,0,0,0,5,0,14]),'last 10:40','×32','14 days')+
+ cr('sys','i','Android stopped SeatCue','Phone · restarted itself each time',sp([0,0,1,0,0,0,0,1,0,0,0,0,0,1],'i'),'last 03:12','×3','off 1h 10m')+
+ cr('wifi','w','No internet','All alerts',sp([0,0,0,6,0,0,0,0,0,0,0,0,0,15]),'last 01:24','×21','14 days')+
+ cr('batt','w','Battery set to Optimised','Phone setting · fixed 22:31',sp([0,0,0,0,0,0,0,0,0,0,0,0,1,0]),'Wed 22:10','×1','')+
+ cr('img','w','Couldn\'t load posters','Create · Now showing',sp([0,0,0,0,0,0,2,0,0,0,0,0,3,0]),'Wed 14:20','×5','');
+const sections=`<div class="lbl"><span>Needs you</span><span>1</span></div><div class="grp">${needs}</div>
+ <div class="lbl"><span>Fixed itself</span><span>5</span></div><div class="grp">${rec}</div>`;
+
+const one=head2('Settings','Activity &amp; issues','Problems from the last 14 days')+health(false)+sections;
+const two=head2('Settings','Activity &amp; issues','Problems from the last 14 days')+`<div class="seg"><span class="on">Problems</span><span>Hour by hour</span></div>`+sections;
+const pop=`<div class="pop"><b>02:00–03:00 · not running</b><br>Android stopped SeatCue at 02:38. It restarted itself at 03:12 and checking resumed. No alerts were missed in this hour.</div>`;
+const three=head2('Activity &amp; issues','Hour by hour','Every check SeatCue made, per alert')+`
+ <div class="seg"><span class="on">Last 24 hours</span><span>14 days</span></div>
+ <div class="lbl"><span>Tap an hour</span><span>02:00 selected</span></div>
+ <div class="grp">
+  <div class="hr" style="padding-bottom:0"><div style="width:22px;flex:none"></div><div class="body"><div class="ticks">${tick(0,'11a')}${tick(7,'6p')}${tick(13,'12a')}${tick(19,'6a')}${tick(23,'now')}</div></div></div>`+
+ hr(T('sys','i'),'SeatCue on this phone','Running · restarted once',{2:'g'},2,pop)+
+ hr(pst('linear-gradient(160deg,#c98a6a,#5a2436 60%,#1b0f14)'),'Monsoon Static','ALLU Kokapet · watching 2 shows',{1:'w',2:'g',10:'w'})+
+ hr(pst('linear-gradient(165deg,#f2c46d,#b5553a 55%,#2a1420)'),'Paper Lanterns','PVR Nexus · waiting for shows',{...off,1:'w',2:'g'})+
+ hr(pst('linear-gradient(165deg,#5c7bd9,#22305e 55%,#0c1022)'),'Night Ferry','AMB Gachibowli · stopped 09:12',{1:'w',2:'g',9:'e',10:'e'})+
+ `</div>
+ <div class="legend"><span><i style="background:rgba(159,227,207,.45)"></i>fine</span><span><i style="background:#F5C38B"></i>retried</span><span><i style="background:#FF9A9A"></i>stopped</span><span><i style="box-shadow:inset 0 0 0 1px #F5C38B;background-image:repeating-linear-gradient(135deg,rgba(245,195,139,.35) 0 1.5px,transparent 1.5px 4px)"></i>not running</span><span><i style="background:rgba(230,238,235,.06)"></i>not set up</span></div>
+ <div class="lbl"><span>Everything · newest first</span><span>8</span></div>
+ <div class="grp">`+
+ row('tix','w','BookMyShow is busy','Monsoon Static · 10:02–10:40','10:40','14')+
+ row('stop','e','Stopped watching a show','Night Ferry · seat data changed','09:12')+
+ row('sys','i','Watcher restarted','Android stopped it · off 34 min','03:12')+`</div>`;
+const four=head2('Settings','Activity &amp; issues','Problems from the last 14 days')+health(true)+`
+ <div class="lbl"><span>Needs you</span><span>0</span></div><div class="grp"><div class="calm">${I('check')}Nothing needs you</div></div>
+ <div class="lbl"><span>Fixed itself</span><span>2</span></div><div class="grp">`+
+ cr('tix','w','BookMyShow is busy','Monsoon Static · ALLU Kokapet',sp([0,3,0,0,8,0,0,2,0,0,0,5,0,4]),'last 10:40','×22','14 days')+
+ cr('wifi','w','No internet','All alerts',sp([0,0,0,6,0,0,0,0,0,0,0,0,0,0]),'Mon 18:02','×6','14 days')+`</div>`;
+
+const opts=[
+ {h:one,t:'1 · Inbox + status line',pick:1,d:'The problem inbox is the screen. One line on top says whether SeatCue itself ran all day, with a tiny 24-hour strip, and opens the hour-by-hour view. A gap where Android stopped SeatCue shows here even though nothing "failed".'},
+ {h:two,t:'2 · Inbox + tabs',d:'The same inbox with a Problems | Hour by hour switch. Both views are easy to find and equal in weight, but "was it watched all day?" hides behind the second tab.'},
+ {h:three,t:'3 · Hour by hour (opened from 1 or 2)',d:'The detailed view: a strip per alert and for SeatCue itself. Tap an hour to see what happened in it (02:00 tapped here). The full event list, newest first, is below. Back returns to the inbox.'},
+ {h:four,t:'4 · Option 1 on a quiet day',d:'What most days look like: a green status line, "Nothing needs you", and the small hiccups SeatCue fixed on its own. The Settings badge would count only "Needs you" items.'}];
+for(const o of opts) document.write(`<div><div class="ph">${o.h}</div><div class="cap"><b>${o.t}${o.pick?' <span class="pick">· my pick</span>':''}</b>${o.d}</div></div>`);
+</script>
+</div>
+</body></html>
